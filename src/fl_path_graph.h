@@ -3,6 +3,8 @@
 //
 // Author: Martin B. Fraga
 
+#pragma once
+
 #include <functional>
 #include <vector>
 
