@@ -80,7 +80,7 @@ static int replaceWithFallback(EdgeId edgeId, RawGraph &graph) {
 
 /// Assumes edge is valid, and data holds cookie
 static int replaceSingle(EdgeId edgeId, const Edge &edge, const EdgeData &data,
-                         const EdgeBackStore &originalSource, RawGraph &graph) {
+                         const EdgeStore &edgeStore, RawGraph &graph) {
   auto cookie = std::get_if<PathCookie>(&data.mCtrl.m_details);
   if (!cookie) {
     replaceWithFallback(edgeId, graph);
@@ -88,7 +88,7 @@ static int replaceSingle(EdgeId edgeId, const Edge &edge, const EdgeData &data,
   }
 
   auto originalSegment =
-      originalSource.curveDataAt(cookie->m_path_id, cookie->m_curve_index);
+      edgeStore.curveDataAt(cookie->m_path_id, cookie->m_curve_index);
   if (!originalSegment) {
     replaceWithFallback(edgeId, graph);
     return FL_ERROR;
@@ -118,7 +118,7 @@ static int replaceSingle(EdgeId edgeId, const Edge &edge, const EdgeData &data,
 }
 
 static RawGraph simpleReplaceAll(const RawGraph &g,
-                                 const EdgeBackStore &originalSource) {
+                                 const EdgeStore &edgeStore) {
   RawGraph result = g;
 
   for (size_t edgeId = 0; edgeId < result.mEdges.size(); ++edgeId) {
@@ -130,7 +130,7 @@ static RawGraph simpleReplaceAll(const RawGraph &g,
     const auto &edgeData = result.edgeDataById(edgeId);
 
     if (edgeData.mCtrl.m_cmd == CurveCmd::COOKIE) {
-      replaceSingle(edgeId, edge, edgeData, originalSource, result);
+      replaceSingle(edgeId, edge, edgeData, edgeStore, result);
     }
   }
   return result;
@@ -150,7 +150,7 @@ inline void addFallback(const RawGraph &graph, const Edge &edge, CurveCtrl ctrl,
 ///
 /// Expected to not be visdited.
 inline CookiedEdge2 prepCookiedEdgeOrAddToGraph(const RawGraph &graph,
-                                                const EdgeBackStore &cache,
+                                                const EdgeStore &edgeStore,
                                                 EdgeId edgeId, const Edge &edge,
                                                 RawGraph &result) {
   const auto &edgeData = graph.edgeDataById(edgeId);
@@ -168,7 +168,7 @@ inline CookiedEdge2 prepCookiedEdgeOrAddToGraph(const RawGraph &graph,
   }
 
   auto originalSegment =
-      cache.curveDataAt(cookie->m_path_id, cookie->m_curve_index);
+      edgeStore.curveDataAt(cookie->m_path_id, cookie->m_curve_index);
   if (!originalSegment) {
     FL_ASSERT(false);
     addFallback(graph, edge, CurveCtrl::make_line(), result);
@@ -460,7 +460,7 @@ static void replaceChain(const RawGraph &graph, const Chain &chain,
 
 static RawGraph reconstructCookies(const RawGraph &g,
                                    const AdjacencyLists &adjacencyList,
-                                   const EdgeBackStore &cache) {
+                                   const EdgeStore &edgeStore) {
   RawGraph result;
 
   // if we don't want a linked list, we can just have incoming and outgoing
@@ -471,11 +471,11 @@ static RawGraph reconstructCookies(const RawGraph &g,
 
   auto toConvert = std::vector<ChainLink>(g.mEdges.size());
 
-  auto getLink = [&g, &cache, &result, &toConvert](
+  auto getLink = [&g, &edgeStore, &result, &toConvert](
                      EdgeId edgeId, const Edge &edge) -> const ChainLink & {
     if (!toConvert[edgeId].mTrackingEdge) {
       toConvert[edgeId].mTrackingEdge =
-          prepCookiedEdgeOrAddToGraph(g, cache, edgeId, edge, result);
+          prepCookiedEdgeOrAddToGraph(g, edgeStore, edgeId, edge, result);
     }
     return toConvert[edgeId];
   };
@@ -589,14 +589,14 @@ static RawGraph reconstructCookies(const RawGraph &g,
 }  // namespace priv
 
 RawGraph PathGraphCookieUtil::replaceCookies(
-    const PathGraph &g, const EdgeBackStore &originalSource,
+    const PathGraph &g, const EdgeStore &edgeStore,
     bool stitchSegments) {
   if (!stitchSegments) {
-    return priv::simpleReplaceAll(g.rawGraph(), originalSource);
+    return priv::simpleReplaceAll(g.rawGraph(), edgeStore);
   }
 
   return priv::reconstructCookies(g.rawGraph(), g.adjacencyLists(),
-                                  originalSource);
+                                  edgeStore);
 }
 
 }  // namespace flbool

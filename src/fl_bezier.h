@@ -21,7 +21,7 @@ namespace BezierUtil {
 inline bool inParameterRange(double t) { return t >= 0.0 && t <= 1.0; }
 
 template <typename BezierT>
-inline void enclose_curve_at(const BezierT& c, double t, Rect& box) {
+inline void enclose_curve_at(const BezierT &c, double t, Rect &box) {
   if (!BezierUtil::inParameterRange(t)) {
     return;
   }
@@ -29,12 +29,17 @@ inline void enclose_curve_at(const BezierT& c, double t, Rect& box) {
   box.enclose(c.value_at(t));
 }
 
-}  // namespace BezierUtil
+} // namespace BezierUtil
 
 struct Segment {
   inline Segment() = default;
-  inline Segment(const Point& p0, const Point& p1) noexcept
+  inline Segment(const Point &p0, const Point &p1) noexcept
       : m_p0(p0), m_p1(p1) {}
+
+  [[nodiscard]] inline bool is_point() const {
+    return epsilon_equals(m_p0, m_p1);
+  }
+
   [[nodiscard]] inline Point p0() const { return m_p0; }
   [[nodiscard]] inline Point pn() const { return m_p1; }
 
@@ -68,12 +73,14 @@ using Bezier1 = Segment;
 struct Bezier2 {
   using Cmds = Point;
 
-  inline Bezier2(const Point& p0, const Point& p1, const Point& p2) noexcept
+  inline Bezier2(const Point &p0, const Point &p1, const Point &p2) noexcept
       : m_p0(p0), m_p1(p1), m_p2(p2) {}
 
   [[nodiscard]] inline Point p0() const { return m_p0; }
   [[nodiscard]] inline Point p1() const { return m_p1; }
   [[nodiscard]] inline Point pn() const { return m_p2; }
+
+  [[nodiscard]] std::array<Point, 3> coefficients() const;
 
   [[nodiscard]] std::pair<Point, Point> derivative_coefficients() const {
     const auto v1 = m_p1 - m_p0;
@@ -176,8 +183,8 @@ struct Bezier3 {
     auto r = Rect::make_from_corners(m_p0, m_p1);
     auto [qqa, qqb, qqc] = derivative_coefficients();
 
-    auto r1 = solveQuadratic(qqa.x, 0.5 * qqb.x, qqc.x);
-    auto r2 = solveQuadratic(qqa.y, 0.5 * qqb.y, qqc.y);
+    auto r1 = solve_quadratic(qqa.x, 0.5 * qqb.x, qqc.x);
+    auto r2 = solve_quadratic(qqa.y, 0.5 * qqb.y, qqc.y);
 
     if (r1) {
       BezierUtil::enclose_curve_at(*this, r1->mX0, r);
@@ -271,4 +278,4 @@ struct Bezier3 {
   Point m_p3;
 };
 
-}  // namespace flbool
+} // namespace flbool

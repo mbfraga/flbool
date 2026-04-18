@@ -39,8 +39,8 @@ struct SimpleCompI {
 namespace SnapRoundPixels {
 
 struct PixelSet {
-  std::vector<PointI> mPins;
-  std::vector<PointI> mMagnets;
+  std::vector<PointI> m_pins;
+  std::vector<PointI> m_magnets;
 };
 
 static Point addEndpoint(Point p, double precision, bool snap, PixelSet &set) {
@@ -52,31 +52,31 @@ static Point addEndpoint(Point p, double precision, bool snap, PixelSet &set) {
 
   if (priv::isPin(snappedF, p, precision) && !snap) {
     // Snap pin to grid and return snapped
-    set.mPins.push_back(snapped);
+    set.m_pins.push_back(snapped);
     return snappedF;
   }
 
   // Snap magnet to grid and return scaled
-  set.mMagnets.push_back(snapped);
+  set.m_magnets.push_back(snapped);
   return scaled;
 }
 
 static void sortAndPrune(PixelSet &set) {
-  std::sort(set.mMagnets.begin(), set.mMagnets.end(), priv::SimpleCompI{});
+  std::sort(set.m_magnets.begin(), set.m_magnets.end(), priv::SimpleCompI{});
 
-  set.mMagnets.erase(std::unique(set.mMagnets.begin(), set.mMagnets.end()),
-                     set.mMagnets.end());
+  set.m_magnets.erase(std::unique(set.m_magnets.begin(), set.m_magnets.end()),
+                     set.m_magnets.end());
 
-  std::sort(set.mPins.begin(), set.mPins.end(), priv::SimpleCompI{});
+  std::sort(set.m_pins.begin(), set.m_pins.end(), priv::SimpleCompI{});
   [[maybe_unused]] auto lastUniquePin =
-      std::unique(set.mPins.begin(), set.mPins.end());
+      std::unique(set.m_pins.begin(), set.m_pins.end());
 
   std::vector<PointI> newPins;
-  std::set_difference(set.mPins.begin(), lastUniquePin, set.mMagnets.begin(),
-                      set.mMagnets.end(), std::back_inserter(newPins),
+  std::set_difference(set.m_pins.begin(), lastUniquePin, set.m_magnets.begin(),
+                      set.m_magnets.end(), std::back_inserter(newPins),
                       priv::SimpleCompI{});
 
-  std::swap(set.mPins, newPins);
+  std::swap(set.m_pins, newPins);
 }
 
 }  // namespace SnapRoundPixels

@@ -25,6 +25,7 @@ struct BooleanOptions {
   double m_flatten_tolerance = 0.01;
   double m_simplify_tolerance = 0.01;
   double m_snap_round_tolerance = 0.01;
+  double m_split_quad_tolerance = 100;
 };
 
-}  // namespace flbool
+} // namespace flbool

@@ -19,10 +19,10 @@ namespace flbool {
 struct Point {
   inline constexpr Point() noexcept : x{0.0}, y{0.0} {}
   inline constexpr Point(double nx, double ny) noexcept : x{nx}, y{ny} {}
-  inline Point& operator=(const Point& other) noexcept = default;
+  inline Point &operator=(const Point &other) noexcept = default;
 
   inline void reset() noexcept { reset(0, 0); }
-  inline void reset(const Point& other) noexcept { reset(other.x, other.y); }
+  inline void reset(const Point &other) noexcept { reset(other.x, other.y); }
   inline void reset(double x_value, double y_value) noexcept {
     x = x_value;
     y = y_value;
@@ -35,18 +35,18 @@ struct Point {
 struct PointI {
   inline constexpr PointI() noexcept : x{0}, y{0} {}
   inline constexpr PointI(int64_t nx, int64_t ny) noexcept : x{nx}, y{ny} {}
-  inline PointI& operator=(const PointI& other) noexcept = default;
+  inline PointI &operator=(const PointI &other) noexcept = default;
 
-  [[nodiscard]] bool operator==(const PointI& other) const noexcept {
+  [[nodiscard]] bool operator==(const PointI &other) const noexcept {
     return x == other.x && y == other.y;
   }
 
-  [[nodiscard]] bool operator!=(const PointI& other) const noexcept {
+  [[nodiscard]] bool operator!=(const PointI &other) const noexcept {
     return !operator==(other);
   }
 
   inline void reset() noexcept { reset(0, 0); }
-  inline void reset(const PointI& other) noexcept { reset(other.x, other.y); }
+  inline void reset(const PointI &other) noexcept { reset(other.x, other.y); }
   inline void reset(int64_t x_value, int64_t y_value) noexcept {
     x = x_value;
     y = y_value;
@@ -61,9 +61,13 @@ struct Rect {
   inline constexpr Rect(double x0, double y0, double x1, double y1)
       : x{x0}, y{y0}, w{x1 - x0}, h{y1 - y0} {}
 
+  [[nodiscard]] inline bool empty() const noexcept {
+    return width() <= 0 || height() <= 0;
+  }
+
   [[nodiscard]] inline static Rect make_empty() { return Rect(0, 0, 0, 0); }
 
-  [[nodiscard]] inline static Rect make_point(const Point& pt) {
+  [[nodiscard]] inline static Rect make_point(const Point &pt) {
     Rect newRect;
     newRect.x = pt.x;
     newRect.y = pt.y;
@@ -88,7 +92,7 @@ struct Rect {
                 this->bottom() + bottom);
   }
 
-  inline void enclose(const Point& pt) noexcept {
+  inline void enclose(const Point &pt) noexcept {
     if (x > pt.x) {
       w += x - pt.x;
       x = pt.x;
@@ -104,6 +108,13 @@ struct Rect {
     }
   }
 
+  [[nodiscard]] inline constexpr Point top_left() const {
+    return {top(), left()};
+  }
+  [[nodiscard]] inline constexpr Point bottom_right() const {
+    return {bottom(), right()};
+  }
+
   [[nodiscard]] inline constexpr double top() const { return y; }
   [[nodiscard]] inline constexpr double left() const { return x; }
   [[nodiscard]] inline constexpr double bottom() const { return y + h; }
@@ -112,13 +123,22 @@ struct Rect {
   [[nodiscard]] inline constexpr double width() const { return w; }
   [[nodiscard]] inline constexpr double height() const { return h; }
 
-  [[nodiscard]] inline bool containsPoint(const Point& p) const noexcept {
+  [[nodiscard]] inline bool containsPoint(const Point &p) const noexcept {
     return containsPoint(p.x, p.y);
   }
 
   [[nodiscard]] inline bool containsPoint(double x, double y) const noexcept {
     return (int(x >= this->left()) & int(y >= this->top()) &
             int(x <= this->right()) & int(y <= this->bottom())) > 0;
+  }
+
+  [[nodiscard]] inline bool intersects(const Rect &other) const noexcept {
+    if (empty() || other.empty()) {
+      return false;
+    }
+
+    return (left() < other.right() && right() > other.left() &&
+            top() < other.bottom() && bottom() > other.top());
   }
 
   double x;
@@ -163,7 +183,7 @@ static inline Point& operator/=(Point& a, const Point& b) noexcept { a.reset(a.x
 //! is used by \ref bl_equals() to implement bit equality for floating point
 //! types.
 template <typename Out, typename In>
-[[nodiscard]] static inline Out bit_cast(const In& x) noexcept {
+[[nodiscard]] static inline Out bit_cast(const In &x) noexcept {
   static_assert(sizeof(Out) == sizeof(In),
                 "The size of 'In' and 'Out' types must match");
   union {
@@ -173,32 +193,32 @@ template <typename Out, typename In>
   return u.out;
 }
 
-[[nodiscard]] inline bool bit_equals(const double& a,
-                                     const double& b) noexcept {
+[[nodiscard]] inline bool bit_equals(const double &a,
+                                     const double &b) noexcept {
   return bit_cast<uint64_t>(a) == bit_cast<uint64_t>(b);
 }
 
-static inline constexpr bool equals(const Point& a, const Point& b) noexcept {
+static inline constexpr bool equals(const Point &a, const Point &b) noexcept {
   return bit_equals(a.x, b.x) && bit_equals(a.y, a.y);
 }
 
 /// Use this to compare rounded points
-[[nodiscard]] inline bool int_equals(const Point& a, const Point& b) {
+[[nodiscard]] inline bool int_equals(const Point &a, const Point &b) {
   return int64_t(a.x) == int64_t(b.x) && int64_t(a.y) == int64_t(b.x);
 }
 
 /// Epsilon equality
-[[nodiscard]] inline bool epsilon_equals(const Point& a, const Point& b,
+[[nodiscard]] inline bool epsilon_equals(const Point &a, const Point &b,
                                          double eps = FL_EPSILON) {
   return epsilon_equals(a.x, b.x, eps) && epsilon_equals(a.y, b.y, eps);
 }
 
 /// Epsilon equality
-[[nodiscard]] inline Point round(const Point& a) {
+[[nodiscard]] inline Point round(const Point &a) {
   return {std::round(a.x), std::round(a.y)};
 }
 
-[[nodiscard]] inline Point lerp(const Point& p1, const Point& p2, double t) {
+[[nodiscard]] inline Point lerp(const Point &p1, const Point &p2, double t) {
   return Point(std::lerp(p1.x, p2.x, t), std::lerp(p1.y, p2.y, t));
 }
 
@@ -211,13 +231,20 @@ static inline constexpr bool equals(const Point& a, const Point& b) noexcept {
   return dot_product(p1.x, p1.y, p2.x, p2.y);
 }
 
+[[nodiscard]] inline double cross_product(Point p1, Point p2) {
+  return p1.x * p2.y - p1.y * p2.x;
+}
+
 [[nodiscard]] inline double length_squared(double x, double y) {
   return x * x + y * y;
 }
 
-[[nodiscard]] inline double length_squared_between_points(double x0, double y0,
-                                                          double x1,
-                                                          double y1) {
+[[nodiscard]] inline double length_squared(Point p) {
+    return length_squared(p.x, p.y);
+}
+
+[[nodiscard]] inline double
+length_squared_between_points(double x0, double y0, double x1, double y1) {
   return length_squared(x0 - x1, y0 - y1);
 }
 
@@ -225,4 +252,22 @@ static inline constexpr bool equals(const Point& a, const Point& b) noexcept {
   return length_squared_between_points(p0.x, p0.y, p1.x, p1.y);
 }
 
-}  // namespace flbool
+/// Calculates the reflection of a point across a mirror point.
+inline Point reflect(Point mirrorPoint, Point pointToReflect) {
+  return 2 * mirrorPoint - pointToReflect;
+}
+
+/// Returns twice the signed area of a triangle
+[[nodiscard]] inline double signed_area(Point p0, Point p1, Point p) {
+  // `result < 0` -> `p` is below `(p0, p1)`
+  // `result > 0` -> `p` is above `(p0, p1)`
+  const auto v1 = p1 - p0;
+  const auto v2 = p - p0;
+  return cross_product(v1, v2);
+}
+
+inline bool lexicographically_less(Point p0, Point p1) {
+  return !epsilon_equals(p0.x, p1.x) ? p0.x < p1.x : p0.y < p1.y;
+}
+
+} // namespace flbool

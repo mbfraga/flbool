@@ -1,7 +1,7 @@
 #pragma once
 
-#include <blend2d/blend2d.h>
 #include <string>
+#include <blend2d/blend2d.h>
 
 namespace tester {
 

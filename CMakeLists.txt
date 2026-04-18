@@ -28,13 +28,22 @@ endif()
 
 
 ## TODO
+## NEXT: Seet edge store todo in file
+##
 ## - [X] Port PathGraphStorage
 ## - [X] Port PathGraph -- do we make this public?
-## - [-] PathGraphCookieUtil (still missing backstore stuff
-## - [ ] Port SnapRound Algorithm
-## - [ ] Port EdgeBackStore to restore cookies
-## - [ ] Port EdgeBackStore for broader algorithm
-## - [ ] Port BooleanOps Algorithm
-## - [ ] Add Public APIs to run these algorithms
+## - [X] PathGraphCookieUtil (still missing backstore stuff
+## - [X] EdgeBackStore
+##   - [X] Level1Store generation
+##   - [X] Level1Store split methods
+## - [X] Port SnapRound Algorithm
+## - [X] Port BooleanOps Algorithm
+## - [X] isIncOut
+
+## - [ ] Figure out public API users can use to pass paths
+
+## - [ ] Tester utils to render results
 ## - [ ] Add some way of visualizing this shit?
-## - [ ] isIncOut
+
+
+## - [ ] Add Public APIs to run these algorithms

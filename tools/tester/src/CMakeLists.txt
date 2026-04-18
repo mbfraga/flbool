@@ -6,6 +6,6 @@ add_executable(flbool_tester
 
 target_link_libraries(flbool_tester
     PRIVATE
-        #flbool::flbool
+        flbool_testing
         blend2d::blend2d
 )

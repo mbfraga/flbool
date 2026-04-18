@@ -12,14 +12,19 @@ set (FLBOOL_PRIVATE_HEADERS
     fl_assert.h
     fl_bezier.h
     fl_curve.h
+    fl_curve_base_types.h
     fl_edge_store.h
+    fl_edge_sweep_event.h
     fl_flags.h
     fl_geometry.h
+    fl_intersect_util.h
     fl_line_or_mono_quad.h
     fl_math.h
+    fl_path_flatten.h
     fl_path_graph.h
     fl_path_graph_storage.h
     fl_path_graph_cookie_util.h
+    fl_path_simplify.h
     fl_snap_round_pixels.h
     fl_stable_snap_round.h
     fl_types.h
@@ -40,10 +45,10 @@ add_library(flbool
 )
 
 if (FL_ENABLE_RUNTIME_ASSERTS)
-    target_compile_definitions(flbool PUBLIC FL_ENABLE_RUNTIME_ASSERTS)
-    message(STATUS "Runtime assertions are ENABLED.")
+  target_compile_definitions(flbool PUBLIC FL_ENABLE_RUNTIME_ASSERTS)
+  message(STATUS "Runtime assertions are ENABLED.")
 else()
-    message(STATUS "Runtime assertions are DISABLED.")
+  message(STATUS "Runtime assertions are DISABLED.")
 endif()
 
 target_include_directories(flbool
@@ -72,5 +77,15 @@ export(EXPORT FLBoolTargets
     FILE "${CMAKE_BINARY_DIR}/FLBoolTargets.cmake"
     NAMESPACE flbool::
 )
+
+# Internal testing interface library - exposes private headers to test targets
+add_library(flbool_testing INTERFACE)
+target_link_libraries(flbool_testing INTERFACE flbool::flbool)
+target_include_directories(flbool_testing INTERFACE
+    $<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/include>
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>  # src/ for private headers
+)
+
+
 
 add_library(flbool::flbool ALIAS flbool)

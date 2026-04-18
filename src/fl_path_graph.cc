@@ -240,10 +240,6 @@ bool PathGraph::simpleValidate() const {
   return mStorage.mEdges.size() == mStorage.mEdgeData.size();
 }
 
-PathGraph::ParsedDrawableData PathGraph::parseData() const {
-  return {mStorage, findAllPaths()};
-}
-
 // Represents a simple, unbranching path of edges found during decomposition.
 struct DecomposedSegment {
   std::vector<EdgeId> edgeIds;

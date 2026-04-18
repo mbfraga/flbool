@@ -6,8 +6,6 @@
 // copied/adapted from redgeometry https://github.com/redplant3d/redgeometry
 // Credit to yzrmn and MIT license may apply partially or entirely
 
-#pragma once
-
 #include "fl_bezier.h"
 
 #include <algorithm>
@@ -19,13 +17,13 @@ namespace flbool {
 
 namespace {
 static constexpr bool kEvalWithDecasteljau =
-    false;  ///< Otherwise use Berenstein
+    false; ///< Otherwise use Berenstein
 
 /// Evaluates a polynomial P(t) at a specific value t.
 double evalPoly(const std::vector<double> &poly, double t) {
   double result = 0.0;
   for (int i = static_cast<int>(poly.size()) - 1; i >= 0; --i) {
-    result = result * t + poly[i];  // Horner's method
+    result = result * t + poly[i]; // Horner's method
   }
   return result;
 }
@@ -52,19 +50,19 @@ double findRootBisection(const std::vector<double> &poly, double t0, double t1,
   }
 
   const double t_mid = (t0 + t1) / 2.0;
-  if (t_mid == t0 || t_mid == t1) {  // Reached precision limit
+  if (t_mid == t0 || t_mid == t1) { // Reached precision limit
     return t_mid;
   }
 
   const double y_mid = evalPoly(poly, t_mid);
 
   if (y_mid == 0.0) {
-    return t_mid;  // Found exact root
+    return t_mid; // Found exact root
   }
 
-  if (y0 * y_mid < 0.0) {  // Root is in [t0, t_mid]
+  if (y0 * y_mid < 0.0) { // Root is in [t0, t_mid]
     return findRootBisection(poly, t0, t_mid, y0, y_mid, depth - 1);
-  } else {  // Root is in [t_mid, t1]
+  } else { // Root is in [t_mid, t1]
     return findRootBisection(poly, t_mid, t1, y_mid, y1, depth - 1);
   }
 }
@@ -75,13 +73,14 @@ double findRootBisection(const std::vector<double> &poly, double t0, double t1,
 void findRootsRecursive(const std::vector<double> &poly, double t0, double t1,
                         std::vector<double> &roots, int maxDepth = 20) {
   // Stop recursion for simple cases
-  if (poly.empty()) return;
-  if (poly.size() == 1) {  // Constant (degree 0)
+  if (poly.empty())
+    return;
+  if (poly.size() == 1) { // Constant (degree 0)
     // A non-zero constant has no roots. A zero constant is "all roots",
     // but we ignore that degenerate case.
     return;
   }
-  if (poly.size() == 2) {  // Linear (ax + b)
+  if (poly.size() == 2) { // Linear (ax + b)
     // Root at t = -b / a
     if (poly[1] != 0.0) {
       const double t = -poly[0] / poly[1];
@@ -96,7 +95,7 @@ void findRootsRecursive(const std::vector<double> &poly, double t0, double t1,
   const auto deriv = derivePoly(poly);
   std::vector<double> criticalPoints;
   findRootsRecursive(deriv, t0, t1, criticalPoints,
-                     maxDepth);  // Recursive call
+                     maxDepth); // Recursive call
 
   // Add boundaries as critical points to create a full list of intervals
   criticalPoints.push_back(t0);
@@ -133,7 +132,20 @@ void findRootsRecursive(const std::vector<double> &poly, double t0, double t1,
   }
 }
 
-}  // namespace
+} // namespace
+
+std::array<Point, 3> Bezier2::coefficients() const {
+  const auto v1 = m_p1 - m_p0;
+  const auto v2 = m_p2 - m_p1;
+
+  // qa = v2 - v1
+  // qb = v1 + v1
+  const auto qa = v2 - v1;
+  const auto qb = v1 + v1;
+  const auto qc = m_p0;
+
+  return {qa, qb, qc};
+}
 
 Point Bezier2::tangent_start() const {
   if (!epsilon_equals(m_p1, m_p0)) {
@@ -255,7 +267,7 @@ double Bezier3::closestForwardT(Point pt, double startT) const {
 
     const double dist_sq = length_squared_between_points(candPt, pt);
 
-    static constexpr double kTol = 1e-8;  //< pass this as an argument
+    static constexpr double kTol = 1e-8; //< pass this as an argument
 
     if (dist_sq < kTol && t >= startT && (best_t < 0 || t < best_t)) {
       best_t = t;
@@ -265,4 +277,4 @@ double Bezier3::closestForwardT(Point pt, double startT) const {
   return best_t;
 }
 
-}  // namespace flbool
+} // namespace flbool
