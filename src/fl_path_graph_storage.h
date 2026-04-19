@@ -13,6 +13,8 @@
 #include "fl_flags.h"
 #include "fl_geometry.h"
 
+#include "../include/flbool/fl_path_source.h"
+
 namespace flbool {
 
 using NodeId = int;
@@ -60,6 +62,9 @@ struct EdgeData {
 };
 
 struct RawGraph {
+
+  [[nodiscard]] static RawGraph build_from_source(const IPathSource &source);
+
   [[nodiscard]] bool mayHaveNode(NodeId id) const {
     return id >= 0 && size_t(id) < mNodes.size();
   }
@@ -207,4 +212,4 @@ struct AdjacencyLists {
   std::vector<std::vector<Adjacency>> mOutgoingEdges;
 };
 
-}  // namespace flbool
+} // namespace flbool

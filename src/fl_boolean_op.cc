@@ -4,6 +4,7 @@
 // Author: Martin B. Fraga
 
 #include "../include/flbool/fl_boolean_op.h"
+#include "../include/flbool/fl_path_source.h"
 
 #include <algorithm>
 
@@ -283,6 +284,55 @@ RawGraph boolean_op(const RawGraph &a, const RawGraph &b,
   }
 
   return PathGraphCookieUtil::replaceCookies(graph, *edgeStore, opts.m_stitch);
+}
+
+int boolean_op(std::vector<const IPathSource *> paths, BooleanOptions opts,
+               IPathSink *result) {
+  if (!result) {
+    return -1;
+  }
+
+  if (paths.empty()) {
+    return 0;
+  }
+
+  if (paths.size() == 1) {
+    paths.front()->streamTo(*result);
+    return 0;
+  }
+
+  auto it = paths.begin();
+  const IPathSource *pathA = nullptr;
+  while (it != paths.end()) {
+    if ((*it)->numberOfCommands() == 0) {
+      pathA = (*it);
+      ++it;
+      break;
+    }
+    ++it;
+  }
+
+  if (!pathA) {
+    return -1;
+  }
+
+  auto current = RawGraph::build_from_source(*pathA);
+
+  // TODO I think certain ops could be made more efficient than this.
+
+  while (it != paths.end()) {
+    if ((*it)->numberOfCommands() == 0) {
+      it++;
+      continue;
+    }
+
+    auto tmpB = RawGraph::build_from_source(*(*it));
+    current = boolean_op(current, tmpB, opts);
+    it++;
+  }
+
+  PathGraph(std::move(current)).write_to_sink(*result);
+  return 0;
 }
 
 } // namespace flbool

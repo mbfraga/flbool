@@ -12,8 +12,8 @@ namespace flbool {
 
 namespace priv {
 
-static std::optional<std::pair<double, double>> calculateAngles(
-    const PathGraph &g, EdgeId edgeId, Edge edge) {
+static std::optional<std::pair<double, double>>
+calculateAngles(const PathGraph &g, EdgeId edgeId, Edge edge) {
   const auto &edgeData = g.rawGraph().edgeDataById(edgeId);
   const auto &n1 = g.nodeById(edge.mFrom);
   const auto &n2 = g.nodeById(edge.mTo);
@@ -46,7 +46,7 @@ static std::optional<std::pair<double, double>> calculateAngles(
 
   return std::make_pair(startAngle, endAngle);
 }
-}  // namespace priv
+} // namespace priv
 
 PathGraph::PathGraph(RawGraph &&coreData) : mStorage{std::move(coreData)} {
   regenerateAdjacencyLists();
@@ -240,6 +240,68 @@ bool PathGraph::simpleValidate() const {
   return mStorage.mEdges.size() == mStorage.mEdgeData.size();
 }
 
+void PathGraph::write_to_sink(IPathSink &sink) {
+  auto edgePaths = findAllPaths();
+
+  for (const auto &edgePath : edgePaths) {
+    bool firstEdge = true;
+
+    for (auto e : edgePath.mEdgeIds) {
+      if (const auto &edge = edgeById(e)) {
+        const auto &edgeData = edgeDataById(e);
+        if (firstEdge) {
+          auto startNode = nodeById(edge.mFrom);
+          auto startPt = startNode.pt();
+          sink.moveTo(startPt.x, startPt.y);
+          firstEdge = false;
+        }
+
+        auto to = nodeById(edge.mTo);
+        auto toPt = to.pt();
+
+        switch (edgeData.mCtrl.m_cmd) {
+        case CurveCmd::LINE: {
+          sink.lineTo(toPt.x, toPt.y);
+          break;
+        }
+        case CurveCmd::QUAD: {
+          if (auto c0 = std::get_if<Bezier2::Cmds>(&edgeData.mCtrl.m_details)) {
+            sink.quadTo(c0->x, c0->y, toPt.x, toPt.y);
+          } else {
+            sink.lineTo(toPt.x, toPt.y);
+            break;
+          }
+        }
+        case CurveCmd::CUBIC: {
+          if (auto cmds =
+                  std::get_if<Bezier3::Cmds>(&edgeData.mCtrl.m_details)) {
+            auto c0 = cmds->m_p0;
+            auto c1 = cmds->m_p1;
+            sink.cubicTo(cmds->m_p0.x, cmds->m_p0.y, cmds->m_p1.x, cmds->m_p1.y,
+                         toPt.x, toPt.y);
+          } else {
+            sink.lineTo(toPt.x, toPt.y);
+          }
+          break;
+        }
+        case CurveCmd::COOKIE: {
+          // remove -- only for debug
+          sink.lineTo(toPt.x, toPt.y);
+          break;
+        }
+        default: {
+          break;
+        }
+        }
+      }
+    }
+
+    if (edgePath.mIsClosed) {
+        sink.close();
+    }
+  }
+}
+
 // Represents a simple, unbranching path of edges found during decomposition.
 struct DecomposedSegment {
   std::vector<EdgeId> edgeIds;
@@ -250,9 +312,9 @@ struct DecomposedSegment {
 
 // Represents an endpoint of a DecomposedSegment at a junction.
 struct SegmentEndpoint {
-  int segmentIndex;  // Index into the main segments vector
-  bool isDeparture;  // True if the segment "departs" from the junction
-  double angle;      // Angle of the edge connecting to the junction
+  int segmentIndex; // Index into the main segments vector
+  bool isDeparture; // True if the segment "departs" from the junction
+  double angle;     // Angle of the edge connecting to the junction
 };
 
 struct Junction {
@@ -305,7 +367,7 @@ std::vector<PathGraph::EdgePath> PathGraph::findAllPaths() const {
       if (nextEdgeId == -1 || visitedEdges[nextEdgeId]) {
         // eh, I think this can happen? a degree-2 node could be composed of two
         // incoming nodes
-        break;  // Should not happen in well-formed degree-2 node
+        break; // Should not happen in well-formed degree-2 node
       }
 
       visitedEdges[nextEdgeId] = true;
@@ -378,7 +440,7 @@ std::vector<PathGraph::EdgePath> PathGraph::findAllPaths() const {
         if (it != outgoing.end()) {
           junctionMap[seg.startNode].push_back({int(i), true, it->mAngle});
         }
-      } else {  // Is an arrival
+      } else { // Is an arrival
         const auto &incoming = mAdjacyList.incomingEdges(seg.startNode);
         auto it = std::find_if(
             incoming.begin(), incoming.end(),
@@ -403,7 +465,7 @@ std::vector<PathGraph::EdgePath> PathGraph::findAllPaths() const {
         if (it != outgoing.end()) {
           junctionMap[seg.endNode].push_back({int(i), true, it->mAngle});
         }
-      } else {  // Is an arrival
+      } else { // Is an arrival
         const auto &incoming = mAdjacyList.incomingEdges(seg.endNode);
         auto it = std::find_if(
             incoming.begin(), incoming.end(),
@@ -427,7 +489,7 @@ std::vector<PathGraph::EdgePath> PathGraph::findAllPaths() const {
 
     std::vector<bool> departuresUsed(departures.size(), false);
     for (const auto &in_ep : arrivals) {
-      double best_ccw_angle = 1e9;  // Initialize with a large value
+      double best_ccw_angle = 1e9; // Initialize with a large value
       int best_match_idx = -1;
 
       for (size_t i = 0; i < departures.size(); ++i) {
@@ -482,7 +544,7 @@ std::vector<PathGraph::EdgePath> PathGraph::findAllPaths() const {
     int current_seg_idx = i;
     while (backwardConnections.count(current_seg_idx)) {
       current_seg_idx = backwardConnections.at(current_seg_idx);
-      if (segmentBuilt[current_seg_idx]) {  // Path collision
+      if (segmentBuilt[current_seg_idx]) { // Path collision
         current_seg_idx = -1;
         break;
       }
@@ -503,7 +565,7 @@ std::vector<PathGraph::EdgePath> PathGraph::findAllPaths() const {
     current_seg_idx = i;
     while (forwardConnections.count(current_seg_idx)) {
       current_seg_idx = forwardConnections.at(current_seg_idx);
-      if (segmentBuilt[current_seg_idx]) {  // Path collision
+      if (segmentBuilt[current_seg_idx]) { // Path collision
         current_seg_idx = -1;
         break;
       }
@@ -687,4 +749,4 @@ void PathGraph::regenerateAdjacencyLists() {
   }
 }
 
-}  // namespace flbool
+} // namespace flbool

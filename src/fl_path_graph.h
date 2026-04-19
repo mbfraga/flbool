@@ -73,6 +73,8 @@ class PathGraph {
 
   [[nodiscard]] std::vector<EdgePath> findAllPaths() const;
 
+  void write_to_sink(IPathSink& sink);
+
  private:
   int innerRemoveEdge(EdgeId edgeId, NodeId originId = -1);
 

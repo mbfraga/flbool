@@ -8,57 +8,13 @@
 #include <vector>
 
 #include "fl_base_types.h"
-
-// struct Path;
-// struct PathGraph;
-// struct RawGraph;
+#include "fl_path_source.h"
 
 namespace flbool {
 
-/// This is a public API -- need to figure out how to expose these things
 
-// RawGraph booleanOp(const std::vector<Path>& paths, const BooleanOptions&
-// opts);
-// TODO
-/*
-  FL_PROFILE_ZONE;
-  if (paths.empty()) {
-    return {};
-  }
+/// There is definitely a better API than this, but for now this works well enough
+int boolean_op(std::vector<const IPathSource*> paths, BooleanOptions opts, IPathSink* result);
 
-  if (paths.size() == 1) {
-    return flgm::PathGraph::baseGraphFromBasePath(paths.front());
-  }
 
-  auto it = paths.begin();
-  const BLPath *pathA = nullptr;
-  while (it != paths.end()) {
-    if (!it->is_empty()) {
-      pathA = &(*it);
-      ++it;
-      break;
-    }
-    ++it;
-  }
-
-  auto current = pathA ? flgm::PathGraph::rawGraphFromBasePath(*pathA)
-                       : flgm::PG2::RawGraph{};
-
-  // TODO I wonder if some ops can be more efficient than this
-
-  while (it != paths.end()) {
-    if (it->is_empty()) {
-      it++;
-      continue;
-    }
-
-    auto tmpB = flgm::PathGraph::rawGraphFromBasePath(*it);
-    current = booleanOpToPathGraph4(current, tmpB, opts, simplifyTolerance,
-                                    flattenTolerance, snapRoundTolerance,
-                                    stitchContiguous);
-    it++;
-  }
-
-  return PathGraph(PG2::Graph(std::move(current)));
-  */
 }  // namespace flbool

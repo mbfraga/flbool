@@ -33,6 +33,7 @@ set (FLBOOL_PRIVATE_HEADERS
 set (FLBOOL_PUBLIC_HEADERS
     ${PROJECT_SOURCE_DIR}/include/flbool/fl_base_types.h
     ${PROJECT_SOURCE_DIR}/include/flbool/fl_boolean_op.h
+    ${PROJECT_SOURCE_DIR}/include/flbool/fl_path_source.h
 )
 
 # Force the IDE to organize the public headers into an "include" tree
