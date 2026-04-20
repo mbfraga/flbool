@@ -5,10 +5,8 @@
 
 #pragma once
 
-#include <optional>
 #include <variant>
 
-#include "fl_assert.h"
 #include "fl_bezier.h"
 #include "fl_curve_base_types.h"
 
@@ -18,123 +16,79 @@ namespace flbool {
 /// are a bit weird on purpose, it would be nice to clean up and improve the
 /// API.
 
-/// Variant of possible curves
-using CurveData = std::variant<Bezier1, Bezier2, Bezier3>;
-
 /// Hint of how a Curve may be the same
-enum class CurveComp { e_DIFFERENT, e_SAME, e_REVERSE };
+enum class CurveComp { e_DIFFERENT, e_SAME, e_REVERSED };
 
-/// Variant of curve control types (excluding endpoints)
-/// For a line -- monostate
-/// For a quad -- single command point
+/// Useful to differentiate no-op from line in CurveCtrl
+struct SegmentCmds {};
+
+/// Represents the internal control points of a curve (excluding endpoints).
+/// no-op       -- monostate
+/// For a line  -- nothing (SegmentCmds)
+/// For a quad  -- single command point
 /// For a cubic -- two command points
 /// PathCookie indicates a reference to a stored curve or sub-curve
 struct CurveCtrl {
-  using Details =
-      std::variant<std::monostate, Bezier2::Cmds, Bezier3::Cmds, PathCookie>;
+  using Details = std::variant<std::monostate, SegmentCmds, Bezier2::Cmds,
+                               Bezier3::Cmds, PathCookie>;
 
-  inline bool movable() const {
-    return m_cmd == CurveCmd::QUAD || m_cmd == CurveCmd::CUBIC;
+  /// Helper to determine command type from variant state
+  ///
+  /// If other Detail options are added, this should be modified.
+  [[nodiscard]] CurveCmd type() const noexcept {
+    switch (m_details.index()) {
+    case 0:
+      return CurveCmd::NO_OP;
+    case 1:
+      return CurveCmd::LINE;
+    case 2:
+      return CurveCmd::QUAD;
+    case 3:
+      return CurveCmd::CUBIC;
+    case 4:
+      return CurveCmd::COOKIE;
+    default:
+      return CurveCmd::NO_OP;
+    }
   }
 
-  inline static CurveCtrl make_line() { return CurveCtrl{CurveCmd::LINE}; }
+  // clang-format off
+  [[nodiscard]] bool is_noop() const noexcept { return std::holds_alternative<std::monostate>(m_details); }
+  [[nodiscard]] bool is_line() const noexcept { return std::holds_alternative<SegmentCmds>(m_details); }
+  [[nodiscard]] bool is_quad() const noexcept {  return std::holds_alternative<Bezier2::Cmds>(m_details); }
+  [[nodiscard]] bool is_cubic() const noexcept { return std::holds_alternative<Bezier3::Cmds>(m_details);  }
+  [[nodiscard]] bool is_cookie() const noexcept { return std::holds_alternative<PathCookie>(m_details);  }
+  // clang-format on
 
-  inline static CurveCtrl make_quad(Point c0) {
-    return CurveCtrl{CurveCmd::QUAD, c0};
-  }
-
+  inline static CurveCtrl make_line() { return CurveCtrl{SegmentCmds{}}; }
+  inline static CurveCtrl make_quad(Point c0) { return CurveCtrl{c0}; }
   inline static CurveCtrl make_cubic(Point c0, Point c1) {
-    return CurveCtrl{CurveCmd::CUBIC, Bezier3::Cmds{c0, c1}};
+    return CurveCtrl{Bezier3::Cmds{c0, c1}};
+  }
+  inline static CurveCtrl make_cookie(PathCookie &&cookie) {
+    return CurveCtrl{std::move(cookie)};
   }
 
-  inline static CurveCtrl make_cookie_deref(PathCookie &&cookie) {
-    return CurveCtrl{CurveCmd::COOKIE, std::move(cookie)};
-  }
-
-  [[nodiscard]] inline std::optional<Point> controlPt(size_t index) const {
-    return std::visit(
-        [index](auto &&c) -> std::optional<Point> {
-          using T = std::decay_t<decltype(c)>;
-          if constexpr (std::is_same_v<T, Bezier2::Cmds>) {
-            FL_ASSERT(index == 0);
-            return c;
-          } else if constexpr (std::is_same_v<T, Bezier3::Cmds>) {
-            FL_ASSERT(index == 0 || index == 1);
-            return index == 0 ? c.m_p0 : c.m_p1;
-          } else {
-            return std::nullopt;
-          }
-        },
-        m_details);
-  }
-
-  /// Factory method to create a new node with updated position
-  /// Does not check if point is movable--make sure you do
-  CurveCtrl moved_by(size_t index, Point diff) const {
-    CurveCtrl new_edge = *this;
-    std::visit(
-        [&diff, index](auto &&c) {
-          using T = std::decay_t<decltype(c)>;
-          if constexpr (std::is_same_v<T, Bezier2::Cmds>) {
-            FL_ASSERT(index == 0);
-            c += diff;
-          } else if constexpr (std::is_same_v<T, Bezier3::Cmds>) {
-            FL_ASSERT(index == 0 || index == 1);
-            if (index == 0) {
-              c.m_p0 += diff;
-            } else {
-              c.m_p1 += diff;
-            }
-          }
-        },
-        new_edge.m_details);
-    return new_edge;
-  }
-
-  /// Factory method to create a new node with updated position
-  /// Does not check if point is movable--make sure you do
-  CurveCtrl moved_to(size_t index, Point new_pos) const {
-    CurveCtrl new_edge = *this;
-    std::visit(
-        [&new_pos, index](auto &&c) {
-          using T = std::decay_t<decltype(c)>;
-          if constexpr (std::is_same_v<T, Bezier2::Cmds>) {
-            FL_ASSERT(index == 0);
-            c = new_pos;
-          } else if constexpr (std::is_same_v<T, Bezier3::Cmds>) {
-            FL_ASSERT(index == 0 || index == 1);
-            if (index == 0) {
-              c.m_p0 = new_pos;
-            } else {
-              c.m_p1 = new_pos;
-            }
-          }
-        },
-        new_edge.m_details);
-    return new_edge;
-  }
-
-  CurveCmd m_cmd = CurveCmd::NO_OP;
   Details m_details;
 };
 
-/// Contains CurveData and provides a nicer API to access data and mutate a
-/// curve
+/// Provides unified interface for possible curve types
 class Curve {
- public:
+public:
+  /// Possible curve data types
+  using CurveData = std::variant<Bezier1, Bezier2, Bezier3>;
+
+public:
   Curve() = default;
 
-  template <typename T>
-  explicit Curve(T &&c) : mC(std::move(c)) {}
+  template <typename T> explicit Curve(T &&c) : mC(std::forward<T>(c)) {}
 
   static Curve make_line(const Point &p0, const Point &p1) {
     return Curve(Bezier1(p0, p1));
   }
-
   static Curve make_quad(const Point &p0, const Point &p1, const Point &p2) {
     return Curve(Bezier2(p0, p1, p2));
   }
-
   static Curve make_cubic(const Point &p0, const Point &p1, const Point &p2,
                           const Point &p3) {
     return Curve(Bezier3(p0, p1, p2, p3));
@@ -143,30 +97,13 @@ class Curve {
   [[nodiscard]] inline Point p0() const {
     return std::visit([&](auto &&v) -> Point { return v.p0(); }, mC);
   }
-
   [[nodiscard]] inline Point pn() const {
     return std::visit([&](auto &&v) -> Point { return v.pn(); }, mC);
   }
-
   [[nodiscard]] inline Segment segment() const {
     return std::visit(
-        [&](auto &&v) -> Segment {
-          return Segment{v.p0(), v.pn()};
-        },
-        mC);
+        [&](auto &&v) -> Segment { return Segment{v.p0(), v.pn()}; }, mC);
   }
-
-  [[nodiscard]] inline bool pointInBoundingBox(Point pt,
-                                               float tolerance) const {
-    return std::visit(
-        [&](auto &&v) -> bool {
-          auto adj = double(tolerance);
-          auto b = v.bounds().adjusted(-adj, -adj, adj, adj);
-          return b.containsPoint(pt);
-        },
-        mC);
-  }
-
   [[nodiscard]] inline Rect boundingBox() const {
     return std::visit([&](auto &&v) -> Rect { return v.bounds(); }, mC);
   }
@@ -193,8 +130,8 @@ class Curve {
 
   [[nodiscard]] inline std::pair<Curve, Curve> split_at(double t) const {
     return std::visit(
-        [&](auto &&v) -> std::pair<Curve, Curve> {
-          auto [c1, c2] = v.split_at(0.5);
+        [t](auto &&v) -> std::pair<Curve, Curve> {
+          auto [c1, c2] = v.split_at(t);
           return std::make_pair(Curve{c1}, Curve{c2});
         },
         mC);
@@ -208,78 +145,61 @@ class Curve {
         [&](auto &&v) -> Curve { return Curve{v.split_between(t0, t1)}; }, mC);
   }
 
-  [[nodiscard]] inline CurveComp isSameOrReverse(const Curve &other) const {
-    if (auto segA = std::get_if<Bezier1>(&mC)) {
-      auto segB = std::get_if<Bezier1>(&other.mC);
-      if (!segB) {
-        return CurveComp::e_DIFFERENT;
-      }
-      if (epsilon_equals(segA->p0(), segB->p0())) {
-        return epsilon_equals(segA->pn(), segB->pn()) ? CurveComp::e_SAME
-                                                      : CurveComp::e_DIFFERENT;
-      } else if (epsilon_equals(segA->p0(), segB->pn())) {
-        return epsilon_equals(segA->pn(), segB->p0()) ? CurveComp::e_REVERSE
-                                                      : CurveComp::e_DIFFERENT;
-      }
-    } else if (auto segA = std::get_if<Bezier2>(&mC)) {
-      auto segB = std::get_if<Bezier2>(&other.mC);
-      if (!segB) {
-        return CurveComp::e_DIFFERENT;
-      }
-      if (epsilon_equals(segA->p0(), segB->p0())) {
-        if (epsilon_equals(segA->pn(), segB->pn())) {
-          return epsilon_equals(segA->p1(), segB->p1())
-                     ? CurveComp::e_SAME
-                     : CurveComp::e_DIFFERENT;
-        }
-      } else if (epsilon_equals(segA->p0(), segB->pn())) {
-        if (epsilon_equals(segA->pn(), segB->p0())) {
-          auto rev = segB->reversed();
-          return epsilon_equals(segA->p1(), rev.p1()) ? CurveComp::e_REVERSE
-                                                      : CurveComp::e_DIFFERENT;
-        }
-      }
-    } else if (auto segA = std::get_if<Bezier3>(&mC)) {
-      auto segB = std::get_if<Bezier3>(&other.mC);
-      if (!segB) {
-        return CurveComp::e_DIFFERENT;
-      }
-
-      if (epsilon_equals(segA->p0(), segB->p0())) {
-        if (epsilon_equals(segA->pn(), segB->pn())) {
-          if (epsilon_equals(segA->p1(), segB->p1()) &&
-              epsilon_equals(segA->p2(), segB->p2())) {
-            return CurveComp::e_SAME;
-          }
-
-          if (epsilon_equals(segA->p0(), segA->pn())) {
-            // If loops, then reverse may match
-            auto rev = segB->reversed();
-            return epsilon_equals(segA->p1(), rev.p1()) &&
-                           epsilon_equals(segA->p2(), rev.p2())
-                       ? CurveComp::e_REVERSE
-                       : CurveComp::e_DIFFERENT;
-          }
-        }
-      } else if (epsilon_equals(segA->p0(), segB->pn())) {
-        if (epsilon_equals(segA->pn(), segB->p0())) {
-          auto rev = segB->reversed();
-          return epsilon_equals(segA->p1(), rev.p1()) &&
-                         epsilon_equals(segA->p2(), rev.p2())
-                     ? CurveComp::e_REVERSE
-                     : CurveComp::e_DIFFERENT;
-        }
-      }
+  [[nodiscard]] inline CurveComp compare(const Curve &other) const {
+    // If types don't match, they aren't the same curve.
+    if (mC.index() != other.mC.index()) {
+      return CurveComp::e_DIFFERENT;
     }
-    return CurveComp::e_DIFFERENT;
+
+    return std::visit(
+        [&](auto &&a) -> CurveComp {
+          auto &b = std::get<std::decay_t<decltype(a)>>(other.mC);
+
+          // Check Identity
+          if (epsilon_equals(a.p0(), b.p0()) &&
+              epsilon_equals(a.pn(), b.pn())) {
+            if constexpr (std::is_same_v<std::decay_t<decltype(a)>, Bezier1>) {
+              return CurveComp::e_SAME;
+            }
+            if constexpr (std::is_same_v<std::decay_t<decltype(a)>, Bezier2>) {
+              return epsilon_equals(a.p1(), b.p1()) ? CurveComp::e_SAME
+                                                    : CurveComp::e_DIFFERENT;
+            }
+            if constexpr (std::is_same_v<std::decay_t<decltype(a)>, Bezier3>) {
+              return (epsilon_equals(a.p1(), b.p1()) &&
+                      epsilon_equals(a.p2(), b.p2()))
+                         ? CurveComp::e_SAME
+                         : CurveComp::e_DIFFERENT;
+            }
+          }
+
+          // Check Reversed
+          if (epsilon_equals(a.p0(), b.pn()) &&
+              epsilon_equals(a.pn(), b.p0())) {
+            auto revB = b.reversed();
+            if constexpr (std::is_same_v<std::decay_t<decltype(a)>, Bezier1>)
+              return CurveComp::e_REVERSED;
+            if constexpr (std::is_same_v<std::decay_t<decltype(a)>, Bezier2>)
+              return epsilon_equals(a.p1(), revB.p1()) ? CurveComp::e_REVERSED
+                                                       : CurveComp::e_DIFFERENT;
+            if constexpr (std::is_same_v<std::decay_t<decltype(a)>, Bezier3>)
+              return (epsilon_equals(a.p1(), revB.p1()) &&
+                      epsilon_equals(a.p2(), revB.p2()))
+                         ? CurveComp::e_REVERSED
+                         : CurveComp::e_DIFFERENT;
+          }
+
+          return CurveComp::e_DIFFERENT;
+        },
+        mC);
   }
 
   /// Get underlying variant--better to use one of the existing methods if
   /// possible
   [[nodiscard]] inline const CurveData &data() const { return mC; }
 
- private:
+private:
   CurveData mC;
 };
 
-}  // namespace flbool
+} // namespace flbool

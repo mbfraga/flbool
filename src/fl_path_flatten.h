@@ -15,6 +15,10 @@ namespace flbool {
 
 namespace priv {
 
+/// Prevents infinite loops or excessive memory allocation for degenerate
+/// curves.
+static constexpr int FL_MAX_FLATTEN_STEPS = 1024;
+
 /// Fixes step with minimum value if necessary. This is to avoid infinite
 /// or as-bad-as-infinite iterations
 inline double fix_step(double step) {
@@ -25,20 +29,37 @@ void flatten_quad_incremental(const Bezier2 &c, double ftol,
                               std::vector<CoordWithT> &output, double t0 = 0.0,
                               double t1 = 1.0, bool openEnd = false) {
   const auto [qa, qb, qc] = c.coefficients();
+  const double accel_sq = length_squared(qa);
 
-  // Smallest parameter step to satisfy tolerance condition
-  const auto step = std::sqrt((4.0 * ftol) / std::sqrt(length_squared(qa)));
+  int num_steps = 0;
+  double step;
 
-  const int numSteps = static_cast<int>(std::round(1.0 / fix_step(step)));
+  if (accel_sq < FL_EPSILON) {
+    // Linear case
+    num_steps = 1;
+    step = 1.0;
+  } else {
+    // Step size calculation: dt = sqrt(4 * tolerance / |acceleration|)
+    // Note: |acceleration| for Bezier2 is |P0 - 2P1 + P2|
+    step = std::sqrt((4.0 * ftol) / std::sqrt(accel_sq));
 
-  double lastGlobalT = t1;
-  for (int i = 0; i < numSteps; ++i) {
+    step = fix_step(step);
+
+    num_steps = static_cast<int>(std::ceil(1.0 / step));
+    num_steps = std::clamp(num_steps, 1, FL_MAX_FLATTEN_STEPS);
+
+    step = 1.0 / static_cast<double>(num_steps);
+  }
+
+  output.reserve(output.size() + static_cast<size_t>(num_steps) + 1);
+
+  for (int i = 0; i < num_steps; ++i) {
     double t = double(i) * step;
     // Evaluate points (Horner's method)
     const auto p = (((qa * t) + qb) * t) + qc;
 
-    lastGlobalT = rescaled_t(t, t0, t1);
-    output.push_back({p, lastGlobalT});
+    double globalT = rescaled_t(t, t0, t1);
+    output.push_back({p, globalT});
   }
 
   if (!openEnd) {
@@ -48,7 +69,7 @@ void flatten_quad_incremental(const Bezier2 &c, double ftol,
 
 inline double fix_tolerance(double tolerance) {
   FL_ASSERT(tolerance > 0);
-  return std::max(0.0, tolerance);
+  return std::max(FL_EPSILON_FLATNESS, tolerance);
 }
 
 } // namespace priv

@@ -41,6 +41,7 @@ inline void enclose_curve_at(const BezierT &c, double t, Rect &box) {
 } // namespace BezierUtil
 
 struct Segment {
+
   inline Segment() = default;
   inline Segment(const Point &p0, const Point &p1) noexcept
       : m_p0(p0), m_p1(p1) {}
@@ -201,13 +202,13 @@ struct Bezier3 {
     auto r2 = solve_quadratic(qqa.y, 0.5 * qqb.y, qqc.y);
 
     if (r1) {
-      BezierUtil::enclose_curve_at(*this, r1->mX0, r);
-      BezierUtil::enclose_curve_at(*this, r1->mX1, r);
+      BezierUtil::enclose_curve_at(*this, r1->m_x0, r);
+      BezierUtil::enclose_curve_at(*this, r1->m_x1, r);
     }
 
     if (r2) {
-      BezierUtil::enclose_curve_at(*this, r2->mX0, r);
-      BezierUtil::enclose_curve_at(*this, r2->mX1, r);
+      BezierUtil::enclose_curve_at(*this, r2->m_x0, r);
+      BezierUtil::enclose_curve_at(*this, r2->m_x1, r);
     }
 
     return r;

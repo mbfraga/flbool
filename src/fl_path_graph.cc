@@ -26,7 +26,7 @@ calculateAngles(const PathGraph &g, EdgeId edgeId, Edge edge) {
   double startAngle = std::atan2(n2.mPt.y - n1.mPt.y, n2.mPt.x - n1.mPt.x);
   double endAngle = startAngle;
 
-  if (edgeData.mCtrl.m_cmd == CurveCmd::QUAD) {
+  if (edgeData.mCtrl.is_quad()) {
     if (auto cmd = std::get_if<Bezier2::Cmds>(&edgeData.mCtrl.m_details)) {
       Bezier2 c{n1.pt(), *cmd, n2.pt()};
       auto tan0 = c.tangent_start();
@@ -34,7 +34,7 @@ calculateAngles(const PathGraph &g, EdgeId edgeId, Edge edge) {
       startAngle = std::atan2(tan0.y, tan0.x);
       endAngle = std::atan2(tan1.y, tan1.x);
     }
-  } else if (edgeData.mCtrl.m_cmd == CurveCmd::CUBIC) {
+  } else if (edgeData.mCtrl.is_cubic()) {
     if (auto cmd = std::get_if<Bezier3::Cmds>(&edgeData.mCtrl.m_details)) {
       Bezier3 c{n1.pt(), cmd->m_p0, cmd->m_p1, n2.pt()};
       auto tan0 = c.tangent_start();
@@ -128,27 +128,9 @@ int PathGraph::removeNode(NodeId nodeId) {
   return FL_SUCCESS;
 }
 
-int PathGraph::moveNode(NodeId nodeId, Point newPosition) {
-  if (!mStorage.mayHaveNode(nodeId) || !mAdjacyList.hasList(nodeId)) {
-    return FL_MISS;
-  }
-
-  auto &node = mStorage.mNodes[nodeId];
-
-  auto lastPos = node.pt();
-
-  node.mPt = newPosition;
-
-  // Update all connected edge curves
-  updateEdgeCurvesForNode(nodeId, lastPos, newPosition);
-
-  return FL_SUCCESS;
-}
-
 EdgeId PathGraph::connectNodes(NodeId fromNodeId, NodeId toNodeId,
                                CurveCtrl &&ctrl, bool rectify) {
-  if (fromNodeId == toNodeId &&
-      (ctrl.m_cmd == CurveCmd::NO_OP || ctrl.m_cmd == CurveCmd::LINE)) {
+  if (fromNodeId == toNodeId && (ctrl.is_noop() || ctrl.is_line())) {
     return -1;
   }
 
@@ -158,10 +140,10 @@ EdgeId PathGraph::connectNodes(NodeId fromNodeId, NodeId toNodeId,
     return -1;
   }
 
-  if (ctrl.m_cmd == CurveCmd::LINE) {
+  if (ctrl.is_line()) {
     for (auto edgeId : edgesBetweenNodes(fromNodeId, toNodeId)) {
       auto edgeData = mStorage.edgeDataById(edgeId);
-      if (edgeById(edgeId).active() && edgeData.mCtrl.m_cmd == CurveCmd::LINE) {
+      if (edgeById(edgeId).active() && edgeData.mCtrl.is_line()) {
         return -1;
       }
     }
@@ -252,23 +234,23 @@ void PathGraph::write_to_sink(IPathSink &sink) {
         if (firstEdge) {
           auto startNode = nodeById(edge.mFrom);
           auto startPt = startNode.pt();
-          sink.moveTo(startPt.x, startPt.y);
+          sink.move_to(startPt.x, startPt.y);
           firstEdge = false;
         }
 
         auto to = nodeById(edge.mTo);
         auto toPt = to.pt();
 
-        switch (edgeData.mCtrl.m_cmd) {
+        switch (edgeData.mCtrl.type()) {
         case CurveCmd::LINE: {
-          sink.lineTo(toPt.x, toPt.y);
+          sink.line_to(toPt.x, toPt.y);
           break;
         }
         case CurveCmd::QUAD: {
           if (auto c0 = std::get_if<Bezier2::Cmds>(&edgeData.mCtrl.m_details)) {
-            sink.quadTo(c0->x, c0->y, toPt.x, toPt.y);
+            sink.quad_to(c0->x, c0->y, toPt.x, toPt.y);
           } else {
-            sink.lineTo(toPt.x, toPt.y);
+            sink.line_to(toPt.x, toPt.y);
             break;
           }
         }
@@ -277,16 +259,16 @@ void PathGraph::write_to_sink(IPathSink &sink) {
                   std::get_if<Bezier3::Cmds>(&edgeData.mCtrl.m_details)) {
             auto c0 = cmds->m_p0;
             auto c1 = cmds->m_p1;
-            sink.cubicTo(cmds->m_p0.x, cmds->m_p0.y, cmds->m_p1.x, cmds->m_p1.y,
+            sink.cubic_to(cmds->m_p0.x, cmds->m_p0.y, cmds->m_p1.x, cmds->m_p1.y,
                          toPt.x, toPt.y);
           } else {
-            sink.lineTo(toPt.x, toPt.y);
+            sink.line_to(toPt.x, toPt.y);
           }
           break;
         }
         case CurveCmd::COOKIE: {
           // remove -- only for debug
-          sink.lineTo(toPt.x, toPt.y);
+          sink.line_to(toPt.x, toPt.y);
           break;
         }
         default: {
@@ -297,7 +279,7 @@ void PathGraph::write_to_sink(IPathSink &sink) {
     }
 
     if (edgePath.mIsClosed) {
-        sink.close();
+      sink.close();
     }
   }
 }
@@ -621,44 +603,6 @@ int PathGraph::innerRemoveEdge(EdgeId edgeId, NodeId originId) {
   }
 
   return FL_SUCCESS;
-}
-
-void PathGraph::updateEdgeCurvesForNode(NodeId nodeId, Point oldPosition,
-                                        Point newPosition) {
-  auto diff = newPosition - oldPosition;
-
-  std::vector<EdgeId> modified;
-
-  if (mAdjacyList.hasList(nodeId)) {
-    for (const auto &adj : mAdjacyList.outgoingEdges(nodeId)) {
-      const auto &edge = edgeById(adj.mEdgeId);
-      const auto &edgeData = mStorage.edgeDataById(adj.mEdgeId);
-      if (!edge || !edgeData.mCtrl.movable()) {
-        continue;
-      }
-
-      mStorage.mEdgeData[adj.mEdgeId] = {edgeData.mCtrl.moved_by(0, diff)};
-      modified.push_back(adj.mEdgeId);
-    }
-
-    for (const auto &adj : mAdjacyList.incomingEdges(nodeId)) {
-      const auto &edge = edgeById(adj.mEdgeId);
-      const auto &edgeData = mStorage.edgeDataById(adj.mEdgeId);
-      if (!edge || !edgeData.mCtrl.movable()) {
-        continue;
-      } else if (edgeData.mCtrl.m_cmd == CurveCmd::QUAD) {
-        mStorage.mEdgeData[adj.mEdgeId] = {edgeData.mCtrl.moved_by(0, diff)};
-        modified.push_back(adj.mEdgeId);
-      } else {
-        mStorage.mEdgeData[adj.mEdgeId] = {edgeData.mCtrl.moved_by(1, diff)};
-        modified.push_back(adj.mEdgeId);
-      }
-    }
-  }
-
-  for (auto e : modified) {
-    updateAdjacencyAnglesForEdge(e);
-  }
 }
 
 void PathGraph::updateAdjacencyAnglesForEdge(EdgeId edgeId) {

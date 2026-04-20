@@ -32,11 +32,9 @@ inline constexpr bool epsilon_equals(double v1, double v2,
 
 /// Make sure min and max are min and max
 inline void rectify_min_max(double &min, double &max) {
-    if (max < min) {
-        double t = min;
-        min = max;
-        max = t;
-    }
+  if (max < min) {
+    std::swap(min, max);
+  }
 }
 
 inline double rescaled_t(double localT, double t0, double t1) {
@@ -50,12 +48,18 @@ inline double rescaled_t(double localT, double t0, double t1) {
 inline double solve_linear(double a, double b) { return -b / a; }
 
 struct QuadraticSolution {
-  double mX0 = 0.0;
-  double mX1 = 0.0;
+  double m_x0 = 0.0;
+  double m_x1 = 0.0;
 };
 
-/// Solves `a * x^2 + 2 * b * x + c = 0` for real `x`.
-/// Results are sorted
+/// Solves `a*x^2 + 2*b*x + c = 0` for real `x`.
+///
+/// @param a quadratic coefficient
+/// @param half_b HALF the linear coefficient
+/// @param c
+///
+/// @return Results are sorted such that m_x0 <= m_x1. std::nullopt if roots are
+/// complex
 ///
 /// Precondition: a != 0.0
 ///
@@ -63,27 +67,39 @@ struct QuadraticSolution {
 /// - James F. Blinn.
 ///   *How to Solve a Quadratic Equation (Part 1-2)*.
 ///   IEEE Computer Graphics and Applications.
-inline std::optional<QuadraticSolution> solve_quadratic(double a, double b,
+inline std::optional<QuadraticSolution> solve_quadratic(double a, double half_b,
                                                         double c) {
-  auto d = (b * b) - (a * c);
+  auto d = (half_b * half_b) - (a * c);
   if (d < 0) {
-    return std::nullopt; // Complex roots
+    return std::nullopt;
   }
 
   // Two roots
   d = std::sqrt(d);
 
-  if (b > 0) {
-    d = -b - d;
-    return QuadraticSolution{c / d, d / a};
-  } else if (b < 0) {
-    d = -b + d;
-    return QuadraticSolution{d / a, c / d};
-  } else if (a * a >= c * c) {
-    return QuadraticSolution{d / a, -d / a};
+  double x0;
+  double x1;
+
+  // Use Blinn's method for stability.
+  if (half_b > 0) {
+    double q = -half_b - d;
+    x0 = q / a;
+    x1 = c / q;
+  } else if (half_b < 0) {
+    double q = -half_b + d;
+    x0 = q / a;
+    x1 = c / q;
+  } else {
+    // Case b == 0: ax^2 + c = 0 => x = +/- sqrt(-c/a)
+    x0 = d / a;
+    x1 = -d / a;
   }
 
-  return QuadraticSolution{c / -d, c / d};
+  // Explicitly enforce the sorted invariant.
+  if (x0 > x1) {
+    std::swap(x0, x1);
+  }
+  return QuadraticSolution{x0, x1};
 }
 
 } // namespace flbool

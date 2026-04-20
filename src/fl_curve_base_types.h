@@ -48,34 +48,34 @@ struct IndexPair {
 /// Should never create end < start
 class IntegralInterval {
 public:
-  IntegralInterval() noexcept : mStart(0), mEnd(0) {}
+  IntegralInterval() noexcept : m_start(0), m_end(0) {}
 
   explicit IntegralInterval(size_t singleValue) noexcept
-      : mStart(singleValue), mEnd(singleValue + 1) {}
+      : m_start(singleValue), m_end(singleValue + 1) {}
 
   explicit IntegralInterval(size_t start, size_t end) noexcept
-      : mStart(start), mEnd(end) {
-    if (mStart > mEnd) {
-      std::swap(mStart, mEnd);
+      : m_start(start), m_end(end) {
+    if (m_start > m_end) {
+      std::swap(m_start, m_end);
     }
   }
 
   bool operator==(const IntegralInterval &other) const {
-    return mStart == other.mStart && mEnd == other.mEnd;
+    return m_start == other.m_start && m_end == other.m_end;
   }
   bool operator!=(const IntegralInterval &other) const {
-    return mStart != other.mStart || mEnd != other.mEnd;
+    return m_start != other.m_start || m_end != other.m_end;
   }
 
-  [[nodiscard]] inline bool is_empty() const { return mStart == mEnd; }
+  [[nodiscard]] inline bool is_empty() const { return m_start == m_end; }
 
-  [[nodiscard]] inline size_t start() const { return mStart; }
-  [[nodiscard]] inline size_t end() const { return mEnd; }
+  [[nodiscard]] inline size_t start() const { return m_start; }
+  [[nodiscard]] inline size_t end() const { return m_end; }
 
-  [[nodiscard]] inline size_t size() const { return mEnd - mStart; }
+  [[nodiscard]] inline size_t size() const { return m_end - m_start; }
 
-  size_t mStart;
-  size_t mEnd;
+  size_t m_start;
+  size_t m_end;
 };
 
 /// Cookie points to edges or edge sub ranges
@@ -109,15 +109,18 @@ struct CoordsWithT {
   [[nodiscard]] inline Point c0() const { return m_p0; }
   [[nodiscard]] inline Point pn() const { return m_p1; }
 
-  [[nodiscard]] static inline constexpr CoordsWithT move_to(Point pt, double t) noexcept {
-      return CoordsWithT(PathCmd::MOVE_TO, Point{}, pt, t);
+  [[nodiscard]] static inline constexpr CoordsWithT move_to(Point pt,
+                                                            double t) noexcept {
+    return CoordsWithT(PathCmd::MOVE_TO, Point{}, pt, t);
   }
 
-  [[nodiscard]] static inline constexpr CoordsWithT line_to(Point pt, double t) noexcept {
+  [[nodiscard]] static inline constexpr CoordsWithT line_to(Point pt,
+                                                            double t) noexcept {
     return {PathCmd::LINE_TO, {}, pt, t};
   }
 
-  [[nodiscard]] static inline constexpr CoordsWithT quad_to(Point c0, Point pt, double t) noexcept {
+  [[nodiscard]] static inline constexpr CoordsWithT quad_to(Point c0, Point pt,
+                                                            double t) noexcept {
     return {PathCmd::QUAD_TO, c0, pt, t};
   }
 

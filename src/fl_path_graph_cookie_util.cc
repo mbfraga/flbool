@@ -17,11 +17,11 @@ struct MatchInfo {
   static MatchInfo match(double newT) { return {CurveComp::e_SAME, newT}; }
 
   static MatchInfo revMatch(double newT) {
-    return {CurveComp::e_REVERSE, newT};
+    return {CurveComp::e_REVERSED, newT};
   }
 
   CurveComp mLvl;
-  double mNewT = -1.0;  ///< For now < 0 treated as invalid
+  double mNewT = -1.0; ///< For now < 0 treated as invalid
 };
 
 struct CookiedEdge2 {
@@ -99,7 +99,7 @@ static int replaceSingle(EdgeId edgeId, const Edge &edge, const EdgeData &data,
 
   auto timeRange = originalSegment
                        ? originalSegment->time_range_at(cookie->m_split_index,
-                                                      cookie->m_time_range)
+                                                        cookie->m_time_range)
                        : std::optional<TimeRange>{};
 
   if (!fromNode || !toNode || !timeRange) {
@@ -129,7 +129,7 @@ static RawGraph simpleReplaceAll(const RawGraph &g,
 
     const auto &edgeData = result.edgeDataById(edgeId);
 
-    if (edgeData.mCtrl.m_cmd == CurveCmd::COOKIE) {
+    if (edgeData.mCtrl.is_cookie()) {
       replaceSingle(edgeId, edge, edgeData, edgeStore, result);
     }
   }
@@ -155,7 +155,7 @@ inline CookiedEdge2 prepCookiedEdgeOrAddToGraph(const RawGraph &graph,
                                                 RawGraph &result) {
   const auto &edgeData = graph.edgeDataById(edgeId);
 
-  if (edgeData.mCtrl.m_cmd != CurveCmd::COOKIE) {
+  if (!edgeData.mCtrl.is_cookie()) {
     addFallback(graph, edge, edgeData.mCtrl, result);
     return {};
   }
@@ -239,12 +239,12 @@ static MatchInfo simpleForward(const ChainLink &cA, const Bezier3 &bezA,
     return MatchInfo::different();
   }
 
-  linkA.mChunk = ChainLink::Chunk{*timeRangeA,
-                                  linkA.originalSegment()->m_curve.split_between(
-                                      timeRangeA->t0, timeRangeA->t1)};
-  linkB.mChunk = ChainLink::Chunk{*timeRangeB,
-                                  linkB.originalSegment()->m_curve.split_between(
-                                      timeRangeB->t0, timeRangeB->t1)};
+  linkA.mChunk = ChainLink::Chunk{
+      *timeRangeA, linkA.originalSegment()->m_curve.split_between(
+                       timeRangeA->t0, timeRangeA->t1)};
+  linkB.mChunk = ChainLink::Chunk{
+      *timeRangeB, linkB.originalSegment()->m_curve.split_between(
+                       timeRangeB->t0, timeRangeB->t1)};
 
   const auto &locCA = std::get<Bezier3>(linkA.mChunk->mCurveSegment.data());
   const auto &locCB = std::get<Bezier3>(linkB.mChunk->mCurveSegment.data());
@@ -256,7 +256,7 @@ static MatchInfo simpleForward(const ChainLink &cA, const Bezier3 &bezA,
 
     auto res = simpleForward(linkA, locCA, revCB, 1.0 - linkB.mChunk->mTr.t0);
     if (res.mLvl != CurveComp::e_DIFFERENT) {
-      res.mLvl = CurveComp::e_REVERSE;
+      res.mLvl = CurveComp::e_REVERSED;
     }
     return res;
   }
@@ -293,7 +293,7 @@ static bool areTriviallyContiguous(const CookiedEdge2 &frontLink,
   // Assumption: Same as before, if they are the same curve and they
   // connect...we assume that they can be merged. Merging MAY require
   // flipping
-  return curveA.isSameOrReverse(curveB);
+  return curveA.compare(curveB);
 }
 
 bool maybeMergeFront(const ChainLink &link, Chain &chain) {
@@ -398,9 +398,10 @@ static void replaceSingle(const RawGraph &graph, CookiedEdge2 edgeAndOrig,
   const auto &fromNode = graph.nodeById(edge.mFrom);
   const auto &toNode = graph.nodeById(edge.mTo);
 
-  auto timeRange = segmentData ? segmentData->time_range_at(cookie->m_split_index,
-                                                          cookie->m_time_range)
-                               : std::optional<TimeRange>{};
+  auto timeRange = segmentData
+                       ? segmentData->time_range_at(cookie->m_split_index,
+                                                    cookie->m_time_range)
+                       : std::optional<TimeRange>{};
 
   if (!timeRange || !fromNode || !toNode) {
     FL_ASSERT(true);
@@ -586,17 +587,16 @@ static RawGraph reconstructCookies(const RawGraph &g,
   return result;
 }
 
-}  // namespace priv
+} // namespace priv
 
-RawGraph PathGraphCookieUtil::replaceCookies(
-    const PathGraph &g, const EdgeStore &edgeStore,
-    bool stitchSegments) {
+RawGraph PathGraphCookieUtil::replaceCookies(const PathGraph &g,
+                                             const EdgeStore &edgeStore,
+                                             bool stitchSegments) {
   if (!stitchSegments) {
     return priv::simpleReplaceAll(g.rawGraph(), edgeStore);
   }
 
-  return priv::reconstructCookies(g.rawGraph(), g.adjacencyLists(),
-                                  edgeStore);
+  return priv::reconstructCookies(g.rawGraph(), g.adjacencyLists(), edgeStore);
 }
 
-}  // namespace flbool
+} // namespace flbool

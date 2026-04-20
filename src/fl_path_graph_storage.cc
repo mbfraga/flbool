@@ -16,26 +16,26 @@ class GraphBuilder : public IPathSink {
 public:
   GraphBuilder(RawGraph &g) : m_graph(g) {}
 
-  void moveTo(double x, double y) {
+  void move_to(double x, double y) {
     m_last_pt = {x, y};
     m_last_move_pt = m_last_pt;
     m_last_move_node_id = m_graph.addNode(m_last_move_pt);
     m_current_node_id = m_last_move_node_id;
   }
 
-  void lineTo(double x, double y) {
+  void line_to(double x, double y) {
     auto newPt = Point(x, y);
-    connect_command(m_last_pt, newPt, {CurveCmd::LINE});
+    connect_command(m_last_pt, newPt, CurveCtrl::make_line());
     m_last_pt = newPt;
   }
 
-  void quadTo(double c0x, double c0y, double x, double y) {
+  void quad_to(double c0x, double c0y, double x, double y) {
     auto newPt = Point(x, y);
-    connect_command(m_last_pt, newPt, {CurveCmd::QUAD, Point(c0x, c0y)});
+    connect_command(m_last_pt, newPt, CurveCtrl::make_quad(Point(c0x, c0y)));
     m_last_pt = newPt;
   }
 
-  void cubicTo(double c0x, double c0y, double c1x, double c1y, double x,
+  void cubic_to(double c0x, double c0y, double c1x, double c1y, double x,
                double y) {
     auto newPt = Point(x, y);
     connect_command(m_last_pt, newPt,
@@ -86,7 +86,7 @@ RawGraph RawGraph::build_from_source(const IPathSource &source) {
   RawGraph result;
   {
     auto builder = priv::GraphBuilder(result);
-    source.streamTo(builder);
+    source.stream_to(builder);
   }
   return result;
 }
@@ -96,7 +96,7 @@ std::optional<Curve> RawGraph::curveFor(const Node &n1, const Node &n2,
   if (!n1 || !n2) {
     return {};
   }
-  switch (data.mCtrl.m_cmd) {
+  switch (data.mCtrl.type()) {
   case CurveCmd::QUAD: {
     if (auto pt = std::get_if<Point>(&data.mCtrl.m_details)) {
       return Curve::make_quad(n1.pt(), *pt, n2.pt());

@@ -14,27 +14,27 @@ public:
 
   BLPath path() const { return m_path; }
 
-  size_t numberOfCommands() const override { return m_path.size(); }
+  size_t number_of_commands() const override { return m_path.size(); }
 
-  void streamTo(flbool::IPathSink &sink) const override {
+  void stream_to(flbool::IPathSink &sink) const override {
     tester::PathTraverser::traversePath(
         m_path.view(), [&sink](const tester::PathTraverser::State &state) {
           switch (state.mCmd) {
           case tester::PathTraverser::Cmd::e_FIRST_MOVE_TO: {
           case tester::PathTraverser::Cmd::e_MOVE_TO: {
-            sink.moveTo(state.mP0.x, state.mP0.y);
+            sink.move_to(state.mP0.x, state.mP0.y);
             break;
           }
           case tester::PathTraverser::Cmd::e_LINE_TO: {
-            sink.lineTo(state.mP1.x, state.mP1.y);
+            sink.line_to(state.mP1.x, state.mP1.y);
             break;
           }
           case tester::PathTraverser::Cmd::e_QUAD_TO: {
-            sink.quadTo(state.mP1.x, state.mP1.y, state.mP2.x, state.mP2.y);
+            sink.quad_to(state.mP1.x, state.mP1.y, state.mP2.x, state.mP2.y);
             break;
           }
           case tester::PathTraverser::Cmd::e_CUBIC_TO: {
-            sink.cubicTo(state.mP1.x, state.mP1.y, state.mP2.x, state.mP2.y,
+            sink.cubic_to(state.mP1.x, state.mP1.y, state.mP2.x, state.mP2.y,
                          state.mP3.x, state.mP3.y);
             break;
           }
@@ -58,12 +58,12 @@ public:
   SinkBLPath(BLPath &path) : m_path(path) {}
   ~SinkBLPath() override {};
 
-  void moveTo(double x, double y) override { m_path.move_to(x, y); }
-  void lineTo(double x, double y) override { m_path.line_to(x, y); }
-  void quadTo(double c0x, double c0y, double x, double y) override {
+  void move_to(double x, double y) override { m_path.move_to(x, y); }
+  void line_to(double x, double y) override { m_path.line_to(x, y); }
+  void quad_to(double c0x, double c0y, double x, double y) override {
     m_path.quad_to(c0x, c0y, x, y);
   }
-  void cubicTo(double c0x, double c0y, double c1x, double c1y, double x,
+  void cubic_to(double c0x, double c0y, double c1x, double c1y, double x,
                double y) override {
     m_path.cubic_to(c0x, c0y, c1x, c1y, x, y);
   }

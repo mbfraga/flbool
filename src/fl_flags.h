@@ -10,157 +10,129 @@
 
 namespace flbool {
 
-using StorageType = std::uint8_t;
-
-/// 8-bit storage flag. We don't need more so let's leave it like this. Can be
-/// extended in the future to support more
+/// Gemini-generated
+/// 8-bit storage flag wrapper.
+/// Fully constexpr in C++11 and later.
 class Flags {
- public:
-  static constexpr int MaxFlags = 8;
+public:
   using StorageType = std::uint8_t;
+  static constexpr std::size_t MaxFlags = 8;
 
   constexpr Flags() noexcept : mFlags(0) {}
 
-  /// Constructs Flags with your flags
-  explicit constexpr Flags(
-      std::initializer_list<std::size_t> flag_indices) noexcept
+  /// Constructs Flags from a list of indices: Flags{0, 2, 3}
+  constexpr Flags(std::initializer_list<std::size_t> indices) noexcept
       : mFlags(0) {
-    for (auto idx : flag_indices) {
+    for (auto idx : indices) {
       if (idx < MaxFlags) {
         mFlags |= (StorageType(1) << idx);
       }
     }
   }
 
-  /// Construct from a single index (flag)
-  static Flags fromIndex(std::size_t index) { return Flags({index}); }
-
-  /// Construct from indicies (your flags)
-  static Flags fromIndicies(std::initializer_list<std::size_t> indices) {
-    return Flags(indices);
+  // Static Factories
+  static constexpr Flags fromIndex(std::size_t i) {
+    return Flags(i < MaxFlags ? (StorageType(1) << i) : 0);
   }
+  static constexpr Flags fromMask(StorageType mask) { return Flags(mask); }
 
-  /// Construct from mask, Do not pass your own flags here
-  static Flags from_mask(StorageType mask) { return Flags(mask); }
+  // --- Flag Manipulation ---
 
-  // Flag manipulation
-  constexpr Flags& set(std::size_t flag) noexcept {
-    if (flag < MaxFlags) {
-      mFlags |= (StorageType(1) << flag);
+  constexpr Flags &set(std::size_t idx) noexcept {
+    if (idx < MaxFlags) {
+      mFlags |= (StorageType(1) << idx);
     }
     return *this;
   }
 
-  constexpr Flags& clear(std::size_t flag) noexcept {
-    if (flag < MaxFlags) {
-      mFlags &= ~(StorageType(1) << flag);
+  constexpr Flags &clear(std::size_t idx) noexcept {
+    if (idx < MaxFlags) {
+      mFlags &= ~(StorageType(1) << idx);
     }
     return *this;
   }
 
-  constexpr Flags& toggle(std::size_t flag) noexcept {
-    if (flag < MaxFlags) {
-      mFlags ^= (StorageType(1) << flag);
+  constexpr Flags &toggle(std::size_t idx) noexcept {
+    if (idx < MaxFlags) {
+      mFlags ^= (StorageType(1) << idx);
     }
     return *this;
   }
 
-  constexpr Flags& reset() noexcept {
+  constexpr Flags &reset() noexcept {
     mFlags = 0;
     return *this;
   }
 
-  /// Set flag to newState,
-  /// Return ture if something changed
-  constexpr bool setTo(std::size_t flag, bool newState) noexcept {
-    bool oldState = test(flag);
-    if (newState == oldState) {
+  /// Sets flag to newState. Returns true if the value changed.
+  constexpr bool setTo(std::size_t idx, bool newState) noexcept {
+    if (idx >= MaxFlags) {
       return false;
     }
-
-    if (newState) {
-      set(flag);
-      return true;
+    bool oldState = test(idx);
+    if (oldState == newState) {
+      return false;
     }
-
-    clear(flag);
+    newState ? set(idx) : clear(idx);
     return true;
   }
 
-  // Query operations
-  [[nodiscard]] constexpr bool test(std::size_t flag) const noexcept {
-    return flag < MaxFlags && (mFlags & (StorageType(1) << flag)) != 0;
+  // --- Query Operations ---
+
+  [[nodiscard]] constexpr bool test(std::size_t idx) const noexcept {
+    return idx < MaxFlags && (mFlags & (StorageType(1) << idx));
   }
 
-  [[nodiscard]] constexpr bool any() const noexcept {
-    return mFlags != StorageType(0);
-  }
-
-  [[nodiscard]] constexpr bool none() const noexcept {
-    return mFlags == StorageType(0);
-  }
-
+  [[nodiscard]] constexpr bool any() const noexcept { return mFlags != 0; }
+  [[nodiscard]] constexpr bool none() const noexcept { return mFlags == 0; }
   [[nodiscard]] constexpr bool all() const noexcept {
-    return mFlags == ((StorageType(1) << MaxFlags) - 1);
+    return mFlags == static_cast<StorageType>((1u << MaxFlags) - 1);
   }
 
-  // Bitwise operations
-  constexpr Flags operator&(const Flags& other) const noexcept {
-    return Flags(mFlags & other.mFlags);
-  }
-
-  constexpr Flags operator|(const Flags& other) const noexcept {
-    return Flags(mFlags | other.mFlags);
-  }
-
-  constexpr Flags operator^(const Flags& other) const noexcept {
-    return Flags(mFlags ^ other.mFlags);
-  }
+  // --- Bitwise Operators ---
 
   constexpr Flags operator~() const noexcept {
-    return Flags(~mFlags & ((StorageType(1) << MaxFlags) - 1));
+    return Flags(static_cast<StorageType>(~mFlags & ((1u << MaxFlags) - 1)));
   }
 
-  constexpr Flags& operator&=(const Flags& other) noexcept {
-    mFlags &= other.mFlags;
+  constexpr Flags &operator|=(const Flags &o) noexcept {
+    mFlags |= o.mFlags;
+    return *this;
+  }
+  constexpr Flags &operator&=(const Flags &o) noexcept {
+    mFlags &= o.mFlags;
+    return *this;
+  }
+  constexpr Flags &operator^=(const Flags &o) noexcept {
+    mFlags ^= o.mFlags;
     return *this;
   }
 
-  constexpr Flags& operator|=(const Flags& other) noexcept {
-    mFlags |= other.mFlags;
-    return *this;
+  friend constexpr Flags operator|(Flags a, const Flags &b) noexcept {
+    return a |= b;
+  }
+  friend constexpr Flags operator&(Flags a, const Flags &b) noexcept {
+    return a &= b;
+  }
+  friend constexpr Flags operator^(Flags a, const Flags &b) noexcept {
+    return a ^= b;
   }
 
-  constexpr Flags& operator^=(const Flags& other) noexcept {
-    mFlags ^= other.mFlags;
-    return *this;
+  // --- Comparison & Utility ---
+
+  constexpr bool operator==(const Flags &o) const noexcept {
+    return mFlags == o.mFlags;
+  }
+  constexpr bool operator!=(const Flags &o) const noexcept {
+    return mFlags != o.mFlags;
   }
 
-  // Comparison operators
-  constexpr bool operator==(const Flags& other) const noexcept {
-    return mFlags == other.mFlags;
-  }
-
-  constexpr bool operator!=(const Flags& other) const noexcept {
-    return mFlags != other.mFlags;
-  }
-
-  // Access to raw value
   [[nodiscard]] constexpr StorageType raw() const noexcept { return mFlags; }
-
-  // Convert to bool (true if any flags set)
   constexpr explicit operator bool() const noexcept { return any(); }
 
- private:
-  /// Private because they are a bit confusing without context, they present a
-  /// bit of a footgun
-
-  /// Initialize with storage, Don't populate this with your flags, this allows
-  /// creating a set from another one
+private:
+  // Private constructor for internal use
   constexpr explicit Flags(StorageType initial) noexcept : mFlags(initial) {}
-
- private:
   StorageType mFlags;
 };
-
-}  // namespace flbool
+} // namespace flbool

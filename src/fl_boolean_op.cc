@@ -268,12 +268,12 @@ RawGraph boolean_op(const RawGraph &a, const RawGraph &b,
 
           if (inc) {
             graph.connectNodes(fromId, toId,
-                               CurveCtrl::make_cookie_deref(std::move(cookie)),
+                               CurveCtrl::make_cookie(std::move(cookie)),
                                false);
           } else if (out) {
             cookie.m_reverse = !cookie.m_reverse;
             graph.connectNodes(toId, fromId,
-                               CurveCtrl::make_cookie_deref(std::move(cookie)),
+                               CurveCtrl::make_cookie(std::move(cookie)),
                                false);
           }
         }
@@ -298,7 +298,7 @@ int boolean_op(std::vector<const IPathSource *> paths, BooleanOptions opts,
   }
 
   if (paths.size() == 1) {
-    paths.front()->streamTo(*result);
+    paths.front()->stream_to(*result);
     return 0;
   }
 
@@ -306,7 +306,7 @@ int boolean_op(std::vector<const IPathSource *> paths, BooleanOptions opts,
   const IPathSource *pathA = nullptr;
   while (it != paths.end()) {
     auto pathPtr = *it;
-    if (pathPtr && pathPtr->numberOfCommands() > 0) {
+    if (pathPtr && pathPtr->number_of_commands() > 0) {
       pathA = (*it);
       ++it;
       break;
@@ -324,7 +324,7 @@ int boolean_op(std::vector<const IPathSource *> paths, BooleanOptions opts,
 
   while (it != paths.end()) {
     auto pathPtr = *it;
-    if (!pathPtr || pathPtr->numberOfCommands() == 0) {
+    if (!pathPtr || pathPtr->number_of_commands() == 0) {
       it++;
       continue;
     }

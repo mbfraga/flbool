@@ -84,8 +84,8 @@ static std::vector<Point> create_intersections(EdgeStore &edgeStore) {
         const auto &a = splitSegments[aIndex];
         const auto &b = splitSegments[bIndex];
 
-        auto maybeLineA = a.mSegment.asLine();
-        auto maybeLineB = b.mSegment.asLine();
+        auto maybeLineA = a.mSegment.as_line();
+        auto maybeLineB = b.mSegment.as_line();
 
         if (maybeLineA && maybeLineB) {
           write_segment_intersections_to(*maybeLineA, *maybeLineB,
@@ -94,7 +94,7 @@ static std::vector<Point> create_intersections(EdgeStore &edgeStore) {
           auto line = maybeLineA ? maybeLineA : maybeLineB;
           const auto &quadIndex = maybeLineA ? bIndex : aIndex;
           const auto &quadSource = maybeLineA ? b : a;
-          auto quad = quadSource.mSegment.asMonotonicQuad();
+          auto quad = quadSource.mSegment.as_monotonic_quad();
 
           if (auto pts = IntersectUtils::intersectQuadWithSegment(*quad, *line);
               pts.empty() ||
@@ -109,19 +109,19 @@ static std::vector<Point> create_intersections(EdgeStore &edgeStore) {
             continue;
           }
 
-          for (auto i = segInfo->mInterval.mStart; i < segInfo->mInterval.mEnd;
+          for (auto i = segInfo->mInterval.m_start; i < segInfo->mInterval.m_end;
                ++i) {
             const auto &seg = edgeStore.get_split_segment_at(i);
             if (!seg || !seg->mSegment.is_line()) {
               FL_ASSERT(false);
               continue;
             }
-            write_segment_intersections_to(*line, *seg->mSegment.asLine(),
+            write_segment_intersections_to(*line, *seg->mSegment.as_line(),
                                            intersections);
           }
         } else {
-          auto quadA = a.mSegment.asMonotonicQuad();
-          auto quadB = b.mSegment.asMonotonicQuad();
+          auto quadA = a.mSegment.as_monotonic_quad();
+          auto quadB = b.mSegment.as_monotonic_quad();
 
           // check if quads or the reverse of one are equal (maybe put this into
           // the quad calculation (or lineormonoquad)
@@ -152,22 +152,22 @@ static std::vector<Point> create_intersections(EdgeStore &edgeStore) {
             continue;
           }
 
-          for (auto i = segInfoA->mInterval.mStart;
-               i < segInfoA->mInterval.mEnd; ++i) {
+          for (auto i = segInfoA->mInterval.m_start;
+               i < segInfoA->mInterval.m_end; ++i) {
             const auto &segA = edgeStore.get_split_segment_at(i);
             if (!segA || !segA->mSegment.is_line()) {
               FL_ASSERT(false);
               continue;
             }
-            for (auto j = segInfoB->mInterval.mStart;
-                 j < segInfoB->mInterval.mEnd; ++j) {
+            for (auto j = segInfoB->mInterval.m_start;
+                 j < segInfoB->mInterval.m_end; ++j) {
               const auto &segB = edgeStore.get_split_segment_at(j);
               if (!segB || !segB->mSegment.is_line()) {
                 FL_ASSERT(false);
                 continue;
               }
-              write_segment_intersections_to(*segA->mSegment.asLine(),
-                                             *segB->mSegment.asLine(),
+              write_segment_intersections_to(*segA->mSegment.as_line(),
+                                             *segB->mSegment.as_line(),
                                              intersections);
             }
           }
@@ -434,7 +434,7 @@ StableSnapRound::create_sweep_event_queue(const Result &partialResult,
 
   for (const auto &segSplit : edgeStore.level1_segments()) {
     if (segSplit.mInterval.is_empty()) {
-      auto maybeLine = segSplit.mSegment.asLine();
+      auto maybeLine = segSplit.mSegment.as_line();
       ct = priv::process_segment(
           ct, maybeLine ? *maybeLine : segSplit.mSegment.segment(),
           segSplit.mCookie, partialResult.m_pins, partialResult.m_magnets,
@@ -447,7 +447,7 @@ StableSnapRound::create_sweep_event_queue(const Result &partialResult,
           FL_ASSERT(false);
           continue;
         }
-        ct = priv::process_segment(ct, *subSeg->mSegment.asLine(),
+        ct = priv::process_segment(ct, *subSeg->mSegment.as_line(),
                                    subSeg->mCookie, partialResult.m_pins,
                                    partialResult.m_magnets, precision, result);
       }

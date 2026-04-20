@@ -153,7 +153,7 @@ void Level1StoreBuilder::simplify_graph_to_store(int pathId,
     auto toNode = graph.nodeById(edge.mTo);
     int curveId = int(localCache.size());
 
-    switch (edgeData.mCtrl.m_cmd) {
+    switch (edgeData.mCtrl.type()) {
     case CurveCmd::LINE: {
       store.addSegment(fromNode.pt(), toNode.pt(),
                        PathCookie{pathId, curveId, {0}});
@@ -304,7 +304,7 @@ const SubSegRef *EdgeStore::split_and_cache_quad_at(int splitStoreIndex,
     return nullptr;
   }
 
-  auto quad = loq.asMonotonicQuad();
+  auto quad = loq.as_monotonic_quad();
 
   auto flattened = flatten_curve_incremental(*quad, flattenTolerance);
 

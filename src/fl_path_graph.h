@@ -39,7 +39,6 @@ class PathGraph {
 
   NodeId addNode(Point pt);
   int removeNode(NodeId nodeId);
-  int moveNode(NodeId nodeId, Point newPosition);
 
   EdgeId connectNodes(NodeId fromNodeId, NodeId toNodeId, CurveCtrl &&ctrl,
                       bool rectify = true);
@@ -77,9 +76,6 @@ class PathGraph {
 
  private:
   int innerRemoveEdge(EdgeId edgeId, NodeId originId = -1);
-
-  void updateEdgeCurvesForNode(NodeId nodeId, Point oldPosition,
-                               Point newPosition);
 
   void updateAdjacencyAnglesForEdge(EdgeId edgeId);
   void updateAdjacencyAnglesForNode(NodeId nodeId);

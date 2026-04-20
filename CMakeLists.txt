@@ -40,10 +40,19 @@ endif()
 ## - [X] Port BooleanOps Algorithm
 ## - [X] isIncOut
 
-## - [ ] Figure out public API users can use to pass paths
+## - [X] Figure out public API users can use to pass paths
 
-## - [ ] Tester utils to render results
-## - [ ] Add some way of visualizing this shit?
+## - [X] Tester utils to render results
+## - [X] Add some way of visualizing this shit?
+
+## - [ ] Validate all files via initial pass
+## - [ ] Improve README.md
+## - [ ] Define more CASES.md
+## - [ ] Unit tests
+## - [ ] Benchmarks
 
 
-## - [ ] Add Public APIs to run these algorithms
+## - [ ] stable_snap_round_cc uses std::set
+## - [ ] path_graph.cc uses std::map
+
+

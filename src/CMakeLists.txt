@@ -2,9 +2,9 @@
 #V = validated -- once everything is validated, remove
 
 set(FLBOOL_SOURCES
-    fl_bezier.cc
+    fl_bezier.cc                  #V
     fl_boolean_op.cc
-    fl_edge_store.cc
+    fl_edge_store.cc              #V
     fl_path_graph.cc
     fl_path_graph_storage.cc
     fl_path_graph_cookie_util.cc
@@ -12,31 +12,31 @@ set(FLBOOL_SOURCES
 )
 
 set (FLBOOL_PRIVATE_HEADERS
-    fl_assert.h #V
-    fl_bezier.h
-    fl_curve.h
-    fl_curve_base_types.h #V
-    fl_edge_store.h
+    fl_assert.h                   #V
+    fl_bezier.h                   #V
+    fl_curve.h                    #V
+    fl_curve_base_types.h         #V
+    fl_edge_store.h               #V
     fl_edge_sweep_event.h
-    fl_flags.h
-    fl_geometry.h
-    fl_intersect_util.h
-    fl_line_or_mono_quad.h
-    fl_math.h
-    fl_path_flatten.h
+    fl_flags.h                    #V
+    fl_geometry.h                 #V
+    fl_intersect_util.h           #V
+    fl_line_or_mono_quad.h        #V
+    fl_math.h                     #V
+    fl_path_flatten.h             #V
     fl_path_graph.h
     fl_path_graph_storage.h
     fl_path_graph_cookie_util.h
     fl_path_simplify.h
     fl_snap_round_pixels.h
     fl_stable_snap_round.h
-    fl_types.h
+    fl_types.h                    #V
 )
 
 set (FLBOOL_PUBLIC_HEADERS
-    ${PROJECT_SOURCE_DIR}/include/flbool/fl_base_types.h
-    ${PROJECT_SOURCE_DIR}/include/flbool/fl_boolean_op.h
-    ${PROJECT_SOURCE_DIR}/include/flbool/fl_path_source.h
+    ${PROJECT_SOURCE_DIR}/include/flbool/fl_base_types.h  #V
+    ${PROJECT_SOURCE_DIR}/include/flbool/fl_boolean_op.h  #V
+    ${PROJECT_SOURCE_DIR}/include/flbool/fl_path_source.h #V
 )
 
 # Force the IDE to organize the public headers into an "include" tree
