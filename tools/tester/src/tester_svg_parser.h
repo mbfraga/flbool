@@ -1,10 +1,12 @@
 #pragma once
 
-#include <string>
 #include <blend2d/blend2d.h>
+#include <string>
 
 namespace tester {
 
-BLPath svg_to_path(const std::string& path);
+std::string path_to_svg(const BLPath& path);
+
+BLPath svg_to_path(const std::string &path);
 
 }

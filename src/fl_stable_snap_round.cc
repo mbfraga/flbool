@@ -66,15 +66,15 @@ static inline void write_segment_intersections_to(const Segment &s1,
   return;
 }
 
-static std::vector<Point> create_intersections(EdgeStore& edgeStore) {
+static std::vector<Point> create_intersections(EdgeStore &edgeStore) {
   std::vector<Point> intersections;
 
-  auto queue = create_intersection_queue(edgeStore.level1Segments());
+  auto queue = create_intersection_queue(edgeStore.level1_segments());
 
   // TODO: can we replace this with something else?
   auto status = std::set<IndexedSweepEvent, IndexedSweepEvent::StatusCompare>();
 
-  const auto &splitSegments = edgeStore.level1Segments();
+  const auto &splitSegments = edgeStore.level1_segments();
 
   for (const auto &qe : queue) {
     if (qe.m_left) {
@@ -103,7 +103,7 @@ static std::vector<Point> create_intersections(EdgeStore& edgeStore) {
             continue;
           }
 
-          auto segInfo = edgeStore.splitAndCacheQuadAt(quadIndex);
+          auto segInfo = edgeStore.split_and_cache_quad_at(quadIndex);
           if (!segInfo) {
             FL_ASSERT(false);
             continue;
@@ -111,7 +111,7 @@ static std::vector<Point> create_intersections(EdgeStore& edgeStore) {
 
           for (auto i = segInfo->mInterval.mStart; i < segInfo->mInterval.mEnd;
                ++i) {
-            const auto &seg = edgeStore.getSplitSegmentAt(i);
+            const auto &seg = edgeStore.get_split_segment_at(i);
             if (!seg || !seg->mSegment.is_line()) {
               FL_ASSERT(false);
               continue;
@@ -144,8 +144,8 @@ static std::vector<Point> create_intersections(EdgeStore& edgeStore) {
             continue;
           }
 
-          auto segInfoA = edgeStore.splitAndCacheQuadAt(aIndex);
-          auto segInfoB = edgeStore.splitAndCacheQuadAt(bIndex);
+          auto segInfoA = edgeStore.split_and_cache_quad_at(aIndex);
+          auto segInfoB = edgeStore.split_and_cache_quad_at(bIndex);
 
           if (!segInfoA || !segInfoB) {
             FL_ASSERT(false);
@@ -154,14 +154,14 @@ static std::vector<Point> create_intersections(EdgeStore& edgeStore) {
 
           for (auto i = segInfoA->mInterval.mStart;
                i < segInfoA->mInterval.mEnd; ++i) {
-            const auto &segA = edgeStore.getSplitSegmentAt(i);
+            const auto &segA = edgeStore.get_split_segment_at(i);
             if (!segA || !segA->mSegment.is_line()) {
               FL_ASSERT(false);
               continue;
             }
             for (auto j = segInfoB->mInterval.mStart;
                  j < segInfoB->mInterval.mEnd; ++j) {
-              const auto &segB = edgeStore.getSplitSegmentAt(j);
+              const auto &segB = edgeStore.get_split_segment_at(j);
               if (!segB || !segB->mSegment.is_line()) {
                 FL_ASSERT(false);
                 continue;
@@ -397,14 +397,15 @@ static int process_segment(int localCount, const Segment &urSeg,
 
 } // namespace priv
 
-StableSnapRound::Result StableSnapRound::run_partial(EdgeStore& edgeStore, double precision)
-{
+StableSnapRound::Result StableSnapRound::run_partial(EdgeStore &edgeStore,
+                                                     double precision) {
   Result result;
 
   auto intersections = priv::create_intersections(edgeStore);
 
-  // TODO: after this usage, I think we can throw away the pixels...no reason to copy them here
-  auto pixels = edgeStore.pixelSet();
+  // TODO: after this usage, I think we can throw away the pixels...no reason to
+  // copy them here
+  auto pixels = edgeStore.pixel_set();
 
   for (const auto &intersection : intersections) {
     auto pt = round(intersection);
@@ -421,8 +422,9 @@ StableSnapRound::Result StableSnapRound::run_partial(EdgeStore& edgeStore, doubl
 }
 
 std::vector<StableSnapRound::SweepEvent>
-StableSnapRound::create_sweep_event_queue(const Result& partialResult, const EdgeStore &edgeStore, double precision) {
-
+StableSnapRound::create_sweep_event_queue(const Result &partialResult,
+                                          const EdgeStore &edgeStore,
+                                          double precision) {
   std::vector<SweepEvent> result;
 
   int ct = 0;
@@ -430,23 +432,24 @@ StableSnapRound::create_sweep_event_queue(const Result& partialResult, const Edg
   // If we want to parallelize this, we need to modify the backstore since a
   // segment may get split at any time.
 
-  for (const auto &segSplit : edgeStore.level1Segments()) {
-    if (segSplit.mInterval.isNull()) {
+  for (const auto &segSplit : edgeStore.level1_segments()) {
+    if (segSplit.mInterval.is_empty()) {
       auto maybeLine = segSplit.mSegment.asLine();
       ct = priv::process_segment(
           ct, maybeLine ? *maybeLine : segSplit.mSegment.segment(),
-          segSplit.mCookie, partialResult.m_pins, partialResult.m_magnets, precision, result);
+          segSplit.mCookie, partialResult.m_pins, partialResult.m_magnets,
+          precision, result);
     } else {
       for (auto i = segSplit.mInterval.start(); i < segSplit.mInterval.end();
            ++i) {
-        auto subSeg = edgeStore.getSplitSegmentAt(i);
+        auto subSeg = edgeStore.get_split_segment_at(i);
         if (!subSeg || !subSeg->mSegment.is_line()) {
           FL_ASSERT(false);
           continue;
         }
         ct = priv::process_segment(ct, *subSeg->mSegment.asLine(),
-                                   subSeg->mCookie, partialResult.m_pins, partialResult.m_magnets,
-                                   precision, result);
+                                   subSeg->mCookie, partialResult.m_pins,
+                                   partialResult.m_magnets, precision, result);
       }
     }
   }
@@ -454,6 +457,5 @@ StableSnapRound::create_sweep_event_queue(const Result& partialResult, const Edg
   std::sort(result.begin(), result.end(), SweepEvent::QueueCompare{});
   return result;
 }
-
 
 } // namespace flbool

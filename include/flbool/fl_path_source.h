@@ -9,7 +9,7 @@
 
 namespace flbool {
 
-// Publicly exposed
+/// Defines a path sink
 class IPathSink {
 public:
     virtual ~IPathSink() = default;
@@ -21,12 +21,15 @@ public:
     virtual void close() = 0;
 };
 
+/// Defines a path source, which
 class IPathSource {
 public:
     virtual ~IPathSource() = default;
 
+    /// Number of commands in source, if 0, source is considered empty
     virtual size_t numberOfCommands() const = 0;
-    // The "Bridge" method
+
+    /// Override to define how source writes to a sink
     virtual void streamTo(IPathSink& sink) const = 0;
 };
 

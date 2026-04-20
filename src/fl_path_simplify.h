@@ -53,13 +53,13 @@ inline void simplify_quad_to_monotonic(Bezier2 c,
       auto [c1, c2] = c.split_at(tRel);
 
       output.push_back(
-          CoordsWithT::quadTo(c1.m_p1, c1.m_p2, rescaled_t(split, t0, t1)));
+          CoordsWithT::quad_to(c1.m_p1, c1.m_p2, rescaled_t(split, t0, t1)));
 
       std::swap(c, c2);
     }
   }
 
-  output.push_back(CoordsWithT::quadTo(c.m_p1, c.m_p2, t1));
+  output.push_back(CoordsWithT::quad_to(c.m_p1, c.m_p2, t1));
 }
 
 inline Point step_vector(const Bezier3 &c) {
@@ -120,7 +120,7 @@ inline void simplify_cubic_to_monotonic(Bezier3 c, double tolerance,
 
 std::vector<CoordsWithT> simplify_to_monotonic(const Bezier2 &input) {
   std::vector<CoordsWithT> out;
-  out.push_back(CoordsWithT::moveTo(input.p0(), 0.0));
+  out.push_back(CoordsWithT::move_to(input.p0(), 0.0));
   priv::simplify_quad_to_monotonic(input, out);
   return out;
 }
@@ -128,7 +128,7 @@ std::vector<CoordsWithT> simplify_to_monotonic(const Bezier2 &input) {
 std::vector<CoordsWithT> simplify_to_monotonic(const Bezier3 &input,
                                                double tolerance) {
   std::vector<CoordsWithT> out;
-  out.push_back(CoordsWithT::moveTo(input.p0(), 0.0));
+  out.push_back(CoordsWithT::move_to(input.p0(), 0.0));
   priv::simplify_cubic_to_monotonic(input, tolerance, out);
   return out;
 }

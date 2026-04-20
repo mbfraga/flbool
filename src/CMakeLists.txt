@@ -1,3 +1,6 @@
+
+#V = validated -- once everything is validated, remove
+
 set(FLBOOL_SOURCES
     fl_bezier.cc
     fl_boolean_op.cc
@@ -9,10 +12,10 @@ set(FLBOOL_SOURCES
 )
 
 set (FLBOOL_PRIVATE_HEADERS
-    fl_assert.h
+    fl_assert.h #V
     fl_bezier.h
     fl_curve.h
-    fl_curve_base_types.h
+    fl_curve_base_types.h #V
     fl_edge_store.h
     fl_edge_sweep_event.h
     fl_flags.h

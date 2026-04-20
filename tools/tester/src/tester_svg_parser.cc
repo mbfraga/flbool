@@ -1,10 +1,12 @@
 
 #include "tester_svg_parser.h"
+#include "tester_pathtraverser.h"
 
+#include <cassert>
 #include <stdexcept>
 #include <string_view>
 #include <vector>
-#include <cassert>
+#include <fmt/format.h>
 
 #include <fl_geometry.h>
 
@@ -229,8 +231,8 @@ public:
       case 'm':
         if (n < 2)
           throw std::runtime_error("MoveTo needs 2 parameters");
-        m_current =
-            relative ? (m_current + flbool::Point{p[0], p[1]}) : flbool::Point{p[0], p[1]};
+        m_current = relative ? (m_current + flbool::Point{p[0], p[1]})
+                             : flbool::Point{p[0], p[1]};
         m_output.move_to(m_current.x, m_current.y);
         m_subpathStart = m_current; // New subpath starts here
         // Handle implicit "LineTo" commands
@@ -278,12 +280,15 @@ public:
           throw std::runtime_error(
               "CubicBezier needs multiples of 6 parameters");
         for (size_t i = 0; i + 5 < n; i += 6) {
-          flbool::Point c1 = relative ? (m_current + flbool::Point{p[i], p[i + 1]})
-                              : flbool::Point{p[i], p[i + 1]};
-          flbool::Point c2 = relative ? (m_current + flbool::Point{p[i + 2], p[i + 3]})
-                              : flbool::Point{p[i + 2], p[i + 3]};
-          flbool::Point end = relative ? (m_current + flbool::Point{p[i + 4], p[i + 5]})
-                               : flbool::Point{p[i + 4], p[i + 5]};
+          flbool::Point c1 = relative
+                                 ? (m_current + flbool::Point{p[i], p[i + 1]})
+                                 : flbool::Point{p[i], p[i + 1]};
+          flbool::Point c2 =
+              relative ? (m_current + flbool::Point{p[i + 2], p[i + 3]})
+                       : flbool::Point{p[i + 2], p[i + 3]};
+          flbool::Point end =
+              relative ? (m_current + flbool::Point{p[i + 4], p[i + 5]})
+                       : flbool::Point{p[i + 4], p[i + 5]};
           m_output.cubic_to(c1.x, c1.y, c2.x, c2.y, end.x, end.y);
           m_lastCubicControl = c2; // Save for 'S' command
           m_current = end;
@@ -304,10 +309,12 @@ public:
           } else {
             c1 = m_current; // If not, c1 is the same as the current point
           }
-          flbool::Point c2 = relative ? (m_current + flbool::Point{p[i], p[i + 1]})
-                              : flbool::Point{p[i], p[i + 1]};
-          flbool::Point end = relative ? (m_current + flbool::Point{p[i + 2], p[i + 3]})
-                               : flbool::Point{p[i + 2], p[i + 3]};
+          flbool::Point c2 = relative
+                                 ? (m_current + flbool::Point{p[i], p[i + 1]})
+                                 : flbool::Point{p[i], p[i + 1]};
+          flbool::Point end =
+              relative ? (m_current + flbool::Point{p[i + 2], p[i + 3]})
+                       : flbool::Point{p[i + 2], p[i + 3]};
           m_output.cubic_to(c1.x, c1.y, c2.x, c2.y, end.x, end.y);
           m_lastCubicControl = c2; // Save for next 'S'
           m_current = end;
@@ -320,10 +327,12 @@ public:
           throw std::runtime_error(
               "QuadraticBezier needs multiples of 4 parameters");
         for (size_t i = 0; i + 3 < n; i += 4) {
-          flbool::Point c = relative ? (m_current + flbool::Point{p[i], p[i + 1]})
-                             : flbool::Point{p[i], p[i + 1]};
-          flbool::Point end = relative ? (m_current + flbool::Point{p[i + 2], p[i + 3]})
-                               : flbool::Point{p[i + 2], p[i + 3]};
+          flbool::Point c = relative
+                                ? (m_current + flbool::Point{p[i], p[i + 1]})
+                                : flbool::Point{p[i], p[i + 1]};
+          flbool::Point end =
+              relative ? (m_current + flbool::Point{p[i + 2], p[i + 3]})
+                       : flbool::Point{p[i + 2], p[i + 3]};
           m_output.quad_to(c.x, c.y, end.x, end.y);
           m_lastQuadControl = c; // Save for 'T' command
           m_current = end;
@@ -345,8 +354,9 @@ public:
             c = m_current; // If not, control point is the same as current
                            // point
           }
-          flbool::Point end = relative ? (m_current + flbool::Point{p[i], p[i + 1]})
-                               : flbool::Point{p[i], p[i + 1]};
+          flbool::Point end = relative
+                                  ? (m_current + flbool::Point{p[i], p[i + 1]})
+                                  : flbool::Point{p[i], p[i + 1]};
           m_output.quad_to(c.x, c.y, end.x, end.y);
           m_lastQuadControl = c; // Save for next 'T'
           m_current = end;
@@ -401,6 +411,43 @@ private:
 };
 } // namespace
 
+std::string path_to_svg(const BLPath &path)
+{
+    fmt::memory_buffer buff;
+
+    // This code could be improved by using smarter commands. But meh...
+    PathTraverser::traversePath(
+        path.view(), [&buff](const PathTraverser::State &state) {
+            switch (state.mCmd) {
+            case PathTraverser::Cmd::e_NO_OP:
+                break;
+            case PathTraverser::Cmd::e_FIRST_MOVE_TO:
+            case PathTraverser::Cmd::e_MOVE_TO:
+                fmt::format_to(std::back_inserter(buff), " M {} {}", state.mP0.x,
+                               state.mP0.y);
+                break;
+            case PathTraverser::Cmd::e_LINE_TO:
+                fmt::format_to(std::back_inserter(buff), " L {} {}", state.mP1.x,
+                               state.mP1.y);
+                break;
+            case PathTraverser::Cmd::e_QUAD_TO:
+                fmt::format_to(std::back_inserter(buff), " Q {} {} {} {}",
+                               state.mP1.x, state.mP1.y, state.mP2.x, state.mP2.y);
+                break;
+            case PathTraverser::Cmd::e_CUBIC_TO:
+                fmt::format_to(std::back_inserter(buff), " C {} {} {} {} {} {}",
+                               state.mP1.x, state.mP1.y, state.mP2.x, state.mP2.y,
+                               state.mP3.x, state.mP3.y);
+                break;
+            case PathTraverser::Cmd::e_CLOSE:
+                fmt::format_to(std::back_inserter(buff), " z");
+                break;
+            }
+        });
+
+    return std::string(buff.data(), buff.size());
+}
+
 BLPath svg_to_path(const std::string &path) {
   BLPath p;
 
@@ -410,7 +457,7 @@ BLPath svg_to_path(const std::string &path) {
     auto tmp = parser.parse(path);
     std::swap(p, tmp);
   } catch (...) {
-      assert(false);
+    assert(false);
     return p;
   }
 

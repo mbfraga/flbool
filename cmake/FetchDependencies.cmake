@@ -22,3 +22,13 @@ set(BLEND2D_NO_JIT TRUE CACHE BOOL "Build Blend2D without jit, ok for simple dra
 set(BLEND2D_STATIC TRUE CACHE BOOL "Build Blend2D as a static library" FORCE)
 
 FetchContent_MakeAvailable(blend2d)
+
+
+FetchContent_Declare(
+    fmt
+    GIT_REPOSITORY https://github.com/fmtlib/fmt.git
+    GIT_TAG        master # TODO change to specific hash
+    FIND_PACKAGE_ARGS NAMES fmt
+)
+
+FetchContent_MakeAvailable(fmt)

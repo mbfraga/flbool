@@ -176,17 +176,18 @@ RawGraph boolean_op(const RawGraph &a, const RawGraph &b,
     return a;
   }
 
+
   auto prec = 1.0 / opts.m_snap_round_tolerance;
   std::optional<EdgeStore> edgeStore;
 
   {
     PathStoreContainer container;
     std::vector<SubSegRef> lvl1_segments;
-    Level1Store lvl1(prec, container, lvl1_segments);
+    Level1StoreBuilder lvl1(prec, container, lvl1_segments);
 
-    lvl1.simplifyGraphToStore(0, a, opts.m_simplify_tolerance,
+    lvl1.simplify_graph_to_store(0, a, opts.m_simplify_tolerance,
                               opts.m_split_quad_tolerance);
-    lvl1.simplifyGraphToStore(1, b, opts.m_simplify_tolerance,
+    lvl1.simplify_graph_to_store(1, b, opts.m_simplify_tolerance,
                               opts.m_split_quad_tolerance);
     edgeStore = EdgeStore(std::move(container), std::move(lvl1_segments));
   }
@@ -304,7 +305,8 @@ int boolean_op(std::vector<const IPathSource *> paths, BooleanOptions opts,
   auto it = paths.begin();
   const IPathSource *pathA = nullptr;
   while (it != paths.end()) {
-    if ((*it)->numberOfCommands() == 0) {
+    auto pathPtr = *it;
+    if (pathPtr && pathPtr->numberOfCommands() > 0) {
       pathA = (*it);
       ++it;
       break;
@@ -321,7 +323,8 @@ int boolean_op(std::vector<const IPathSource *> paths, BooleanOptions opts,
   // TODO I think certain ops could be made more efficient than this.
 
   while (it != paths.end()) {
-    if ((*it)->numberOfCommands() == 0) {
+    auto pathPtr = *it;
+    if (!pathPtr || pathPtr->numberOfCommands() == 0) {
       it++;
       continue;
     }

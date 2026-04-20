@@ -88,7 +88,7 @@ static int replaceSingle(EdgeId edgeId, const Edge &edge, const EdgeData &data,
   }
 
   auto originalSegment =
-      edgeStore.curveDataAt(cookie->m_path_id, cookie->m_curve_index);
+      edgeStore.curve_data_at(cookie->m_path_id, cookie->m_curve_index);
   if (!originalSegment) {
     replaceWithFallback(edgeId, graph);
     return FL_ERROR;
@@ -98,7 +98,7 @@ static int replaceSingle(EdgeId edgeId, const Edge &edge, const EdgeData &data,
   auto toNode = graph.nodeById(edge.mTo);
 
   auto timeRange = originalSegment
-                       ? originalSegment->timeRangeAt(cookie->m_split_index,
+                       ? originalSegment->time_range_at(cookie->m_split_index,
                                                       cookie->m_time_range)
                        : std::optional<TimeRange>{};
 
@@ -109,7 +109,7 @@ static int replaceSingle(EdgeId edgeId, const Edge &edge, const EdgeData &data,
   }
 
   Curve newCurve =
-      originalSegment->mCurve.split_between(timeRange->t0, timeRange->t1);
+      originalSegment->m_curve.split_between(timeRange->t0, timeRange->t1);
   if (cookie->m_reverse) {
     newCurve = newCurve.reversed();
   }
@@ -168,7 +168,7 @@ inline CookiedEdge2 prepCookiedEdgeOrAddToGraph(const RawGraph &graph,
   }
 
   auto originalSegment =
-      edgeStore.curveDataAt(cookie->m_path_id, cookie->m_curve_index);
+      edgeStore.curve_data_at(cookie->m_path_id, cookie->m_curve_index);
   if (!originalSegment) {
     FL_ASSERT(false);
     addFallback(graph, edge, CurveCtrl::make_line(), result);
@@ -191,7 +191,7 @@ static MatchInfo simpleForward(const ChainLink &cA, const Bezier3 &bezA,
   }
 
   const auto &origBez =
-      std::get<Bezier3>(cA.mTrackingEdge.mOriginalSegment->mCurve.data());
+      std::get<Bezier3>(cA.mTrackingEdge.mOriginalSegment->m_curve.data());
 
   auto t = origBez.closestForwardT(candB.pn(), candT);
 
@@ -219,20 +219,20 @@ static MatchInfo simpleForward(const ChainLink &cA, const Bezier3 &bezA,
 // precondition -- curves share one point ?
 [[maybe_unused]] static MatchInfo calculateMatch(const ChainLink &linkA,
                                                  const ChainLink &linkB) {
-  if (linkA.mTrackingEdge.mOriginalSegment->mCurve.data().index() !=
-      linkB.mTrackingEdge.mOriginalSegment->mCurve.data().index()) {
+  if (linkA.mTrackingEdge.mOriginalSegment->m_curve.data().index() !=
+      linkB.mTrackingEdge.mOriginalSegment->m_curve.data().index()) {
     return MatchInfo::different();
   }
 
   if (!std::holds_alternative<Bezier3>(
-          linkA.mTrackingEdge.mOriginalSegment->mCurve.data())) {
+          linkA.mTrackingEdge.mOriginalSegment->m_curve.data())) {
     return MatchInfo::different();
   }
 
-  auto timeRangeA = linkA.originalSegment()->timeRangeAt(
+  auto timeRangeA = linkA.originalSegment()->time_range_at(
       linkA.cookie()->m_split_index, linkA.cookie()->m_time_range);
 
-  auto timeRangeB = linkB.originalSegment()->timeRangeAt(
+  auto timeRangeB = linkB.originalSegment()->time_range_at(
       linkB.cookie()->m_split_index, linkB.cookie()->m_time_range);
 
   if (!timeRangeA || !timeRangeB) {
@@ -240,10 +240,10 @@ static MatchInfo simpleForward(const ChainLink &cA, const Bezier3 &bezA,
   }
 
   linkA.mChunk = ChainLink::Chunk{*timeRangeA,
-                                  linkA.originalSegment()->mCurve.split_between(
+                                  linkA.originalSegment()->m_curve.split_between(
                                       timeRangeA->t0, timeRangeA->t1)};
   linkB.mChunk = ChainLink::Chunk{*timeRangeB,
-                                  linkB.originalSegment()->mCurve.split_between(
+                                  linkB.originalSegment()->m_curve.split_between(
                                       timeRangeB->t0, timeRangeB->t1)};
 
   const auto &locCA = std::get<Bezier3>(linkA.mChunk->mCurveSegment.data());
@@ -285,8 +285,8 @@ static bool areTriviallyContiguous(const CookiedEdge2 &frontLink,
   if (areTriviallyContiguous(frontLink, backLink)) {
     return CurveComp::e_SAME;
   }
-  const auto &curveA = frontLink.mOriginalSegment->mCurve;
-  const auto &curveB = backLink.mOriginalSegment->mCurve;
+  const auto &curveA = frontLink.mOriginalSegment->m_curve;
+  const auto &curveB = backLink.mOriginalSegment->m_curve;
 
   // If curves A and B are the same or B is the reverse of A
   //
@@ -398,7 +398,7 @@ static void replaceSingle(const RawGraph &graph, CookiedEdge2 edgeAndOrig,
   const auto &fromNode = graph.nodeById(edge.mFrom);
   const auto &toNode = graph.nodeById(edge.mTo);
 
-  auto timeRange = segmentData ? segmentData->timeRangeAt(cookie->m_split_index,
+  auto timeRange = segmentData ? segmentData->time_range_at(cookie->m_split_index,
                                                           cookie->m_time_range)
                                : std::optional<TimeRange>{};
 
@@ -406,7 +406,7 @@ static void replaceSingle(const RawGraph &graph, CookiedEdge2 edgeAndOrig,
     FL_ASSERT(true);
     newCurve = Curve::make_line(fromNode.pt(), toNode.pt());
   } else {
-    newCurve = segmentData->mCurve.split_between(timeRange->t0, timeRange->t1);
+    newCurve = segmentData->m_curve.split_between(timeRange->t0, timeRange->t1);
     if (cookie->m_reverse) {
       newCurve = newCurve.reversed();
     }
@@ -432,10 +432,10 @@ static void replaceChain(const RawGraph &graph, const Chain &chain,
   const auto &toNode = graph.nodeById(edgeB.mTo);
 
   auto timeRangeA =
-      segmentA->timeRangeAt(cookieA->m_split_index, cookieA->m_time_range);
+      segmentA->time_range_at(cookieA->m_split_index, cookieA->m_time_range);
 
   auto timeRangeB =
-      segmentB->timeRangeAt(cookieB->m_split_index, cookieB->m_time_range);
+      segmentB->time_range_at(cookieB->m_split_index, cookieB->m_time_range);
 
   if (!segmentA || !segmentB || !timeRangeA || !timeRangeB) {
     pushEdge(graph, fromNode, toNode, CurveCtrl::make_line(), result, nodeMap);
@@ -444,7 +444,7 @@ static void replaceChain(const RawGraph &graph, const Chain &chain,
 
   {
     auto curve =
-        cookieA->m_reverse ? segmentA->mCurve.reversed() : segmentA->mCurve;
+        cookieA->m_reverse ? segmentA->m_curve.reversed() : segmentA->m_curve;
 
     double t0 = cookieA->m_reverse ? 1.0 - timeRangeA->t1 : timeRangeA->t0;
     double t1 = cookieB->m_reverse ? 1.0 - timeRangeB->t0 : timeRangeB->t1;
