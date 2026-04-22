@@ -26,24 +26,17 @@ inline double fix_step(double step) {
 }
 
 void flatten_quad_incremental(const Bezier2 &c, double ftol,
-                              std::vector<CoordWithT> &output, double t0 = 0.0,
-                              double t1 = 1.0, bool openEnd = false) {
-  const auto [qa, qb, qc] = c.coefficients();
-  const double accel_sq = length_squared(qa);
+                              std::vector<CoordWithT> &output, double t0,
+                              double t1) {
+  const auto accel = c.m_p0 - 2.0 * c.m_p1 + c.m_p2;
+  const double accel_sq = length_squared(accel);
 
-  int num_steps = 0;
-  double step;
+  int num_steps = 1;
+  double step = 1.0;
 
-  if (accel_sq < FL_EPSILON) {
-    // Linear case
-    num_steps = 1;
-    step = 1.0;
-  } else {
+  if (accel_sq > FL_EPSILON_FLATNESS * FL_EPSILON_FLATNESS) {
     // Step size calculation: dt = sqrt(4 * tolerance / |acceleration|)
-    // Note: |acceleration| for Bezier2 is |P0 - 2P1 + P2|
     step = std::sqrt((4.0 * ftol) / std::sqrt(accel_sq));
-
-    step = fix_step(step);
 
     num_steps = static_cast<int>(std::ceil(1.0 / step));
     num_steps = std::clamp(num_steps, 1, FL_MAX_FLATTEN_STEPS);
@@ -51,20 +44,22 @@ void flatten_quad_incremental(const Bezier2 &c, double ftol,
     step = 1.0 / static_cast<double>(num_steps);
   }
 
+  const double global_step = step * (t1 - t0);
+
   output.reserve(output.size() + static_cast<size_t>(num_steps) + 1);
 
-  for (int i = 0; i < num_steps; ++i) {
-    double t = double(i) * step;
-    // Evaluate points (Horner's method)
-    const auto p = (((qa * t) + qb) * t) + qc;
+  // It is expected that t0 split is added by the caller, so skip step 0
+  for (int i = 1; i < num_steps; ++i) {
+    double local_t = static_cast<double>(i) * step;
 
-    double globalT = rescaled_t(t, t0, t1);
-    output.push_back({p, globalT});
+    // Could theoretically use Horner's Method...but this should be more stable
+    const Point p = c.value_at(local_t);
+
+    double global_t = t0 + static_cast<double>(i) * global_step;
+    output.push_back({p, global_t});
   }
 
-  if (!openEnd) {
-    output.push_back({c.m_p2, t1});
-  }
+  output.push_back({c.m_p2, t1});
 }
 
 inline double fix_tolerance(double tolerance) {
@@ -77,8 +72,9 @@ inline double fix_tolerance(double tolerance) {
 std::vector<CoordWithT> flatten_curve_incremental(const Bezier2 &input,
                                                   double flattenTolerance) {
   std::vector<CoordWithT> result;
+  result.push_back({input.m_p0, 0.0});
   priv::flatten_quad_incremental(input, priv::fix_tolerance(flattenTolerance),
-                                 result);
+                                 result, 0.0, 1.0);
   return result;
 }
 

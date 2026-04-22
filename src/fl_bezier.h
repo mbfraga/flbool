@@ -141,6 +141,15 @@ struct Bezier2 {
     return {Bezier2{m_p0, p01, p012}, Bezier2{p012, p12, m_p2}};
   }
 
+  /// Optimized scenario to split_at(0.5)
+  [[nodiscard]] inline std::pair<Bezier2, Bezier2> split_at_half() const {
+    const auto p01 = (m_p0 + m_p1) * 0.5;
+    const auto p12 = (m_p1 + m_p2) * 0.5;
+    const auto p012 = (p01 * p12) * 0.5;
+
+    return {Bezier2{m_p0, p01, p012}, Bezier2{p012, p12, m_p2}};
+  }
+
   [[nodiscard]] inline Bezier2 split_between(double t0, double t1) const {
     // Blossoming (Curves and Surfaces for CAGD by Gerald Farin)
     const auto t0p0 = lerp(m_p0, m_p1, t0);
@@ -242,6 +251,20 @@ struct Bezier3 {
     const auto p123 = lerp(p12, p23, t);
 
     const auto p0123 = lerp(p012, p123, t);
+
+    return {Bezier3{m_p0, p01, p012, p0123}, Bezier3{p0123, p123, p23, m_p3}};
+  }
+
+  /// Optimized scenario to split_at(0.5)
+  std::pair<Bezier3, Bezier3> split_at_half() const {
+    const Point p01 = (m_p0 + m_p1) * 0.5;
+    const Point p12 = (m_p1 + m_p2) * 0.5;
+    const Point p23 = (m_p2 + m_p3) * 0.5;
+
+    const Point p012 = (p01 + p12) * 0.5;
+    const Point p123 = (p12 + p23) * 0.5;
+
+    const Point p0123 = (p012 + p123) * 0.5;
 
     return {Bezier3{m_p0, p01, p012, p0123}, Bezier3{p0123, p123, p23, m_p3}};
   }

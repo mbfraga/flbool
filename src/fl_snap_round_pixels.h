@@ -25,13 +25,12 @@ struct SimpleCompI {
   }
 };
 
-[[nodiscard]] inline bool isPin(Point snapped, Point p, double precision) {
+[[nodiscard]] inline bool isPin(Point snapped, Point scaled, double precision) {
   // Check if the input point `p` would be transformed to a pin in the output
-  return epsilon_equals(snapped.x / precision, p.x) &&
-         epsilon_equals(snapped.y / precision, p.y);
+  return epsilon_equals(snapped, scaled, FL_EPSILON * precision);
 }
 
-}  // namespace priv
+} // namespace priv
 
 /// Datastructure and algorithms to manage pixels in SnapRound algorithm
 ///
@@ -65,11 +64,10 @@ static void sortAndPrune(PixelSet &set) {
   std::sort(set.m_magnets.begin(), set.m_magnets.end(), priv::SimpleCompI{});
 
   set.m_magnets.erase(std::unique(set.m_magnets.begin(), set.m_magnets.end()),
-                     set.m_magnets.end());
+                      set.m_magnets.end());
 
   std::sort(set.m_pins.begin(), set.m_pins.end(), priv::SimpleCompI{});
-  [[maybe_unused]] auto lastUniquePin =
-      std::unique(set.m_pins.begin(), set.m_pins.end());
+  auto lastUniquePin = std::unique(set.m_pins.begin(), set.m_pins.end());
 
   std::vector<PointI> newPins;
   std::set_difference(set.m_pins.begin(), lastUniquePin, set.m_magnets.begin(),
@@ -79,6 +77,6 @@ static void sortAndPrune(PixelSet &set) {
   std::swap(set.m_pins, newPins);
 }
 
-}  // namespace SnapRoundPixels
+} // namespace SnapRoundPixels
 
-}  // namespace flbool
+} // namespace flbool
