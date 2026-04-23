@@ -1,3 +1,8 @@
+// Copyright (C) 2026 Martin Fraga
+// This Source Code is subject to the MIT license.
+//
+// Author: Martin B. Fraga
+
 #pragma once
 
 #include <blend2d/blend2d.h>
@@ -5,7 +10,7 @@
 #include <functional>
 #include <memory>
 
-namespace tester {
+namespace testutil {
 
 namespace priv {
 class InnerIterator;
@@ -53,4 +58,4 @@ private:
   std::unique_ptr<priv::InnerIterator> mImpl;
 };
 
-} // namespace tester
+} // namespace testutil

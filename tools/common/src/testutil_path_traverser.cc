@@ -1,14 +1,16 @@
-#include "tester_pathtraverser.h"
+// Copyright (C) 2026 Martin Fraga
+// This Source Code is subject to the MIT license.
+//
+// Author: Martin B. Fraga
 
-namespace tester {
+#include "testutil_path_traverser.h"
+
+namespace testutil {
 
 namespace priv {
 
-// From blend2d code, so its license applies here
-
 class InnerIterator {
 private:
-  /// Placeholder transform struct
   struct PITransform {
     inline PITransform() noexcept {}
     inline void apply(BLPoint &dst, const BLPoint &src) noexcept { dst = src; }
@@ -102,7 +104,7 @@ private:
   const uint8_t *mCmdPtr;
   const uint8_t *mCmdEnd;
   const uint8_t *mCmdEndMinus2;
-  size_t mCmdIndex = 0; ///< not very nice, and probably unnecessary
+  size_t mCmdIndex = 0;
 };
 
 } // namespace priv
@@ -148,8 +150,7 @@ void PathTraverser::traversePath(
     BLPoint lastPoint = pathStart;
     mState.mCmd = firstMoveTo ? Cmd::e_FIRST_MOVE_TO : Cmd::e_MOVE_TO;
     mState.mCmdShift =
-        traverser.mImpl->currentShift() - 1; // traverser skips the move index,
-    // so we shift one
+        traverser.mImpl->currentShift() - 1;
     cbk(mState);
 
     for (;;) {
@@ -185,4 +186,4 @@ void PathTraverser::traversePath(
   }
 }
 
-} // namespace tester
+} // namespace testutil

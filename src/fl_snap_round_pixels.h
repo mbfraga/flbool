@@ -49,7 +49,7 @@ static Point addEndpoint(Point p, double precision, bool snap, PixelSet &set) {
   const auto snappedF = round(scaled);
   const auto snapped = PointI{int64_t(snappedF.x), int64_t(snappedF.y)};
 
-  if (!snap && priv::isPin(snappedF, p, precision)) {
+  if (!snap && priv::isPin(snappedF, scaled, precision)) {
     // Snap pin to grid and return snapped
     set.m_pins.push_back(snapped);
     return snappedF;

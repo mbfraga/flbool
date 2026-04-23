@@ -17,6 +17,10 @@ set(CMAKE_INSTALL_PREFIX "${CMAKE_BINARY_DIR}/install")
 
 add_subdirectory(src)
 
+if (FL_BUILD_TESTS OR FL_BUILD_TESTER_TOOL)
+    add_subdirectory(tools/common)
+endif()
+
 if (FL_BUILD_TESTS)
     add_subdirectory(tests)
 endif()

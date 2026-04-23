@@ -1,6 +1,12 @@
+// Copyright (C) 2026 Martin Fraga
+// This Source Code is subject to the MIT license.
+//
+// Author: Martin B. Fraga
+
 #include "../../../include/flbool/fl_boolean_op.h"
-#include "tester_pathtraverser.h"
-#include "tester_svg_parser.h"
+#include "testutil_path_traverser.h"
+#include "testutil_svg_parser.h"
+
 #include <memory>
 #include <string>
 #include <vector>
@@ -17,28 +23,28 @@ public:
   size_t number_of_commands() const override { return m_path.size(); }
 
   void stream_to(flbool::IPathSink &sink) const override {
-    tester::PathTraverser::traversePath(
-        m_path.view(), [&sink](const tester::PathTraverser::State &state) {
+    testutil::PathTraverser::traversePath(
+        m_path.view(), [&sink](const testutil::PathTraverser::State &state) {
           switch (state.mCmd) {
-          case tester::PathTraverser::Cmd::e_FIRST_MOVE_TO: {
-          case tester::PathTraverser::Cmd::e_MOVE_TO: {
+          case testutil::PathTraverser::Cmd::e_FIRST_MOVE_TO: {
+          case testutil::PathTraverser::Cmd::e_MOVE_TO: {
             sink.move_to(state.mP0.x, state.mP0.y);
             break;
           }
-          case tester::PathTraverser::Cmd::e_LINE_TO: {
+          case testutil::PathTraverser::Cmd::e_LINE_TO: {
             sink.line_to(state.mP1.x, state.mP1.y);
             break;
           }
-          case tester::PathTraverser::Cmd::e_QUAD_TO: {
+          case testutil::PathTraverser::Cmd::e_QUAD_TO: {
             sink.quad_to(state.mP1.x, state.mP1.y, state.mP2.x, state.mP2.y);
             break;
           }
-          case tester::PathTraverser::Cmd::e_CUBIC_TO: {
+          case testutil::PathTraverser::Cmd::e_CUBIC_TO: {
             sink.cubic_to(state.mP1.x, state.mP1.y, state.mP2.x, state.mP2.y,
                           state.mP3.x, state.mP3.y);
             break;
           }
-          case tester::PathTraverser::Cmd::e_CLOSE: {
+          case testutil::PathTraverser::Cmd::e_CLOSE: {
             sink.close();
             break;
           }
@@ -90,7 +96,7 @@ void drawCurves(const std::vector<std::string> svgs,
     std::vector<std::unique_ptr<SourceBLPath>> sources;
 
     for (const auto &svg : svgs) {
-      auto path = tester::svg_to_path(svg);
+      auto path = testutil::svg_to_path(svg);
       if (path.is_empty()) {
         continue;
       }

@@ -1,0 +1,18 @@
+cmake_minimum_required(VERSION 3.20)
+
+include("${CMAKE_SOURCE_DIR}/cmake/FetchDependencies.cmake")
+
+add_executable(test_flbool
+    main.cc
+    snap_round_pixels.t.cc
+)
+
+target_link_libraries(test_flbool
+    PRIVATE
+        flbool_testing
+        flbool_tester_common
+        blend2d::blend2d
+        fmt::fmt
+        doctest::doctest
+)
+
