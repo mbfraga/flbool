@@ -13,36 +13,6 @@
 
 namespace flbool {
 
-namespace SimpleEdgeSweep {
-
-template <typename EvT> struct QueueCompare {
-  bool operator()(const EvT &lhs, const EvT &rhs) const {
-    if (!epsilon_equals(lhs.p0().x, rhs.p0().x)) {
-      return lhs.m_segment.p0().x < rhs.m_segment.p0().x;
-    }
-
-    if (!epsilon_equals(lhs.m_segment.p0().y, rhs.m_segment.p0().y)) {
-      return lhs.m_segment.p0().y < rhs.m_segment.p0().y;
-    }
-
-    if (lhs.m_left != rhs.m_left) {
-      // Same `y`, sort `!left` before `left` -- this is a bit unintuitive, but
-      // you want to make sure you start events before you close others
-      return !lhs.m_left;
-    }
-
-    return false;
-  }
-};
-
-template <typename EvT> struct StatusCompare {
-  bool operator()(const EvT &lhs, const EvT &rhs) const {
-    return lhs.mKey < rhs.mKey;
-  }
-};
-
-} // namespace SimpleEdgeSweep
-
 template <typename EdgeInfo> struct EdgeSweepEvent {
   static constexpr bool kUseWinding = EdgeInfo::kUseWinding;
   using Data = EdgeInfo::EdgeData;
@@ -82,7 +52,7 @@ template <typename EdgeInfo> struct EdgeSweepEvent {
   [[nodiscard]] inline Point p0() const { return m_segment.p0(); }
   [[nodiscard]] inline Point p1() const { return m_segment.pn(); }
 
-  [[nodiscard]] int key() const { return m_key; }
+  [[nodiscard]] inline int key() const { return m_key; }
 
   struct QueueCompare {
     bool operator()(const EdgeSweepEvent &lhs,

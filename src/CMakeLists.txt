@@ -8,7 +8,7 @@ set(FLBOOL_SOURCES
     fl_path_graph.cc
     fl_path_graph_storage.cc
     fl_path_graph_cookie_util.cc
-    fl_stable_snap_round.cc
+    fl_stable_snap_round.cc       #V
 )
 
 set (FLBOOL_PRIVATE_HEADERS
@@ -29,7 +29,7 @@ set (FLBOOL_PRIVATE_HEADERS
     fl_path_graph_cookie_util.h
     fl_path_simplify.h            #V
     fl_snap_round_pixels.h        #V
-    fl_stable_snap_round.h
+    fl_stable_snap_round.h        #V
     fl_types.h                    #V
 )
 

@@ -89,7 +89,7 @@ inline double simplify_parameter_step_cubic(const Bezier3 &c, double k,
 /// than an incremental approach. Could easily be swapped in the future.
 ///
 /// Downside of recursive is uneven segment sizes.
-static constexpr int kMaxDepth = 42;
+static constexpr int kMaxDepth = FL_REASONABLE_RECURSION_MAX;
 
 /// Improved Cubic Approximation with Error Check via recursive algorithm
 inline void approximate_cubic_to_quads(const Bezier3 &c, double tolerance,

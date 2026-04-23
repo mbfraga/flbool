@@ -32,3 +32,12 @@ FetchContent_Declare(
 )
 
 FetchContent_MakeAvailable(fmt)
+
+FetchContent_Declare(
+    doctest
+    GIT_REPOSITORY https://github.com/doctest/doctest.git
+    GIT_TAG        master # TODO change to specific hash
+    FIND_PACKAGE_ARGS NAMES doctest
+)
+
+FetchContent_MakeAvailable(doctest)

@@ -45,6 +45,10 @@ struct LineOrMonoQuad {
     return std::visit([](auto &&c) { return Segment(c.p0(), c.pn()); }, m_data);
   }
 
+  [[nodiscard]] inline Rect bounds() const {
+    return std::visit([](auto &&c) { return c.bounds(); }, m_data);
+  }
+
   [[nodiscard]] inline const Segment *as_line() const {
     return std::get_if<Segment>(&m_data);
   }

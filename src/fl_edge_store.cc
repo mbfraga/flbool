@@ -27,7 +27,8 @@ struct SplitStore {
 
   size_t size() const { return m_segments.size(); }
 
-  inline int addSegment(Point p0, Point p1, PathCookie ref, bool snap = false) {
+  inline int add_segment(Point p0, Point p1, PathCookie ref,
+                         bool snap = false) {
     if (epsilon_equals(p0, p1)) {
       return -1;
     }
@@ -44,7 +45,7 @@ struct SplitStore {
 
   /// Doesn't try to add endpoints to pixels -- this
   /// assumes that this was done manually with addEndPoint
-  inline int addQuad(Point p0, Point p1, Point p2, PathCookie ref) {
+  inline int add_quad(Point p0, Point p1, Point p2, PathCookie ref) {
     if (epsilon_equals(p0, p2)) {
       return -1;
     }
@@ -56,10 +57,10 @@ struct SplitStore {
   // TODO: This seems pretty pointless.
   // By the time this is being called, pixel data is irrelevant
   // Also complexity in addEndpoint doesn't do much.
-  static int addPrescaledSegment(Point p0, Point p1, PathCookie ref,
-                                 SnapRoundPixels::PixelSet &pixels,
-                                 std::vector<SubSegRef> &segments,
-                                 bool snap = false) {
+  static int add_prescaled_segment(Point p0, Point p1, PathCookie ref,
+                                   SnapRoundPixels::PixelSet &pixels,
+                                   std::vector<SubSegRef> &segments,
+                                   bool snap = false) {
     if (epsilon_equals(p0, p1)) {
       return -1;
     }
@@ -131,8 +132,8 @@ void Level1StoreBuilder::simplify_graph_to_store(int pathId,
       Point quantizedEnd = store.addEndPoint(coordT.pn());
 
       int cookieSubIndex = int(segData.m_time_ranges.size());
-      store.addQuad(quantizedStart, quantizedCtrl, quantizedEnd,
-                    PathCookie{pathId, curveId, {cookieSubIndex}});
+      store.add_quad(quantizedStart, quantizedCtrl, quantizedEnd,
+                     PathCookie{pathId, curveId, {cookieSubIndex}});
 
       segData.m_time_ranges.push_back(TimeRange{prevCoord.m_t, coordT.m_t});
       prevCoord = coordT;
@@ -155,8 +156,8 @@ void Level1StoreBuilder::simplify_graph_to_store(int pathId,
 
     switch (edgeData.mCtrl.type()) {
     case CurveCmd::LINE: {
-      store.addSegment(fromNode.pt(), toNode.pt(),
-                       PathCookie{pathId, curveId, {0}});
+      store.add_segment(fromNode.pt(), toNode.pt(),
+                        PathCookie{pathId, curveId, {0}});
       localCache.push_line(fromNode.pt(), toNode.pt());
       break;
     }
@@ -325,16 +326,16 @@ const SubSegRef *EdgeStore::split_and_cache_quad_at(int splitStoreIndex,
     auto a_p1 = coord.pt;
     cook.m_split_index.m_sub_index = int(timeRange.m_sub_ranges.size());
     timeRange.m_sub_ranges.push_back(TimeRange{lastT, coord.t});
-    priv::SplitStore::addPrescaledSegment(a_p0, a_p1, cook, m_origs.m_pixels,
-                                          m_lvl2);
+    priv::SplitStore::add_prescaled_segment(a_p0, a_p1, cook, m_origs.m_pixels,
+                                            m_lvl2);
     a_p0 = a_p1;
     lastT = coord.t;
   }
 
   if (lastT < 1.0) {
     cook.m_split_index.m_sub_index = ct;
-    priv::SplitStore::addPrescaledSegment(a_p0, quad->pn(), cook,
-                                          m_origs.m_pixels, m_lvl2);
+    priv::SplitStore::add_prescaled_segment(a_p0, quad->pn(), cook,
+                                            m_origs.m_pixels, m_lvl2);
   }
 
   auto offset = m_lvl1.size();

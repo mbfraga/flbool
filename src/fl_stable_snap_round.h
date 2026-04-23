@@ -62,7 +62,11 @@ using SweepEvent = EdgeSweepEvent<SweepEventInfo>;
 /// more flexible until I get the right results.
 Result run_partial(EdgeStore &edgeStore, double precision);
 
-std::vector<SweepEvent> create_sweep_event_queue(const Result& partialResult, const EdgeStore &edgeStore, double precision);
+/// Combines intersection calculations with the generation of sweep
+/// events that can be used during the boolean operation.
+std::vector<SweepEvent> create_sweep_event_queue(const Result &partialResult,
+                                                 const EdgeStore &edgeStore,
+                                                 double precision);
 
 } // namespace StableSnapRound
 

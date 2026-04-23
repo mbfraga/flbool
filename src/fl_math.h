@@ -21,6 +21,8 @@ static constexpr double FL_EPSILON_OFFSET_QUAD = 1e-5;
 // Curve operations may use this as a minimum step value.
 static constexpr double FL_MIN_TIME_STEP = 1e-5;
 
+static constexpr int FL_REASONABLE_RECURSION_MAX = 64;
+
 static constexpr double FL_PI = std::numbers::pi;
 static constexpr double FL_PI2 = 2 * FL_PI;
 

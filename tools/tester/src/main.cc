@@ -35,7 +35,7 @@ public:
           }
           case tester::PathTraverser::Cmd::e_CUBIC_TO: {
             sink.cubic_to(state.mP1.x, state.mP1.y, state.mP2.x, state.mP2.y,
-                         state.mP3.x, state.mP3.y);
+                          state.mP3.x, state.mP3.y);
             break;
           }
           case tester::PathTraverser::Cmd::e_CLOSE: {
@@ -64,7 +64,7 @@ public:
     m_path.quad_to(c0x, c0y, x, y);
   }
   void cubic_to(double c0x, double c0y, double c1x, double c1y, double x,
-               double y) override {
+                double y) override {
     m_path.cubic_to(c0x, c0y, c1x, c1y, x, y);
   }
   void close() override { m_path.close(); }
@@ -115,7 +115,8 @@ void drawCurves(const std::vector<std::string> svgs,
   img.write_to_file(fname.c_str(), codec);
 }
 
-void drawCircles(const std::string &filename, int w = 800, int h = 600) {
+template <bool Circle>
+void drawOverlapping(const std::string &filename, int w = 800, int h = 600) {
 
   BLImage img(w, h, BL_FORMAT_PRGB32);
 
@@ -129,12 +130,19 @@ void drawCircles(const std::string &filename, int w = 800, int h = 600) {
 
     {
       BLPath c0;
-      c0.add_circle(BLCircle(200, 200, 150));
-      //c0.add_circle(BLCircle(200, 200, 50), BLGeometryDirection::BL_GEOMETRY_DIRECTION_CCW);
-      //c0.add_box(BLBox(50, 50, 250, 250));
+      if constexpr (Circle) {
+        c0.add_circle(BLCircle(200, 200, 150));
+        c0.add_circle(BLCircle(200, 200, 50),
+                      BLGeometryDirection::BL_GEOMETRY_DIRECTION_CCW);
+      } else {
+        c0.add_box(BLBox(50, 50, 250, 250));
+      }
       BLPath c1;
-      c1.add_circle(BLCircle(300, 300, 100));
-      //c1.add_box(BLBox(200, 200, 300, 300));
+      if constexpr (Circle) {
+        c1.add_circle(BLCircle(300, 300, 100));
+      } else {
+        c1.add_box(BLBox(200, 200, 300, 300));
+      }
 
       sources.push_back(std::make_unique<SourceBLPath>(std::move(c0)));
       sources.push_back(std::make_unique<SourceBLPath>(std::move(c1)));
@@ -165,6 +173,7 @@ void drawCircles(const std::string &filename, int w = 800, int h = 600) {
 
 int main() {
   drawCurves({"m 30,30 100,100"}, "test");
-  drawCircles("circles");
+  drawOverlapping<true>("circles");
+  drawOverlapping<false>("squares");
   return 0;
 }

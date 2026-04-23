@@ -45,6 +45,8 @@ endif()
 ## - [X] Tester utils to render results
 ## - [X] Add some way of visualizing this shit?
 
+## - [ ] I made modifications to stablesnapround, but now intersections are not joining correctly
+
 ## - [ ] Validate all files via initial pass
 ## - [ ] Improve README.md
 ## - [ ] Define more CASES.md
