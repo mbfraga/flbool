@@ -7,6 +7,7 @@ add_executable(test_flbool
     edge_store.t.cc
     simple_boolean_ops.t.cc
     snap_round_pixels.t.cc
+    edge_sweep_event.t.cc
 )
 
 target_link_libraries(test_flbool

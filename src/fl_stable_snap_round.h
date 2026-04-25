@@ -25,7 +25,10 @@ struct CookiedEdge {
 struct SweepEventInfo {
   static constexpr bool kUseWinding = true;
   struct EdgeData {
-    PathCookie m_cookie; ///< wrapped like this for compatibility
+    /// Wrapped like this for compatibility
+    /// Perhaps a pointer here would actually be better? Cookie is no longer
+    /// trivially cheap
+    PathCookie m_cookie;
   };
 
   using EdgeType = Segment;
