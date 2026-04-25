@@ -5,6 +5,7 @@
 
 #include "../include/flbool/fl_boolean_op.h"
 #include "../include/flbool/fl_path_source.h"
+#include "fl_boolean_op_priv.h"
 
 #include <algorithm>
 
@@ -176,7 +177,6 @@ RawGraph boolean_op(const RawGraph &a, const RawGraph &b,
     return a;
   }
 
-
   auto prec = 1.0 / opts.m_snap_round_tolerance;
   std::optional<EdgeStore> edgeStore;
 
@@ -186,14 +186,13 @@ RawGraph boolean_op(const RawGraph &a, const RawGraph &b,
     Level1StoreBuilder lvl1(prec, container, lvl1_segments);
 
     lvl1.simplify_graph_to_store(0, a, opts.m_simplify_tolerance,
-                              opts.m_split_quad_tolerance);
+                                 opts.m_split_quad_tolerance);
     lvl1.simplify_graph_to_store(1, b, opts.m_simplify_tolerance,
-                              opts.m_split_quad_tolerance);
+                                 opts.m_split_quad_tolerance);
     edgeStore = EdgeStore(std::move(container), std::move(lvl1_segments));
   }
-
-  auto queue = StableSnapRound::create_sweep_event_queue(
-      StableSnapRound::run_partial(*edgeStore, prec), *edgeStore, prec);
+  StableSnapRound::run_partial(*edgeStore, prec, opts.m_flatten_tolerance);
+  auto queue = StableSnapRound::create_sweep_event_queue(*edgeStore, prec);
 
   std::vector<StableSnapRound::SweepEvent> status;
   PathGraph graph;
@@ -267,14 +266,12 @@ RawGraph boolean_op(const RawGraph &a, const RawGraph &b,
           cookie.m_reverse = index.m_original_is_reverse;
 
           if (inc) {
-            graph.connectNodes(fromId, toId,
-                               CurveCtrl::make_cookie(std::move(cookie)),
-                               false);
+            graph.connectNodes(
+                fromId, toId, CurveCtrl::make_cookie(std::move(cookie)), false);
           } else if (out) {
             cookie.m_reverse = !cookie.m_reverse;
-            graph.connectNodes(toId, fromId,
-                               CurveCtrl::make_cookie(std::move(cookie)),
-                               false);
+            graph.connectNodes(
+                toId, fromId, CurveCtrl::make_cookie(std::move(cookie)), false);
           }
         }
 

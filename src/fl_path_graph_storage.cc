@@ -19,7 +19,7 @@ public:
   void move_to(double x, double y) {
     m_last_pt = {x, y};
     m_last_move_pt = m_last_pt;
-    m_last_move_node_id = m_graph.addNode(m_last_move_pt);
+    m_last_move_node_id = m_graph.add_node(m_last_move_pt);
     m_current_node_id = m_last_move_node_id;
   }
 
@@ -47,7 +47,7 @@ public:
     // Connect current position back to last move position
     if (m_current_node_id != -1 && m_last_move_node_id != -1 &&
         m_current_node_id != m_last_move_node_id) {
-      m_graph.addEdge(m_current_node_id, m_last_move_node_id,
+      m_graph.add_edge(m_current_node_id, m_last_move_node_id,
                       CurveCtrl::make_line());
     }
     m_current_node_id = -1; // Reset current position
@@ -56,17 +56,17 @@ public:
 private:
   void connect_command(Point from, Point to, CurveCtrl &&ctrl) {
     if (m_current_node_id == -1) {
-      m_last_move_node_id = m_graph.addNode(from);
+      m_last_move_node_id = m_graph.add_node(from);
     }
 
     if (epsilon_equals(m_last_move_pt, to)) {
-      m_graph.addEdge(m_current_node_id, m_last_move_node_id, std::move(ctrl));
+      m_graph.add_edge(m_current_node_id, m_last_move_node_id, std::move(ctrl));
 
       m_current_node_id = m_last_move_node_id;
       m_last_move_node_id = -1;
     } else {
-      auto targetNodeId = m_graph.addNode(to);
-      m_graph.addEdge(m_current_node_id, targetNodeId, std::move(ctrl));
+      auto targetNodeId = m_graph.add_node(to);
+      m_graph.add_edge(m_current_node_id, targetNodeId, std::move(ctrl));
       m_current_node_id = targetNodeId;
     }
   }
@@ -91,7 +91,7 @@ RawGraph RawGraph::build_from_source(const IPathSource &source) {
   return result;
 }
 
-std::optional<Curve> RawGraph::curveFor(const Node &n1, const Node &n2,
+std::optional<Curve> RawGraph::curve_for(const Node &n1, const Node &n2,
                                         const EdgeData &data) const {
   if (!n1 || !n2) {
     return {};

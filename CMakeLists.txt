@@ -49,16 +49,24 @@ endif()
 ## - [X] Tester utils to render results
 ## - [X] Add some way of visualizing this shit?
 
-## - [ ] I made modifications to stablesnapround, but now intersections are not joining correctly
+## - [X] I made modifications to stablesnapround, but now intersections are not joining correctly
+## - [X] Unit tests Base
+## - [ ] Benchmarks Base
 
 ## - [ ] Validate all files via initial pass
 ## - [ ] Improve README.md
 ## - [ ] Define more CASES.md
-## - [ ] Unit tests
-## - [ ] Benchmarks
-
+## - [ ] Unit tests (fireloom-level coverage)
+## - [ ] Benchmarks (some interesting ones)
 
 ## - [ ] stable_snap_round_cc uses std::set
 ## - [ ] path_graph.cc uses std::map
+
+## - [ ] Would be cool to have notation to write tests in (CASES.md)
+## - [ ] Arcs? They really feel sorta pointless
+
+## - [ ] Better stitching
+## - [ ] Better Error Handling
+## - [ ] Calculate monotonic quad to monotonic quad intersections without flattening (requires more refactoring)
 
 

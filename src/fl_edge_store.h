@@ -120,6 +120,21 @@ public:
   EdgeStore(PathStoreContainer &&origs, std::vector<SubSegRef> &&lvl1)
       : m_origs(std::move(origs)), m_lvl1(std::move(lvl1)) {}
 
+  // mutators
+
+  void add_magnet(PointI new_magnet) {
+    m_origs.m_pixels.m_magnets.push_back(new_magnet);
+  }
+
+  void sort_and_prune_pixels() {
+    SnapRoundPixels::sortAndPrune(m_origs.m_pixels);
+  }
+
+  const SubSegRef *split_and_cache_quad_at(int splitStoreIndex,
+                                           double flattenTolerance);
+
+  // accessors
+
   const std::vector<SubSegRef> &level1_segments() const { return m_lvl1; }
 
   const SnapRoundPixels::PixelSet &pixel_set() const {
@@ -127,9 +142,6 @@ public:
   }
 
   const CurveStore *curve_data_at(int pathId, int segmentIndex) const;
-
-  const SubSegRef *split_and_cache_quad_at(int splitStoreIndex,
-                                           double flattenTolerance = 0.01);
 
   const SubSegRef *get_split_segment_at(int splitStoreIndex) const {
     if (splitStoreIndex < 0) {

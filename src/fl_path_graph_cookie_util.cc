@@ -140,9 +140,9 @@ inline void addFallback(const RawGraph &graph, const Edge &edge, CurveCtrl ctrl,
                         RawGraph &result) {
   const auto &n1 = graph.nodeById(edge.mFrom);
   const auto &n2 = graph.nodeById(edge.mTo);
-  auto newN1 = result.addNode(n1.pt());
-  auto newN2 = result.addNode(n2.pt());
-  result.addEdge(newN1, newN2, std::move(ctrl));
+  auto newN1 = result.add_node(n1.pt());
+  auto newN2 = result.add_node(n2.pt());
+  result.add_edge(newN1, newN2, std::move(ctrl));
 }
 
 /// Return cookied edge if valid, otherwise add it to the intermediateGraph and
@@ -376,15 +376,15 @@ static void pushEdge(const RawGraph &graph, NodeId from, NodeId to,
   auto newN2 = nodeMap[to];
   if (newN1 < 0) {
     const auto &fromNode = graph.nodeById(from);
-    newN1 = result.addNode(fromNode.pt());
+    newN1 = result.add_node(fromNode.pt());
     nodeMap[from] = newN1;
   }
   if (newN2 < 0) {
     const auto &toNode = graph.nodeById(to);
-    newN2 = result.addNode(toNode.pt());
+    newN2 = result.add_node(toNode.pt());
     nodeMap[to] = newN2;
   }
-  result.addEdge(newN1, newN2, newCtrl);
+  result.add_edge(newN1, newN2, newCtrl);
 }
 
 static void replaceSingle(const RawGraph &graph, CookiedEdge2 edgeAndOrig,

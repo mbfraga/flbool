@@ -17,15 +17,6 @@ namespace flbool {
 
 namespace StableSnapRound {
 
-struct Result {
-  enum class State : std::uint8_t { EMPTY, PARTIAL, FULL };
-
-  State m_state;
-  std::vector<PointI> m_pins;
-  std::vector<PointI> m_magnets;
-  std::vector<Point> m_intersections;
-};
-
 struct CookiedEdge {
   Segment m_segment;
   PathCookie m_cookie;
@@ -50,7 +41,9 @@ struct SweepEventInfo {
 using SweepEvent = EdgeSweepEvent<SweepEventInfo>;
 
 /// Run partial snap round. Stops after calculating intersections, does not
-/// generate output segments.
+/// generate output segments. Results are written to edgeStore.
+///
+/// Returns intersections.
 ///
 /// This second step needs to be ran manually. This is useful if you want to
 /// avoid generating intermediate output lines.
@@ -60,12 +53,12 @@ using SweepEvent = EdgeSweepEvent<SweepEventInfo>;
 /// the backStore to simplify Cookie generation. There is still a way
 /// to do this that doesn't require mutation but for now this is just
 /// more flexible until I get the right results.
-Result run_partial(EdgeStore &edgeStore, double precision);
+std::vector<Point> run_partial(EdgeStore &edgeStore, double precision,
+                               double flatten_tolerance);
 
 /// Combines intersection calculations with the generation of sweep
 /// events that can be used during the boolean operation.
-std::vector<SweepEvent> create_sweep_event_queue(const Result &partialResult,
-                                                 const EdgeStore &edgeStore,
+std::vector<SweepEvent> create_sweep_event_queue(const EdgeStore &edgeStore,
                                                  double precision);
 
 } // namespace StableSnapRound

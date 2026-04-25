@@ -1,5 +1,6 @@
 
-#V = validated -- once everything is validated, remove
+#V = validated-- once everything is validated, remove
+#T = tested-- once everything is tested, remove
 
 set(FLBOOL_SOURCES
     fl_bezier.cc                  #V
@@ -13,6 +14,7 @@ set(FLBOOL_SOURCES
 
 set (FLBOOL_PRIVATE_HEADERS
     fl_assert.h                   #V
+    fl_boolean_op_priv.h
     fl_bezier.h                   #V
     fl_curve.h                    #V
     fl_curve_base_types.h         #V
@@ -28,7 +30,7 @@ set (FLBOOL_PRIVATE_HEADERS
     fl_path_graph_storage.h
     fl_path_graph_cookie_util.h
     fl_path_simplify.h            #V
-    fl_snap_round_pixels.h        #V
+    fl_snap_round_pixels.h        #VT
     fl_stable_snap_round.h        #V
     fl_types.h                    #V
 )
@@ -39,7 +41,7 @@ set (FLBOOL_PUBLIC_HEADERS
     ${PROJECT_SOURCE_DIR}/include/flbool/fl_path_source.h #V
 )
 
-# Force the IDE to organize the public headers into an "include" tree
+#Force the IDE to organize the public headers into an "include" tree
 source_group(TREE ${PROJECT_SOURCE_DIR} FILES ${FLBOOL_PUBLIC_HEADERS})
 
 add_library(flbool
@@ -74,15 +76,15 @@ install(DIRECTORY "${CMAKE_SOURCE_DIR}/include/flbool/"
 )
 
 # 6. Export the target for use by other CMake projects
-# This creates a file that other projects can use with find_package().
-# The file is configured in the top-level CMakeLists.txt (not shown here).
-# The namespace (::) is a modern CMake best practice.
+#This creates a file that other projects can use with find_package().
+#The file is configured in the top - level CMakeLists.txt(not shown here).
+#The namespace(::) is a modern CMake best practice.
 export(EXPORT FLBoolTargets
     FILE "${CMAKE_BINARY_DIR}/FLBoolTargets.cmake"
     NAMESPACE flbool::
 )
 
-# Internal testing interface library - exposes private headers to test targets
+#Internal testing interface library - exposes private headers to test targets
 add_library(flbool_testing INTERFACE)
 target_link_libraries(flbool_testing INTERFACE flbool::flbool)
 target_include_directories(flbool_testing INTERFACE

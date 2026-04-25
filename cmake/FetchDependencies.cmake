@@ -41,3 +41,13 @@ FetchContent_Declare(
 )
 
 FetchContent_MakeAvailable(doctest)
+
+
+FetchContent_Declare(
+    nanobench
+    GIT_REPOSITORY https://github.com/martinus/nanobench.git
+    GIT_TAG        master # TODO change to specific hash
+    FIND_PACKAGE_ARGS NAMES nanobench
+)
+
+FetchContent_MakeAvailable(nanobench)

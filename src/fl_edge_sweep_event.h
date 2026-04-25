@@ -8,10 +8,9 @@
 #include "fl_bezier.h"
 #include "fl_geometry.h"
 
-#include <algorithm>
-#include <vector>
-
 namespace flbool {
+
+// TODO EPSILON_EQUALS IS PROBABLY WRONG
 
 template <typename EdgeInfo> struct EdgeSweepEvent {
   static constexpr bool kUseWinding = EdgeInfo::kUseWinding;
@@ -130,30 +129,6 @@ template <typename EdgeInfo> struct EdgeSweepEvent {
       }
     }
   };
-
-  static std::vector<EdgeSweepEvent>
-  createQueue(const std::vector<SourceEdge> &originals) {
-    std::vector<EdgeSweepEvent> events;
-
-    int ct = 0;
-    for (const auto &s : originals) {
-      if (const auto &seg = EdgeInfo::segment(s); !seg.isPoint()) {
-        auto ptsLT = lexicographicallyLess(seg.p0(), seg.pn());
-        const auto &data = EdgeInfo::data(s);
-
-        int wind = 0;
-        if constexpr (kUseWinding) {
-          wind = ptsLT ? EdgeInfo::winding(s) : -EdgeInfo::winding(s);
-        }
-        events.push_back(EdgeSweepEvent(seg, data, false, ptsLT, ct, wind));
-        events.push_back(EdgeSweepEvent(seg, data, true, !ptsLT, ct, wind));
-      }
-      ++ct;
-    }
-
-    std::sort(events.begin(), events.end(), QueueCompare{});
-    return events;
-  }
 
   bool m_left;                ///< Whether this is the left version
   bool m_original_is_reverse; ///< If true, original is reverse version

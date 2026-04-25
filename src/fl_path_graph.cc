@@ -97,7 +97,7 @@ std::vector<EdgeId> PathGraph::edgesBetweenNodes(NodeId fromNodeId,
 }
 
 NodeId PathGraph::addNode(Point pt) {
-  auto res = mStorage.addNode(pt);
+  auto res = mStorage.add_node(pt);
   if (res >= 0) {
     mAdjacyList.pushList();
   }
@@ -163,7 +163,7 @@ EdgeId PathGraph::connectNodes(NodeId fromNodeId, NodeId toNodeId,
     std::swap(fromNode, toNode);
   }
 
-  auto newId = mStorage.addEdge(fromNodeId, toNodeId, std::move(ctrl));
+  auto newId = mStorage.add_edge(fromNodeId, toNodeId, std::move(ctrl));
 
   addEdgeToAdjacencyLists(newId, fromNodeId, toNodeId);
 
@@ -210,7 +210,7 @@ std::optional<Curve> PathGraph::curveFor(EdgeId id) const {
 
   const auto &edgeData = mStorage.edgeDataById(id);
 
-  return mStorage.curveFor(edge, edgeData);
+  return mStorage.curve_for(edge, edgeData);
 }
 
 bool PathGraph::simpleValidate() const {

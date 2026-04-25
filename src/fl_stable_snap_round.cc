@@ -130,7 +130,8 @@ void intersect_split_segments(const SubSegRef &a, const SubSegRef &b,
 }
 
 void check_and_intersect(const IndexedSweepEvent &a_ev,
-                         const IndexedSweepEvent &b_ev, EdgeStore &edgeStore,
+                         const IndexedSweepEvent &b_ev,
+                         double flatten_tolerance, EdgeStore &edgeStore,
                          std::vector<Point> &outputIntersections) {
 
   // 1. Avoid self-intersection and redundant checks
@@ -177,8 +178,10 @@ void check_and_intersect(const IndexedSweepEvent &a_ev,
     }
 
     // Flatten quads and find intersections
-    auto segInfoA = edgeStore.split_and_cache_quad_at(size_t(a_ev.m_key));
-    auto segInfoB = edgeStore.split_and_cache_quad_at(size_t(b_ev.m_key));
+    auto segInfoA = edgeStore.split_and_cache_quad_at(size_t(a_ev.m_key),
+                                                      flatten_tolerance);
+    auto segInfoB = edgeStore.split_and_cache_quad_at(size_t(b_ev.m_key),
+                                                      flatten_tolerance);
 
     if (segInfoA && segInfoB) {
       intersect_split_segments(*segInfoA, *segInfoB, edgeStore,
@@ -187,7 +190,8 @@ void check_and_intersect(const IndexedSweepEvent &a_ev,
   }
 }
 
-static std::vector<Point> create_intersections(EdgeStore &edgeStore) {
+static std::vector<Point> create_intersections(double flatten_tolerance,
+                                               EdgeStore &edgeStore) {
   std::vector<Point> intersections;
 
   auto queue = create_intersection_queue(edgeStore.level1_segments());
@@ -212,20 +216,22 @@ static std::vector<Point> create_intersections(EdgeStore &edgeStore) {
         // 2. Check ONLY immediate neighbors
         // Above
         if (it != status.begin()) {
-          check_and_intersect(*it, *std::prev(it), edgeStore, intersections);
+          check_and_intersect(*it, *std::prev(it), flatten_tolerance, edgeStore,
+                              intersections);
         }
         // Below
         auto next = std::next(it);
         if (next != status.end()) {
-          check_and_intersect(*it, *next, edgeStore, intersections);
+          check_and_intersect(*it, *next, flatten_tolerance, edgeStore,
+                              intersections);
         }
       } else {
         // 3. Before removing, check if the neighbors it leaves behind now touch
         auto it = status.find(qe);
         if (it != status.end()) {
           if (it != status.begin() && std::next(it) != status.end()) {
-            check_and_intersect(*std::prev(it), *std::next(it), edgeStore,
-                                intersections);
+            check_and_intersect(*std::prev(it), *std::next(it),
+                                flatten_tolerance, edgeStore, intersections);
           }
           status.erase(it);
         }
@@ -239,7 +245,8 @@ static std::vector<Point> create_intersections(EdgeStore &edgeStore) {
     for (const auto &qe : queue) {
       if (qe.m_left) {
         for (const auto &se : status) {
-          check_and_intersect(qe, se, edgeStore, intersections);
+          check_and_intersect(qe, se, flatten_tolerance, edgeStore,
+                              intersections);
         }
 
         // Add to sweepline
@@ -593,33 +600,22 @@ static int process_segment(int localCount, const Segment &urSeg,
 
 } // namespace priv
 
-StableSnapRound::Result StableSnapRound::run_partial(EdgeStore &edgeStore,
-                                                     double precision) {
-  Result result;
-
-  auto intersections = priv::create_intersections(edgeStore);
-
-  // TODO: after this usage, I think we can throw away the pixels...no reason to
-  // copy them here
-  auto pixels = edgeStore.pixel_set();
+std::vector<Point> StableSnapRound::run_partial(EdgeStore &edgeStore,
+                                                double precision,
+                                                double flatten_tolerance) {
+  auto intersections = priv::create_intersections(flatten_tolerance, edgeStore);
 
   for (const auto &intersection : intersections) {
     auto pt = round(intersection);
-    pixels.m_magnets.push_back(PointI(int64_t(pt.x), int64_t(pt.y)));
+    edgeStore.add_magnet(PointI(int64_t(pt.x), int64_t(pt.y)));
   }
 
-  // Maybe instead of sort + merge + divide, merge + divide can be done in
-  // one go?
-  SnapRoundPixels::sortAndPrune(pixels);
-  result.m_magnets = pixels.m_magnets;
-  result.m_pins = pixels.m_pins;
-  result.m_intersections = std::move(intersections);
-  return result;
+  edgeStore.sort_and_prune_pixels();
+  return intersections;
 }
 
 std::vector<StableSnapRound::SweepEvent>
-StableSnapRound::create_sweep_event_queue(const Result &partialResult,
-                                          const EdgeStore &edgeStore,
+StableSnapRound::create_sweep_event_queue(const EdgeStore &edgeStore,
                                           double precision) {
 
   std::vector<SweepEvent> result;
