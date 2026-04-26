@@ -37,6 +37,18 @@ enum struct BooleanOperator {
 /// future it would be nice to at least simplify the API.
 struct BooleanOptions {
 
+  /// Returns this with tolerances adjusted to a pixel size. This pixel size
+  /// is not the snap-round size, but rather a space heuristic. A reasonable
+  /// quantization unit of space.
+  BooleanOptions with_pixel_tolerance(double pixel_size = 1.0) const {
+    auto newOpts = *this;
+    newOpts.m_snap_round_tolerance = pixel_size * .01;
+    newOpts.m_simplify_tolerance = pixel_size * 0.005;   //< cubic -> quad
+    newOpts.m_flatten_tolerance = pixel_size * 2.0;  //< quad -> flat
+    newOpts.m_split_quad_tolerance = pixel_size * 100; //< quad split
+    return newOpts;
+  }
+
   BooleanOperator m_operator = BooleanOperator::Union;
 
   WindingOperator m_winding_opA = WindingOperator::NonZero;

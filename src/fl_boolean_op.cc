@@ -216,7 +216,6 @@ RawGraph boolean_op(const RawGraph &a, const RawGraph &b,
   {
     for (const auto &qev : queue) {
       if (qev.m_left) {
-        std::cout << "L" << std::endl;
         status.push_back(qev);
         std::ranges::sort(status, StableSnapRound::SweepEvent::StatusCompare{});
       } else {
@@ -251,16 +250,12 @@ RawGraph boolean_op(const RawGraph &a, const RawGraph &b,
             fromId = kv->id;
           } else {
             fromId = graph.addNode(p0);
-            std::cout << "ADD NODE: " << fromId << ":" << p0.x << " " << p0.y
-                      << std::endl;
             pts.push_back({p0, fromId});
           }
           if (auto kv = findFunnyPoint(p1); kv != pts.end()) {
             toId = kv->id;
           } else {
             toId = graph.addNode(p1);
-            std::cout << "ADD NODE: " << toId << ":" << p1.x << " " << p1.y
-                      << std::endl;
             pts.push_back({p1, toId});
           }
 
@@ -271,18 +266,15 @@ RawGraph boolean_op(const RawGraph &a, const RawGraph &b,
           cookie.m_reverse = index.m_original_is_reverse;
 
           if (inc) {
-            std::cout << "CONNECT: " << fromId << " -> " << toId << std::endl;
             graph.connectNodes(
                 fromId, toId, CurveCtrl::make_cookie(std::move(cookie)), false);
           } else if (out) {
-            std::cout << "CONNECT: " << fromId << " -> " << toId << std::endl;
             cookie.m_reverse = !cookie.m_reverse;
             graph.connectNodes(
                 toId, fromId, CurveCtrl::make_cookie(std::move(cookie)), false);
           }
         }
 
-        std::cout << "R" << std::endl;
         // Finally remove the event
         status.erase(indexF);
       }

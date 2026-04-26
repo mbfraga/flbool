@@ -77,14 +77,6 @@ inline Point step_vector(const Bezier3 &c) {
   return v3 - v2 - v2 - v1;
 }
 
-inline double simplify_parameter_step_cubic(const Bezier3 &c, double k,
-                                            double tolerance) {
-  const auto tol = k * tolerance;
-
-  // Smallest parameter step to satisfy tolerance condition
-  return std::pow((tol * tol) / length_squared(step_vector(c)), 1.0 / 6.0);
-}
-
 /// Reasonable limit. I think a recursive approach is better for our purposes
 /// than an incremental approach. Could easily be swapped in the future.
 ///
@@ -94,18 +86,19 @@ static constexpr int kMaxDepth = FL_REASONABLE_RECURSION_MAX;
 /// Improved Cubic Approximation with Error Check via recursive algorithm
 inline void approximate_cubic_to_quads(const Bezier3 &c, double tolerance,
                                        std::vector<CoordsWithT> &output,
-                                       double t0, double t1) {
+                                       double t0, double t1, int depth = 0) {
   Point cubicMid = c.value_at(0.5);
   Point pc1 = lerp(c.m_p0, c.m_p1, 0.75);
   Point pc2 = lerp(c.m_p3, c.m_p2, 0.75);
   Point quadMid = lerp(pc1, pc2, 0.5);
 
   if (length_squared_between_points(cubicMid, quadMid) >
-      tolerance * tolerance) {
+          tolerance * tolerance &&
+      depth < kMaxDepth) {
     auto [cLeft, cRight] = c.split_at_half();
     double midT = (t0 + t1) * 0.5;
-    approximate_cubic_to_quads(cLeft, tolerance, output, t0, midT);
-    approximate_cubic_to_quads(cRight, tolerance, output, midT, t1);
+    approximate_cubic_to_quads(cLeft, tolerance, output, t0, midT, depth + 1);
+    approximate_cubic_to_quads(cRight, tolerance, output, midT, t1, depth + 1);
   } else {
     simplify_quad_to_monotonic(Bezier2{c.m_p0, pc1, quadMid}, output, t0,
                                (t0 + t1) * 0.5);
@@ -124,6 +117,9 @@ std::vector<CoordsWithT> simplify_to_monotonic(const Bezier2 &input) {
   return out;
 }
 
+/// @param[in] tolerance - max distance between cubic and quad approximation
+///                        relative to the midpoint. This tolerance is a
+///                        heuristic.
 std::vector<CoordsWithT> simplify_to_monotonic(const Bezier3 &input,
                                                double tolerance) {
   std::vector<CoordsWithT> out;

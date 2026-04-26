@@ -20,6 +20,9 @@ int add_path_to_graph(const BLPath &path, flbool::RawGraph &outGraph);
 
 BLPath graph_to_path(const flbool::PathGraph &graph);
 
+flbool::RawGraph graph_from_circle(BLCircle circle, bool rev = false);
+flbool::RawGraph graph_from_rect(BLRect rect, bool rev = false);
+
 } // namespace PathGraphUtils
 
 } // namespace testutil

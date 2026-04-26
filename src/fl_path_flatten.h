@@ -28,6 +28,7 @@ inline double fix_step(double step) {
 void flatten_quad_incremental(const Bezier2 &c, double ftol,
                               std::vector<CoordWithT> &output, double t0,
                               double t1) {
+
   const auto accel = c.m_p0 - 2.0 * c.m_p1 + c.m_p2;
   const double accel_sq = length_squared(accel);
 
@@ -69,6 +70,11 @@ inline double fix_tolerance(double tolerance) {
 
 } // namespace priv
 
+/// @param[in] flattenTolerance - tolerance for flatten algorithm, it relates to
+///                               the distance between a quad segment and it's
+///                               approximation as a line. (perpendicular
+///                               distance). This tolerance is guaranteed unless
+///                               global maximum values are reached
 std::vector<CoordWithT> flatten_curve_incremental(const Bezier2 &input,
                                                   double flattenTolerance) {
   std::vector<CoordWithT> result;

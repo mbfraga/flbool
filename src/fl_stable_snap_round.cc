@@ -38,6 +38,10 @@ struct IndexedSweepInfo {
 
 using IndexedSweepEvent = EdgeSweepEvent<IndexedSweepInfo>;
 
+static constexpr bool kNewCreateIntersectionsAlgo = false;
+static constexpr bool kNewProcessAlgo = true;
+static constexpr bool kNewPixelIntersectionAlgo = true;
+
 struct SimpleQueueCompare {
   bool operator()(const IndexedSweepEvent &lhs,
                   const IndexedSweepEvent &rhs) const {
@@ -199,19 +203,12 @@ static std::vector<Point> create_intersections(double flatten_tolerance,
 
   const auto &splitSegments = edgeStore.level1_segments();
 
-  static constexpr bool kNewAlgo = false;
-  if constexpr (kNewAlgo) {
-    double current_x = 0.0;
-    VerticalComparator comp{&current_x};
-
+  if constexpr (kNewCreateIntersectionsAlgo) {
     for (const auto &qe : queue) {
-      current_x = qe.event_p0().x; // Advance the sweep-line
-
       if (qe.m_left) {
-        // 1. Insert and get position
         auto [it, inserted] = status.insert(qe);
 
-        // 2. Check ONLY immediate neighbors
+        // Check ONLY immediate neighbors
         // Above
         if (it != status.begin()) {
           check_and_intersect(*it, *std::prev(it), flatten_tolerance, edgeStore,
@@ -224,12 +221,15 @@ static std::vector<Point> create_intersections(double flatten_tolerance,
                               intersections);
         }
       } else {
-        // 3. Before removing, check if the neighbors it leaves behind now touch
         auto it = status.find(qe);
         if (it != status.end()) {
-          if (it != status.begin() && std::next(it) != status.end()) {
-            check_and_intersect(*std::prev(it), *std::next(it),
-                                flatten_tolerance, edgeStore, intersections);
+          // Before removing, the neighbors become adjacent. check them
+          auto prev = (it == status.begin()) ? status.end() : std::prev(it);
+          auto next = std::next(it);
+
+          if (prev != status.end() && next != status.end()) {
+            check_and_intersect(*prev, *next, flatten_tolerance, edgeStore,
+                                intersections);
           }
           status.erase(it);
         }
@@ -304,7 +304,7 @@ intersect_segment_with_pixel(const Point &p0, const Point &p1, const Point &p) {
 inline static std::vector<PixelIntersection>
 pixel_intersections(Point p0, Point p1, const std::vector<PointI> &pixel,
                     double k) {
-  if constexpr (false) {
+  if constexpr (kNewPixelIntersectionAlgo) {
     std::vector<PixelIntersection> result;
 
     [[maybe_unused]] auto bb =
@@ -388,12 +388,10 @@ add_sweep_event_pair(const Point &p0, const Point &p1, const PathCookie &cookie,
   return localCount;
 }
 
-template <typename T>
-[[nodiscard]] static int
-add_segment_candidate(int localCount, const Segment &urSeg,
-                      const PathCookie &cookie, const Point &p0,
-                      const Point &p1, const std::vector<PointI> &pins,
-                      double precision, std::vector<T> &output) {
+[[nodiscard]] static int add_segment_candidate(
+    int localCount, const Segment &urSeg, const PathCookie &cookie,
+    const Point &p0, const Point &p1, const std::vector<PointI> &pins,
+    double precision, std::vector<StableSnapRound::SweepEvent> &output) {
   if (equals(p0, p1)) {
     return localCount;
   }
@@ -411,25 +409,16 @@ add_segment_candidate(int localCount, const Segment &urSeg,
 
     if (a1 * a2 <= 0) {
       if (!equals(p, pi.mPoint)) {
-        if constexpr (std::is_same_v<T, StableSnapRound::SweepEvent>) {
-          localCount = add_sweep_event_pair(p, pi.mPoint, cookie, localCount,
-                                            precision, output);
-        } else {
-          output.push_back(
-              StableSnapRound::CookiedEdge{Segment{p, pi.mPoint}, cookie});
-        }
+        localCount = add_sweep_event_pair(p, pi.mPoint, cookie, localCount,
+                                          precision, output);
       }
       p = pi.mPoint;
     }
   }
 
   if (!int_equals(p, p1)) {
-    if constexpr (std::is_same_v<T, StableSnapRound::SweepEvent>) {
-      localCount =
-          add_sweep_event_pair(p, p1, cookie, localCount, precision, output);
-    } else {
-      output.push_back(StableSnapRound::CookiedEdge{Segment{p, p1}, cookie});
-    }
+    localCount =
+        add_sweep_event_pair(p, p1, cookie, localCount, precision, output);
   }
 
   return localCount;
@@ -448,16 +437,7 @@ int add_segment_candidate2(int localCount, const Segment &urSeg,
   Point rP0 = round(urSeg.p0());
   Point rPn = round(urSeg.pn());
 
-  auto bb = urSeg.bounds();
-
-  // we can maybe use bb to optimize
-
-  if (epsilon_equals(urSeg.p0(), urSeg.pn(), precision)) {
-    // TOO small to split
-    return localCount;
-  }
-
-  bb = bb.adjusted(-0.5, -0.5, 0.5, 0.5);
+  auto bb = urSeg.bounds().adjusted(-0.5, -0.5, 0.5, 0.5);
   auto it = std::lower_bound(pixelSet.m_pins.begin(), pixelSet.m_pins.end(),
                              bb.left(),
                              [](const PointI &p, double x) { return p.x < x; });
@@ -471,8 +451,9 @@ int add_segment_candidate2(int localCount, const Segment &urSeg,
 
     Point p{double(it->x), double(it->y)};
     // Ignore endpoints
-    if (epsilon_equals(urSeg.p0(), p) || epsilon_equals(urSeg.pn(), p))
+    if (epsilon_equals(urSeg.p0(), p) || epsilon_equals(urSeg.pn(), p)) {
       continue;
+    }
 
     if (auto px =
             priv::intersect_segment_with_pixel(urSeg.p0(), urSeg.pn(), p)) {
@@ -497,8 +478,8 @@ int add_segment_candidate2(int localCount, const Segment &urSeg,
 
     // TODO is this possible? If it is, I think times need to be updated?
 
-    auto newVertex = urSeg.valueAt(*bestT);
-    auto snappedF = round(newVertex);
+    auto splitPt = urSeg.valueAt(*bestT);
+    auto snappedF = round(splitPt);
     auto snapped = PointI(static_cast<int64_t>(snappedF.x),
                           static_cast<int64_t>(snappedF.y));
     auto it = std::lower_bound(
@@ -535,7 +516,7 @@ static int process_segment(int localCount, const Segment &urSeg,
                            SnapRoundPixels::PixelSet &pixelSet,
                            std::vector<StableSnapRound::SweepEvent> &events) {
 
-  if constexpr (false) {
+  if constexpr (kNewProcessAlgo) {
     std::vector<double> splitParams = {0.0, 1.0};
 
     // 1. Optimized Search for existing Magnets
@@ -546,7 +527,7 @@ static int process_segment(int localCount, const Segment &urSeg,
 
     for (; it != pixelSet.m_magnets.end() && it->x <= bb.right(); ++it) {
       if (it->y < bb.top() || it->y > bb.bottom()) {
-        continue;
+        // continue;
       }
 
       Point p{double(it->x), double(it->y)};
@@ -658,12 +639,12 @@ StableSnapRound::create_sweep_event_queue(const EdgeStore &edgeStore,
     }
   }
 
-  for (auto r : result) {
-      std::cout << r.event_p0().x << "," << r.event_p0().y << " -> ";
-      std::cout << r.event_p1().x << "," << r.event_p1().y << " -- ";
-      std::cout << "Left: " << r.m_left << "  -- ";
-      std::cout << std::endl;
-  }
+  // for (auto r : result) {
+  //     std::cout << r.event_p0().x << "," << r.event_p0().y << " -> ";
+  //     std::cout << r.event_p1().x << "," << r.event_p1().y << " -- ";
+  //     std::cout << "Left: " << r.m_left << "  -- ";
+  //     std::cout << std::endl;
+  // }
 
   std::sort(result.begin(), result.end(), SweepEvent::QueueCompare{});
   return result;

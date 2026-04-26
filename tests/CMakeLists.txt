@@ -4,6 +4,7 @@ include("${CMAKE_SOURCE_DIR}/cmake/FetchDependencies.cmake")
 
 add_executable(test_flbool
     main.cc
+    boolean_ops_bench.t.cc
     edge_store.t.cc
     simple_boolean_ops.t.cc
     snap_round_pixels.t.cc

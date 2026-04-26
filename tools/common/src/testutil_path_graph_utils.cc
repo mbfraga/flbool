@@ -149,6 +149,24 @@ BLPath graph_to_path(const flbool::PathGraph &graph) {
   return result;
 }
 
+flbool::RawGraph graph_from_circle(BLCircle circle, bool rev) {
+  BLPath path;
+  path.add_circle(circle,
+                  rev ? BL_GEOMETRY_DIRECTION_CCW : BL_GEOMETRY_DIRECTION_CW);
+  flbool::RawGraph out;
+  add_path_to_graph(path, out);
+  return out;
+}
+
+flbool::RawGraph graph_from_rect(BLRect rect, bool rev) {
+  BLPath path;
+  path.add_rect(rect,
+                rev ? BL_GEOMETRY_DIRECTION_CCW : BL_GEOMETRY_DIRECTION_CW);
+  flbool::RawGraph out;
+  add_path_to_graph(path, out);
+  return out;
+}
+
 } // namespace PathGraphUtils
 
 } // namespace testutil

@@ -18,8 +18,8 @@ namespace testutil {
 // Just a helper RAII class to wrap some common test functionality
 class ImageContext {
 public:
-  ImageContext(std::string filename, int w, int h, int scale = 1)
-      : m_img(w * std::max(scale, 1), h * std::max(scale, 1), BL_FORMAT_PRGB32),
+  ImageContext(std::string filename, int imgW, int imgH, int scale = 1)
+      : m_img(imgW * std::max(scale, 1), imgH * std::max(scale, 1), BL_FORMAT_PRGB32),
         m_ctx(m_img), m_filename(std::move(filename)) {
     if (m_img) {
       m_ctx.set_fill_style(BLRgba32(0xFFFFFFFF)); // white background
@@ -45,7 +45,7 @@ public:
   void stroke_path(const BLPath &path);
   void stroke_circle(BLCircle circ);
 
-  void draw_raw_graph(const flbool::RawGraph &g, bool drawVertices);
+  void draw_raw_graph(const flbool::RawGraph &g, bool drawVertices, double scale = 1.0);
 
 private:
   int m_w = 0;

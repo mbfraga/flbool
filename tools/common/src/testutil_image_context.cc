@@ -46,8 +46,16 @@ void ImageContext::stroke_circle(BLCircle circ) {
   m_ctx.restore();
 }
 
-void ImageContext::draw_raw_graph(const flbool::RawGraph &g,
-                                  bool drawVertices) {
+void ImageContext::draw_raw_graph(const flbool::RawGraph &g, bool drawVertices,
+                                  double scale) {
+  m_ctx.save();
+
+  if (!flbool::epsilon_equals(scale, 1.0)) {
+    scale = std::clamp(scale, flbool::FL_EPSILON, 20.0);
+    m_ctx.scale(scale);
+    m_ctx.set_stroke_transform_order(BL_STROKE_TRANSFORM_ORDER_BEFORE);
+  }
+
   for (auto i = 0; i < g.mEdges.size(); ++i) {
     const auto &edge = g.mEdges[i];
     if (!edge.active()) {
@@ -124,6 +132,9 @@ void ImageContext::draw_raw_graph(const flbool::RawGraph &g,
     }
   }
 
+  m_ctx.restore();
+  m_ctx.save();
+
   if (drawVertices) {
     m_ctx.set_fill_style(BLRgba(1.f, 0.f, 0.f, 0.5f));
     for (const auto &n : g.mNodes) {
@@ -131,7 +142,7 @@ void ImageContext::draw_raw_graph(const flbool::RawGraph &g,
         continue;
       }
 
-      m_ctx.fill_circle(BLCircle(n.mPt.x, n.mPt.y, 3));
+      m_ctx.fill_circle(BLCircle(n.mPt.x * scale, n.mPt.y * scale, 3));
     }
   }
 
