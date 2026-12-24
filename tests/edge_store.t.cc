@@ -22,7 +22,7 @@ namespace {
 constexpr double kPrecision = 100;
 constexpr double kSimplifyTolerance = 0.01;
 constexpr double kSplitQuadTolerance = 1;
-constexpr double kFlattenTolerance = 0.5; ///< In pixels
+constexpr double kFlattenTolerance = 0.5;  ///< In pixels
 
 /// Path ids are the order in `paths`
 EdgeStore makeStore(std::initializer_list<TestPath> paths) {
@@ -53,7 +53,8 @@ void checkCookie(const EdgeStore &store, const SubSegRef &segment) {
   REQUIRE(range);
   CHECK(range->t0 < range->t1);
 
-  // The simplified curve may be off by the tolerance, everywhere but at the ends
+  // The simplified curve may be off by the tolerance, everywhere but at the
+  // ends
   const auto part = curve->split_between(range->t0, range->t1);
   const auto cubic = part.to_cubic();
   const double maxDistance = kSimplifyTolerance + 1e-9;
@@ -63,7 +64,7 @@ void checkCookie(const EdgeStore &store, const SubSegRef &segment) {
         maxDistance);
 }
 
-} // namespace
+}  // namespace
 
 TEST_CASE("[edge_store] lines are stored as they are") {
   const auto store = makeStore({rect(30, 30, 60, 30), rect(0, 0, 10, 10)});

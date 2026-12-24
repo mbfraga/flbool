@@ -34,10 +34,9 @@ inline void enclose_curve_at(const BezierT &c, double t, Rect &box) {
   }
 }
 
-} // namespace BezierUtil
+}  // namespace BezierUtil
 
 struct Segment {
-
   inline Segment() = default;
   inline Segment(const Point &p0, const Point &p1) noexcept
       : m_p0(p0), m_p1(p1) {}
@@ -312,4 +311,4 @@ struct Bezier3 {
   Point m_p3;
 };
 
-} // namespace flbool
+}  // namespace flbool

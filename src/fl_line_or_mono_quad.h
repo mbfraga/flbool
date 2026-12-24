@@ -53,4 +53,4 @@ struct LineOrMonoQuad {
   DataT m_data;
 };
 
-} // namespace flbool
+}  // namespace flbool

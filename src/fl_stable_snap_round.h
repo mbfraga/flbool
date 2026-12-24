@@ -40,8 +40,8 @@ using SweepEvent = EdgeSweepEvent<SweepEventInfo>;
 /// `edgeStore`, but does not generate output segments. That is done by
 /// `create_sweep_event_queue`, which avoids generating intermediate lines.
 ///
-/// `edgeStore` is mutable because quads are only flattened if necessary, and the
-/// results are stored there to simplify cookie generation.
+/// `edgeStore` is mutable because quads are only flattened if necessary, and
+/// the results are stored there to simplify cookie generation.
 void run_partial(EdgeStore &edgeStore, double flatten_tolerance);
 
 /// Combines intersection calculations with the generation of sweep
@@ -49,6 +49,6 @@ void run_partial(EdgeStore &edgeStore, double flatten_tolerance);
 std::vector<SweepEvent> create_sweep_event_queue(const EdgeStore &edgeStore,
                                                  double precision);
 
-} // namespace StableSnapRound
+}  // namespace StableSnapRound
 
-} // namespace flbool
+}  // namespace flbool

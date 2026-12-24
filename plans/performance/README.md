@@ -174,7 +174,7 @@ quadratic, but about 4 times faster.
 ## Not worth it
 
 - **Asserts off**: 1% on average, about the same as noise. Still planned for
-  [the release](../release/README.md), but not for speed.
+  [the release](../archive/release/README.md), but not for speed.
 - **`-march=native`**: 4%, and not possible for a library that others distribute.
 - **Link time optimization**: 5% slower on average.
 - **Threads**: not before the steps above. Most cases take less than 20 ms, and

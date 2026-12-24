@@ -22,7 +22,9 @@ using Set = bp::polygon_set_data<int>;
 using Point = bp::point_data<int>;
 
 /// `direction` decides which figures count as positive
-void insert(Set &set, const Path &path, double unit,
+void insert(Set &set,
+            const Path &path,
+            double unit,
             bp::direction_1d direction) {
   std::vector<Point> figure;
   Pt start, cur;
@@ -65,22 +67,22 @@ void insert(Set &set, const Path &path, double unit,
 Set region(const Path &path, Fill fill, double unit) {
   Set positive, negative;
   switch (fill) {
-  case Fill::Positive:
-    insert(positive, path, unit, bp::COUNTERCLOCKWISE);
-    return positive;
-  case Fill::Negative:
-    insert(negative, path, unit, bp::CLOCKWISE);
-    return negative;
-  case Fill::NonZero: {
-    insert(positive, path, unit, bp::COUNTERCLOCKWISE);
-    insert(negative, path, unit, bp::CLOCKWISE);
-    positive.clean();
-    negative.clean();
-    using namespace bp::operators;
-    return Set(positive | negative);
-  }
-  case Fill::EvenOdd:
-    break;
+    case Fill::Positive:
+      insert(positive, path, unit, bp::COUNTERCLOCKWISE);
+      return positive;
+    case Fill::Negative:
+      insert(negative, path, unit, bp::CLOCKWISE);
+      return negative;
+    case Fill::NonZero: {
+      insert(positive, path, unit, bp::COUNTERCLOCKWISE);
+      insert(negative, path, unit, bp::CLOCKWISE);
+      positive.clean();
+      negative.clean();
+      using namespace bp::operators;
+      return Set(positive | negative);
+    }
+    case Fill::EvenOdd:
+      break;
   }
   throw Unsupported("Boost.Polygon has no even-odd rule");
 }
@@ -101,21 +103,21 @@ std::optional<Path> run(const Case &c, Op op) {
   {
     using namespace bp::operators;
     switch (op) {
-    case Op::Union:
-      out = a | b;
-      break;
-    case Op::Intersection:
-      out = a & b;
-      break;
-    case Op::Xor:
-      out = a ^ b;
-      break;
-    case Op::AMinusB:
-      out = a - b;
-      break;
-    case Op::BMinusA:
-      out = b - a;
-      break;
+      case Op::Union:
+        out = a | b;
+        break;
+      case Op::Intersection:
+        out = a & b;
+        break;
+      case Op::Xor:
+        out = a ^ b;
+        break;
+      case Op::AMinusB:
+        out = a - b;
+        break;
+      case Op::BMinusA:
+        out = b - a;
+        break;
     }
   }
 
@@ -140,7 +142,7 @@ std::optional<Path> run(const Case &c, Op op) {
   return path;
 }
 
-} // namespace
+}  // namespace
 
 int main(int argc, char **argv) {
   // Holes run in the opposite direction, so either rule works

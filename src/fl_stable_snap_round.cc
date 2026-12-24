@@ -50,8 +50,8 @@ struct SimpleQueueCompare {
   }
 };
 
-static std::vector<IndexedSweepEvent>
-create_intersection_queue(const std::vector<SubSegRef> &lvl1_segments) {
+static std::vector<IndexedSweepEvent> create_intersection_queue(
+    const std::vector<SubSegRef> &lvl1_segments) {
   std::vector<IndexedSweepEvent> events;
 
   int ct = 0;
@@ -84,8 +84,8 @@ static void intersect_monotonic_runs(std::span<const SubSegRef> a,
   auto bounds = [](std::span<const SubSegRef> run) {
     const Point p0 = run.front().mSegment.p0();
     const Point p1 = run.back().mSegment.pn();
-    const double size = std::max({std::abs(p0.x), std::abs(p0.y),
-                                  std::abs(p1.x), std::abs(p1.y)});
+    const double size = std::max(
+        {std::abs(p0.x), std::abs(p0.y), std::abs(p1.x), std::abs(p1.y)});
     const double margin = 1e-6 + 1e-15 * size;
     return Rect::make_from_corners(p0, p1).adjusted(-margin, -margin, margin,
                                                     margin);
@@ -112,10 +112,11 @@ static void intersect_monotonic_runs(std::span<const SubSegRef> a,
 }
 
 /// Keys are indices of level 1 segments
-static void check_and_intersect(int a_key, int b_key, double flatten_tolerance,
+static void check_and_intersect(int a_key,
+                                int b_key,
+                                double flatten_tolerance,
                                 EdgeStore &edgeStore,
                                 std::vector<Point> &outputIntersections) {
-
   // 1. Avoid self-intersection and redundant checks
   if (a_key == b_key) {
     return;
@@ -244,7 +245,7 @@ intersect_segment_with_pixel(const Point &p0, const Point &p1, const Point &p) {
 /// has there. Looking at its whole bounding box is much slower for long
 /// diagonal segments.
 class PixelIndex {
-public:
+ public:
   /// `pixels` have to be sorted by x
   explicit PixelIndex(const std::vector<PointI> &pixels) : m_pixels(pixels) {
     if (m_pixels.empty()) {
@@ -254,7 +255,8 @@ public:
     // As many columns as there are pixels in each, on average
     m_left = double(m_pixels.front().x);
     const double range = double(m_pixels.back().x) - m_left + 1.0;
-    m_width = std::max(1.0, std::ceil(range / std::sqrt(double(m_pixels.size()))));
+    m_width =
+        std::max(1.0, std::ceil(range / std::sqrt(double(m_pixels.size()))));
 
     m_starts.assign(column(double(m_pixels.back().x)) + 2, m_pixels.size());
     m_starts[0] = 0;
@@ -277,7 +279,8 @@ public:
   /// Calls `visit` for all pixels in `bounds` that `seg` touches, and for some
   /// that it does not, in no particular order
   template <typename Visitor>
-  void visit_near(const Segment &seg, const Rect &bounds,
+  void visit_near(const Segment &seg,
+                  const Rect &bounds,
                   Visitor &&visit) const {
     if (m_pixels.empty() || bounds.right() < m_left ||
         bounds.left() > m_left + m_width * double(m_starts.size() - 1)) {
@@ -299,10 +302,8 @@ public:
         // Part of the segment that can touch pixels of this column
         const double x0 = m_left + m_width * double(c) - reach;
         const double x1 = x0 + m_width + 2.0 * reach;
-        const double y0 =
-            p0.y + d.y * std::clamp((x0 - p0.x) / d.x, 0.0, 1.0);
-        const double y1 =
-            p0.y + d.y * std::clamp((x1 - p0.x) / d.x, 0.0, 1.0);
+        const double y0 = p0.y + d.y * std::clamp((x0 - p0.x) / d.x, 0.0, 1.0);
+        const double y1 = p0.y + d.y * std::clamp((x1 - p0.x) / d.x, 0.0, 1.0);
         top = std::max(top, std::min(y0, y1) - reach);
         bottom = std::min(bottom, std::max(y0, y1) + reach);
       }
@@ -319,7 +320,7 @@ public:
     }
   }
 
-private:
+ private:
   /// Column that contains `x`, or the closest one
   [[nodiscard]] size_t column(double x) const {
     const double c = std::max(0.0, std::floor((x - m_left) / m_width));
@@ -328,7 +329,7 @@ private:
   }
 
   std::vector<PointI> m_pixels;
-  std::vector<size_t> m_starts; ///< First pixel per column, and the end
+  std::vector<size_t> m_starts;  ///< First pixel per column, and the end
   double m_left = 0;
   double m_width = 1;
 };
@@ -339,12 +340,17 @@ private:
 /// sides becomes a vertex. Always taking the furthest one first leaves the
 /// others on the side they were on. Pins on the rounded segment are split at as
 /// well, so that segments only touch at endpoints.
-static void add_segment_candidate(const Segment &urSeg, const Point &r0,
-                                  const Point &r1, double t0, double t1,
-                            PathCookie cookie, double precision,
-                            const PixelIndex &pins,
-                            std::vector<StableSnapRound::CookiedEdge> &output,
-                            int depth = 0) {
+static void add_segment_candidate(
+    const Segment &urSeg,
+    const Point &r0,
+    const Point &r1,
+    double t0,
+    double t1,
+    PathCookie cookie,
+    double precision,
+    const PixelIndex &pins,
+    std::vector<StableSnapRound::CookiedEdge> &output,
+    int depth = 0) {
   if (epsilon_equals(r0, r1)) {
     return;
   }
@@ -389,9 +395,9 @@ static void add_segment_candidate(const Segment &urSeg, const Point &r0,
 
     if (split) {
       add_segment_candidate(urSeg, r0, *split, t0, splitT, cookie, precision,
-                             pins, output, depth + 1);
+                            pins, output, depth + 1);
       add_segment_candidate(urSeg, *split, r1, splitT, t1, cookie, precision,
-                             pins, output, depth + 1);
+                            pins, output, depth + 1);
       return;
     }
   }
@@ -405,9 +411,11 @@ static void add_segment_candidate(const Segment &urSeg, const Point &r0,
 }
 
 /// Rounds `urSeg`, and splits it at the magnets and pins it has to go through.
-static void process_segment(const Segment &urSeg, PathCookie cookie,
+static void process_segment(const Segment &urSeg,
+                            PathCookie cookie,
                             double precision,
-                            const PixelIndex &magnets, const PixelIndex &pins,
+                            const PixelIndex &magnets,
+                            const PixelIndex &pins,
                             std::vector<StableSnapRound::CookiedEdge> &output) {
   const Point r0 = round(urSeg.p0());
   const Point r1 = round(urSeg.pn());
@@ -427,12 +435,10 @@ static void process_segment(const Segment &urSeg, PathCookie cookie,
 
   // 2. Sort along the segment. Magnets are used as they are: the segment may
   // only graze the pixel, and then its own point can round to a neighbour
-  std::sort(splits.begin(), splits.end(),
-            [](const auto &a, const auto &b) {
-              return a.first != b.first
-                         ? a.first < b.first
-                         : lexicographically_less(a.second, b.second);
-            });
+  std::sort(splits.begin(), splits.end(), [](const auto &a, const auto &b) {
+    return a.first != b.first ? a.first < b.first
+                              : lexicographically_less(a.second, b.second);
+  });
   splits.insert(splits.begin(), {0.0, r0});
   splits.push_back({1.0, r1});
 
@@ -441,25 +447,25 @@ static void process_segment(const Segment &urSeg, PathCookie cookie,
     const auto &[t0, from] = splits[i];
     const auto &[t1, to] = splits[i + 1];
     add_segment_candidate(urSeg, from, to, t0, t1, cookie, precision, pins,
-                           output);
+                          output);
   }
 }
 
 /// Creates both events of every edge, sorted by `QueueCompare`.
 ///
 /// Comparing events is slow for large queues, as the outcome is unpredictable.
-/// But points are on the snap rounding grid, so they can be packed into integers
-/// and radix sorted. What is left to compare are the few events at the same
-/// point.
+/// But points are on the snap rounding grid, so they can be packed into
+/// integers and radix sorted. What is left to compare are the few events at the
+/// same point.
 ///
 /// Events are large and there are two per edge, so they are only created once
 /// their order is known.
-static std::vector<StableSnapRound::SweepEvent>
-sorted_queue(const std::vector<StableSnapRound::CookiedEdge> &edges,
-             double precision) {
+static std::vector<StableSnapRound::SweepEvent> sorted_queue(
+    const std::vector<StableSnapRound::CookiedEdge> &edges,
+    double precision) {
   using SweepEvent = StableSnapRound::SweepEvent;
 
-  constexpr size_t kMinRadixSize = 1024; ///< Not worth it for less
+  constexpr size_t kMinRadixSize = 1024;  ///< Not worth it for less
   constexpr int kDigitBits = 11;
   constexpr size_t kDigits = size_t(1) << kDigitBits;
 
@@ -493,8 +499,7 @@ sorted_queue(const std::vector<StableSnapRound::CookiedEdge> &edges,
 
   // Both coordinates have to fit in 64 bits
   constexpr double kMaxRange = 4294967295.0;
-  const bool fits =
-      max.x - min.x <= kMaxRange && max.y - min.y <= kMaxRange;
+  const bool fits = max.x - min.x <= kMaxRange && max.y - min.y <= kMaxRange;
 
   if (eventCount < kMinRadixSize || !fits) {
     for (size_t i = 0; i < eventCount; ++i) {
@@ -505,7 +510,7 @@ sorted_queue(const std::vector<StableSnapRound::CookiedEdge> &edges,
   }
 
   struct Key {
-    uint64_t m_point; ///< x in the high bits, y in the low ones
+    uint64_t m_point;  ///< x in the high bits, y in the low ones
     size_t m_event;
   };
 
@@ -555,7 +560,7 @@ sorted_queue(const std::vector<StableSnapRound::CookiedEdge> &edges,
   return result;
 }
 
-} // namespace priv
+}  // namespace priv
 
 void StableSnapRound::run_partial(EdgeStore &edgeStore,
                                   double flatten_tolerance) {
@@ -572,7 +577,6 @@ void StableSnapRound::run_partial(EdgeStore &edgeStore,
 std::vector<StableSnapRound::SweepEvent>
 StableSnapRound::create_sweep_event_queue(const EdgeStore &edgeStore,
                                           double precision) {
-
   std::vector<CookiedEdge> edges;
 
   const auto &pixels = edgeStore.pixel_set();
@@ -603,4 +607,4 @@ StableSnapRound::create_sweep_event_queue(const EdgeStore &edgeStore,
   return priv::sorted_queue(edges, precision);
 }
 
-} // namespace flbool
+}  // namespace flbool

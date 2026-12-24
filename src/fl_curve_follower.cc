@@ -26,17 +26,18 @@ constexpr int kMaxNewtonSteps = 8;
 /// degrees
 constexpr double kMinCosineSq = 0.5;
 
-} // namespace
+}  // namespace
 
 CurveFollower::CurveFollower(const Curve &curve, double tolerance)
     : m_curve(curve.to_cubic()) {
   const auto box = curve.bounds();
-  tolerance = std::min(tolerance, kMaxRelativeTolerance *
-                                      std::max(box.width(), box.height()));
+  tolerance = std::min(
+      tolerance, kMaxRelativeTolerance * std::max(box.width(), box.height()));
   m_tolerance_sq = tolerance * tolerance;
 }
 
-std::optional<double> CurveFollower::follow(const Curve &piece, double t,
+std::optional<double> CurveFollower::follow(const Curve &piece,
+                                            double t,
                                             bool isForward) const {
   const auto cubic = piece.to_cubic();
   // Never move the other way, the piece may be shorter than the tolerance
@@ -95,4 +96,4 @@ bool CurveFollower::is_close(const Bezier3 &piece, double t0, double t1) const {
                                                length_squared(derivative);
 }
 
-} // namespace flbool
+}  // namespace flbool

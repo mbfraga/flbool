@@ -24,10 +24,10 @@ namespace boolcases {
 namespace {
 
 struct Edge {
-  Pt p0; ///< Lowest y
+  Pt p0;  ///< Lowest y
   Pt p1;
-  int winding; ///< Change when crossed from left to right
-  int path;    ///< 0: a, 1: b, 2: result
+  int winding;  ///< Change when crossed from left to right
+  int path;     ///< 0: a, 1: b, 2: result
 
   double x_at(double y) const {
     if (y <= p0.y) {
@@ -100,10 +100,10 @@ double distance(const Segment &s, Pt q) {
   const double dy = s.p1.y - s.p0.y;
   const double len_sq = dx * dx + dy * dy;
   const double t =
-      len_sq > 0 ? std::clamp(((q.x - s.p0.x) * dx + (q.y - s.p0.y) * dy) /
-                                  len_sq,
-                              0.0, 1.0)
-                 : 0;
+      len_sq > 0
+          ? std::clamp(((q.x - s.p0.x) * dx + (q.y - s.p0.y) * dy) / len_sq,
+                       0.0, 1.0)
+          : 0;
   return std::hypot(s.p0.x + t * dx - q.x, s.p0.y + t * dy - q.y);
 }
 
@@ -115,8 +115,8 @@ double distance(std::span<const Segment> segments, Pt q) {
   return best;
 }
 
-/// Finds out if points are within `tolerance` of any segment. Consecutive points
-/// tend to be close to the same segment, so that one is tried first.
+/// Finds out if points are within `tolerance` of any segment. Consecutive
+/// points tend to be close to the same segment, so that one is tried first.
 struct Nearby {
   std::span<const Segment> segments;
   double tolerance;
@@ -143,30 +143,30 @@ struct Nearby {
 
 bool is_filled(int winding, Fill fill) {
   switch (fill) {
-  case Fill::NonZero:
-    return winding != 0;
-  case Fill::EvenOdd:
-    return winding % 2 != 0;
-  case Fill::Positive:
-    return winding > 0;
-  case Fill::Negative:
-    return winding < 0;
+    case Fill::NonZero:
+      return winding != 0;
+    case Fill::EvenOdd:
+      return winding % 2 != 0;
+    case Fill::Positive:
+      return winding > 0;
+    case Fill::Negative:
+      return winding < 0;
   }
   return false;
 }
 
 bool combine(bool a, bool b, Op op) {
   switch (op) {
-  case Op::Union:
-    return a || b;
-  case Op::Intersection:
-    return a && b;
-  case Op::Xor:
-    return a != b;
-  case Op::AMinusB:
-    return a && !b;
-  case Op::BMinusA:
-    return b && !a;
+    case Op::Union:
+      return a || b;
+    case Op::Intersection:
+      return a && b;
+    case Op::Xor:
+      return a != b;
+    case Op::AMinusB:
+      return a && !b;
+    case Op::BMinusA:
+      return b && !a;
   }
   return false;
 }
@@ -202,16 +202,16 @@ std::vector<double> interesting_heights(std::span<const Edge> edges,
 }
 
 struct Sweep {
-  double area = 0;               ///< Of the expected region
-  std::vector<Segment> boundary; ///< Of the expected region
-  std::optional<Issue> wrong;    ///< Deepest wrong point
+  double area = 0;                ///< Of the expected region
+  std::vector<Segment> boundary;  ///< Of the expected region
+  std::optional<Issue> wrong;     ///< Deepest wrong point
 };
 
 struct Prepared {
-  std::vector<Segment> inputs; ///< Those of a, then those of b
+  std::vector<Segment> inputs;  ///< Those of a, then those of b
   size_t count_a;
   std::vector<Segment> result;
-  double epsilon; ///< For rounding errors only, unrelated to the tolerance
+  double epsilon;  ///< For rounding errors only, unrelated to the tolerance
 };
 
 Prepared prepare(const Case &c, const Path &result) {
@@ -232,7 +232,9 @@ Prepared prepare(const Case &c, const Path &result) {
 }
 
 /// Without `result_fill`, only the expected region is of interest
-Sweep sweep(const Case &c, Op op, const Prepared &in,
+Sweep sweep(const Case &c,
+            Op op,
+            const Prepared &in,
             std::optional<Fill> result_fill) {
   std::vector<Edge> edges;
   auto add = [&edges](std::span<const Segment> segments, int path) {
@@ -297,7 +299,7 @@ Sweep sweep(const Case &c, Op op, const Prepared &in,
       const bool is_last = k + 1 == crossed.size();
       const double x_next = is_last ? x : crossed[k + 1].first;
       if (!is_last && x_next - x <= in.epsilon) {
-        continue; // Coincident edges act as one
+        continue;  // Coincident edges act as one
       }
 
       const bool inside = combine(is_filled(winding[0], c.fill_a),
@@ -338,9 +340,11 @@ Sweep sweep(const Case &c, Op op, const Prepared &in,
   return out;
 }
 
-} // namespace
+}  // namespace
 
-std::optional<Issue> verify(const Case &c, Op op, const Path &result,
+std::optional<Issue> verify(const Case &c,
+                            Op op,
+                            const Path &result,
                             Fill result_fill) {
   const auto prepared = prepare(c, result);
   const auto swept = sweep(c, op, prepared, result_fill);
@@ -384,4 +388,4 @@ double area_allowance(const Case &c) {
   return length * c.tolerance / 5;
 }
 
-} // namespace boolcases
+}  // namespace boolcases

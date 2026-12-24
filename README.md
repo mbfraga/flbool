@@ -71,7 +71,8 @@ tolerance or coordinate is not valid, it returns which of them it was, without
 writing anything. The default tolerances are meant for units of about a
 pixel. For anything else, use `opts.with_pixel_tolerance(pixel_size)`.
 
-See `include/flbool/fl_boolean_op.h` for details and background.
+See `include/flbool/fl_boolean_op.h` for details, and
+[docs/background.md](docs/background.md) for how the library came to be.
 
 ## Using it
 
@@ -92,7 +93,7 @@ cmake --install build/release
 
 | Option | Default | |
 | --- | --- | --- |
-| `FL_ENABLE_RUNTIME_ASSERTS` | `ON` | A failed assert stops the program, also in release builds |
+| `FL_ENABLE_RUNTIME_ASSERTS` | `OFF` | A failed assert stops the program, also in release builds. Debug builds always do this, and the presets turn it on |
 | `FL_BUILD_TESTS` | `OFF` | Unit tests and benchmarks |
 | `FL_BUILD_CONFORMANCE` | `OFF` | Boolean operation cases, see [conformance](conformance/README.md) |
 | `FL_BUILD_TESTER_TOOL` | `OFF` | Draws a few examples to PNG files |

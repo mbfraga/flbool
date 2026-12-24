@@ -49,7 +49,6 @@ struct EdgeData {
 };
 
 struct RawGraph {
-
   [[nodiscard]] static RawGraph build_from_source(const IPathSource &source);
 
   /// Whether no coordinate is NaN or further than `limit` from 0
@@ -138,4 +137,4 @@ struct AdjacencyLists {
   std::vector<std::vector<Adjacency>> mOutgoingEdges;
 };
 
-} // namespace flbool
+}  // namespace flbool

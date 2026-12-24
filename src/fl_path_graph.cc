@@ -28,8 +28,8 @@ calculateAngles(const PathGraph &g, EdgeId edgeId, Edge edge) {
 
   // Note: nodes are rounded to the snap rounding grid, but control points are
   // not. So if a control point is within a few pixels of its node, the angle
-  // may be mostly rounding error. That rarely matters for how edges are paired, and
-  // never for the region, so it is not worth passing the pixel size here.
+  // may be mostly rounding error. That rarely matters for how edges are paired,
+  // and never for the region, so it is not worth passing the pixel size here.
   double startAngle = std::atan2(n2.mPt.y - n1.mPt.y, n2.mPt.x - n1.mPt.x);
   double endAngle = startAngle;
 
@@ -53,7 +53,7 @@ calculateAngles(const PathGraph &g, EdgeId edgeId, Edge edge) {
 
   return std::make_pair(startAngle, endAngle);
 }
-} // namespace priv
+}  // namespace priv
 
 PathGraph::PathGraph(RawGraph &&coreData) : mStorage{std::move(coreData)} {
   regenerateAdjacencyLists();
@@ -67,7 +67,8 @@ NodeId PathGraph::addNode(Point pt) {
   return res;
 }
 
-EdgeId PathGraph::connectNodes(NodeId fromNodeId, NodeId toNodeId,
+EdgeId PathGraph::connectNodes(NodeId fromNodeId,
+                               NodeId toNodeId,
                                CurveCtrl &&ctrl) {
   if (fromNodeId == toNodeId && (ctrl.is_noop() || ctrl.is_line())) {
     return -1;
@@ -104,36 +105,37 @@ void PathGraph::write_to_sink(IPathSink &sink) const {
         auto toPt = to.pt();
 
         switch (edgeData.mCtrl.type()) {
-        case CurveCmd::LINE: {
-          sink.line_to(toPt.x, toPt.y);
-          break;
-        }
-        case CurveCmd::QUAD: {
-          if (auto c0 = std::get_if<Bezier2::Cmds>(&edgeData.mCtrl.m_details)) {
-            sink.quad_to(c0->x, c0->y, toPt.x, toPt.y);
-          } else {
+          case CurveCmd::LINE: {
             sink.line_to(toPt.x, toPt.y);
+            break;
           }
-          break;
-        }
-        case CurveCmd::CUBIC: {
-          if (auto cmds =
-                  std::get_if<Bezier3::Cmds>(&edgeData.mCtrl.m_details)) {
-            sink.cubic_to(cmds->m_p0.x, cmds->m_p0.y, cmds->m_p1.x, cmds->m_p1.y,
-                         toPt.x, toPt.y);
-          } else {
+          case CurveCmd::QUAD: {
+            if (auto c0 =
+                    std::get_if<Bezier2::Cmds>(&edgeData.mCtrl.m_details)) {
+              sink.quad_to(c0->x, c0->y, toPt.x, toPt.y);
+            } else {
+              sink.line_to(toPt.x, toPt.y);
+            }
+            break;
+          }
+          case CurveCmd::CUBIC: {
+            if (auto cmds =
+                    std::get_if<Bezier3::Cmds>(&edgeData.mCtrl.m_details)) {
+              sink.cubic_to(cmds->m_p0.x, cmds->m_p0.y, cmds->m_p1.x,
+                            cmds->m_p1.y, toPt.x, toPt.y);
+            } else {
+              sink.line_to(toPt.x, toPt.y);
+            }
+            break;
+          }
+          case CurveCmd::COOKIE: {
+            // remove -- only for debug
             sink.line_to(toPt.x, toPt.y);
+            break;
           }
-          break;
-        }
-        case CurveCmd::COOKIE: {
-          // remove -- only for debug
-          sink.line_to(toPt.x, toPt.y);
-          break;
-        }
-        default: {
-          break;
-        }
+          default: {
+            break;
+          }
         }
       }
     }
@@ -170,7 +172,7 @@ double angleOf(const std::vector<Adjacency> &adjacencies, EdgeId edgeId) {
   return it != adjacencies.end() ? it->mAngle : 0.0;
 }
 
-} // namespace
+}  // namespace
 
 std::vector<PathGraph::EdgePath> PathGraph::findAllPaths() const {
   std::vector<bool> visitedEdges(mStorage.mEdges.size(), false);
@@ -204,11 +206,11 @@ std::vector<PathGraph::EdgePath> PathGraph::findAllPaths() const {
       // With one edge in and one out, the only way is on. That may lead right
       // back to where the last edge started, if a figure has two edges.
       if (outgoing.empty()) {
-        break; // Two incoming edges, which well-formed graphs do not have
+        break;  // Two incoming edges, which well-formed graphs do not have
       }
       const EdgeId nextEdgeId = outgoing.front().mEdgeId;
       if (visitedEdges[nextEdgeId]) {
-        break; // Back at the first edge
+        break;  // Back at the first edge
       }
 
       visitedEdges[nextEdgeId] = true;
@@ -292,7 +294,7 @@ std::vector<PathGraph::EdgePath> PathGraph::findAllPaths() const {
 
     std::vector<bool> departuresUsed(departures.size(), false);
     for (const auto &in_ep : arrivals) {
-      double best_cw_angle = 1e9; // Initialize with a large value
+      double best_cw_angle = 1e9;  // Initialize with a large value
       int best_match_idx = -1;
 
       for (size_t i = 0; i < departures.size(); ++i) {
@@ -302,8 +304,9 @@ std::vector<PathGraph::EdgePath> PathGraph::findAllPaths() const {
         const auto &out_ep = departures[i];
 
         // Clockwise angle from the way back along the arrival. The smallest one
-        // is the sharpest turn to the left (with y up), onto the edge right next
-        // to the arrival. There is nothing in between, so figures can not cross.
+        // is the sharpest turn to the left (with y up), onto the edge right
+        // next to the arrival. There is nothing in between, so figures can not
+        // cross.
         double cw_diff = in_ep.angle + FL_PI - out_ep.angle;
         if (cw_diff < 0) {
           cw_diff += FL_PI2;
@@ -367,9 +370,11 @@ std::vector<PathGraph::EdgePath> PathGraph::findAllPaths() const {
   return finalPaths;
 }
 
-void PathGraph::addEdgeToAdjacencyLists(EdgeId edgeId, NodeId fromNodeId,
+void PathGraph::addEdgeToAdjacencyLists(EdgeId edgeId,
+                                        NodeId fromNodeId,
                                         NodeId toNodeId) {
-  if (!mAdjacencyLists.hasList(fromNodeId) || !mAdjacencyLists.hasList(toNodeId)) {
+  if (!mAdjacencyLists.hasList(fromNodeId) ||
+      !mAdjacencyLists.hasList(toNodeId)) {
     FL_ASSERT(false, "Nodes not in adjacency list");
     return;
   }
@@ -407,4 +412,4 @@ void PathGraph::regenerateAdjacencyLists() {
   }
 }
 
-} // namespace flbool
+}  // namespace flbool

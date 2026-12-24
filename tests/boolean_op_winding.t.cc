@@ -34,7 +34,9 @@ double worstErrorOnUnitGrid(const TestPath &a, const TestPath &b) {
 
 void checkRandomPairs(
     const std::function<std::pair<TestPath, TestPath>(Random &)> &make,
-    unsigned count = 60, double scale = 1.0, const BooleanOptions &opts = {}) {
+    unsigned count = 60,
+    double scale = 1.0,
+    const BooleanOptions &opts = {}) {
   for (unsigned seed = 1; seed <= count; ++seed) {
     CAPTURE(seed);
     Random random(seed);
@@ -43,7 +45,7 @@ void checkRandomPairs(
   }
 }
 
-} // namespace
+}  // namespace
 
 TEST_CASE("[winding][fixed] rects") {
   CHECK(worstError(rect(10, 10, 50, 50), rect(30, 30, 50, 50)) <= 1.0);
@@ -56,8 +58,7 @@ TEST_CASE("[winding][fixed] rects") {
 }
 
 TEST_CASE("[winding][fixed] self-crossing star and rect") {
-  const auto star =
-      polygon({{50, 0}, {80, 95}, {2, 35}, {98, 35}, {20, 95}});
+  const auto star = polygon({{50, 0}, {80, 95}, {2, 35}, {98, 35}, {20, 95}});
   CHECK(worstError(star, rect(30, 30, 40, 40)) <= 1.0);
 }
 
@@ -194,8 +195,8 @@ TEST_CASE("[winding][fixed] stitching cubics of a few pixels") {
   }
 }
 
-/// Circle whose curves are mirrored around its center and/or reversed. This only
-/// changes where it starts and its direction.
+/// Circle whose curves are mirrored around its center and/or reversed. This
+/// only changes where it starts and its direction.
 struct CircleVariant {
   bool mirrorX;
   bool mirrorY;
@@ -265,7 +266,8 @@ void checkOneFigureOfCubics(const TestPath &path, size_t count) {
 TEST_CASE("[winding][stitch] circle and its mirrored or reversed copy") {
   // The edges overlap, so each piece of the result may come from either circle.
   // They used to stay in pieces wherever that changed.
-  for (auto opts : {BooleanOptions{}, BooleanOptions{}.with_pixel_tolerance()}) {
+  for (auto opts :
+       {BooleanOptions{}, BooleanOptions{}.with_pixel_tolerance()}) {
     CAPTURE(opts.m_split_quad_tolerance);
     CAPTURE(opts.m_flatten_tolerance);
     forCircleVariants({0, 0}, [&](const TestPath &a, const TestPath &b) {
@@ -288,7 +290,7 @@ TEST_CASE("[winding][stitch] circle and its mirrored or reversed copy") {
 TEST_CASE("[winding][stitch] circle and a moved, mirrored or reversed one") {
   struct Case {
     Pt offset;
-    size_t curves; ///< Of the union
+    size_t curves;  ///< Of the union
   };
   // Each circle keeps 2 whole curves and 2 parts if moved along an axis, or 2
   // whole curves and 1 part if moved along both
@@ -452,7 +454,7 @@ TEST_CASE("[winding][fixed] very short edges do not leave gaps") {
   // They end in different pixels, so they can not be dropped
   constexpr double kHalf = 4e-11;
   const auto other = rect(50, 50, 1, 1);
-  const double shift = 1e-8; // Pixels are offset by a bit, see kPixelShift
+  const double shift = 1e-8;  // Pixels are offset by a bit, see kPixelShift
   for (bool quad : {false, true}) {
     for (int i = 0; i < 100; ++i) {
       const double x = 0.105 + 0.01 * i - shift;
@@ -533,12 +535,27 @@ TEST_CASE("[winding][fixed] null paths are ignored") {
 }
 
 TEST_CASE("[winding][fixed] rounding does not move edges over pins") {
-  CHECK(worstErrorOnUnitGrid(
-      polygon({{49, 68}, {74, 34}, {35, 102}, {146, 66}, {193, 134}}),
-      polygon({{112, 77}, {176, 12}, {146, 70}, {155, 137}, {133, 17}})) <= 1.0);
-  CHECK(worstErrorOnUnitGrid(
-      polygon({{16, 80}, {70, 48}, {26, 84}, {45, 22}, {41, 72}, {61, 93}, {58, 92}, {21, 25}}),
-      polygon({{19, 59}, {70, 89}, {47, 95}, {49, 2}, {10, 24}, {36, 70}, {3, 87}, {24, 95}})) <= 1.0);
+  CHECK(
+      worstErrorOnUnitGrid(
+          polygon({{49, 68}, {74, 34}, {35, 102}, {146, 66}, {193, 134}}),
+          polygon({{112, 77}, {176, 12}, {146, 70}, {155, 137}, {133, 17}})) <=
+      1.0);
+  CHECK(worstErrorOnUnitGrid(polygon({{16, 80},
+                                      {70, 48},
+                                      {26, 84},
+                                      {45, 22},
+                                      {41, 72},
+                                      {61, 93},
+                                      {58, 92},
+                                      {21, 25}}),
+                             polygon({{19, 59},
+                                      {70, 89},
+                                      {47, 95},
+                                      {49, 2},
+                                      {10, 24},
+                                      {36, 70},
+                                      {3, 87},
+                                      {24, 95}})) <= 1.0);
 }
 
 TEST_CASE("[winding][random] polygons on the snap rounding grid") {
@@ -626,8 +643,8 @@ TEST_CASE("[winding][fixed] figures that meet at a point stay separate") {
 }
 
 TEST_CASE("[winding][fixed] figures with several shared points do not cross") {
-  // Triangles in a ring around (100, 100). Each also touches the next one at its
-  // outer corner, so no edge between shared points is closed by itself.
+  // Triangles in a ring around (100, 100). Each also touches the next one at
+  // its outer corner, so no edge between shared points is closed by itself.
   TestPath ring;
   const int count = 4;
   for (int i = 0; i < count; ++i) {
@@ -703,7 +720,9 @@ TEST_CASE("[winding][random] figures do not depend on the scale") {
                 BooleanStatus::Ok);
 
         const auto isSame = [](const TestPath::Cmd &l, const TestPath::Cmd &r) {
-          const auto equal = [](Pt p, Pt q) { return p.x == q.x && p.y == q.y; };
+          const auto equal = [](Pt p, Pt q) {
+            return p.x == q.x && p.y == q.y;
+          };
           return l.type == r.type && equal(l.c0, r.c0) && equal(l.c1, r.c1) &&
                  equal(l.p, r.p);
         };

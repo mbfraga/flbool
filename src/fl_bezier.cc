@@ -26,12 +26,12 @@ constexpr double kTangentEpsilon = 1e-14;
 /// Relative to the coordinates as rounding errors are. An absolute epsilon also
 /// skips control points that matter if the curve is tiny.
 bool is_same_control(const Point &a, const Point &b) {
-  const double size = std::max(
-      {std::abs(a.x), std::abs(a.y), std::abs(b.x), std::abs(b.y)});
+  const double size =
+      std::max({std::abs(a.x), std::abs(a.y), std::abs(b.x), std::abs(b.y)});
   return epsilon_equals(a, b, kTangentEpsilon * size);
 }
 
-} // namespace
+}  // namespace
 
 Point Bezier2::tangent_start() const {
   if (!is_same_control(m_p1, m_p0)) {
@@ -92,4 +92,4 @@ Point Bezier3::derivative_at(double t) const {
   }
 }
 
-} // namespace flbool
+}  // namespace flbool

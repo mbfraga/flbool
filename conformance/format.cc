@@ -68,7 +68,8 @@ T parse_enum(std::string_view word, const std::array<T, N> &values) {
 constexpr std::array kFills = {Fill::NonZero, Fill::EvenOdd, Fill::Positive,
                                Fill::Negative};
 
-template <typename Fn> Path transformed(Path path, Fn fn) {
+template <typename Fn>
+Path transformed(Path path, Fn fn) {
   for (auto &c : path) {
     c.c0 = fn(c.c0);
     c.c1 = fn(c.c1);
@@ -115,43 +116,43 @@ Path reversed(const Path &path) {
 
 Fill flipped(Fill fill) {
   switch (fill) {
-  case Fill::Positive:
-    return Fill::Negative;
-  case Fill::Negative:
-    return Fill::Positive;
-  default:
-    return fill;
+    case Fill::Positive:
+      return Fill::Negative;
+    case Fill::Negative:
+      return Fill::Positive;
+    default:
+      return fill;
   }
 }
 
-} // namespace
+}  // namespace
 
 std::string_view to_string(Op op) {
   switch (op) {
-  case Op::Union:
-    return "union";
-  case Op::Intersection:
-    return "intersection";
-  case Op::Xor:
-    return "xor";
-  case Op::AMinusB:
-    return "a-b";
-  case Op::BMinusA:
-    return "b-a";
+    case Op::Union:
+      return "union";
+    case Op::Intersection:
+      return "intersection";
+    case Op::Xor:
+      return "xor";
+    case Op::AMinusB:
+      return "a-b";
+    case Op::BMinusA:
+      return "b-a";
   }
   return "?";
 }
 
 std::string_view to_string(Fill fill) {
   switch (fill) {
-  case Fill::NonZero:
-    return "nonzero";
-  case Fill::EvenOdd:
-    return "evenodd";
-  case Fill::Positive:
-    return "positive";
-  case Fill::Negative:
-    return "negative";
+    case Fill::NonZero:
+      return "nonzero";
+    case Fill::EvenOdd:
+      return "evenodd";
+    case Fill::Positive:
+      return "positive";
+    case Fill::Negative:
+      return "negative";
   }
   return "?";
 }
@@ -171,24 +172,24 @@ Path parse_path(std::string_view text) {
       throw std::runtime_error("a path has to start with M");
     }
     switch (c.type) {
-    case 'M':
-    case 'L':
-      c.p = point();
-      break;
-    case 'Q':
-      c.c0 = point();
-      c.p = point();
-      break;
-    case 'C':
-      c.c0 = point();
-      c.c1 = point();
-      c.p = point();
-      break;
-    case 'Z':
-      break;
-    default:
-      throw std::runtime_error(
-          std::format("unknown path command '{}'", c.type));
+      case 'M':
+      case 'L':
+        c.p = point();
+        break;
+      case 'Q':
+        c.c0 = point();
+        c.p = point();
+        break;
+      case 'C':
+        c.c0 = point();
+        c.c1 = point();
+        c.p = point();
+        break;
+      case 'Z':
+        break;
+      default:
+        throw std::runtime_error(
+            std::format("unknown path command '{}'", c.type));
     }
     path.push_back(c);
   }
@@ -346,4 +347,4 @@ std::vector<Case> with_variants(const Case &c) {
   return out;
 }
 
-} // namespace boolcases
+}  // namespace boolcases

@@ -75,8 +75,7 @@ std::vector<double> findFigureSizes(const RawGraph &path) {
   sizes.reserve(path.mEdges.size());
   for (const auto &edge : path.mEdges) {
     const auto &box = boxes[figureOf(edge.mFrom)];
-    sizes.push_back(
-        std::max(box.max.x - box.min.x, box.max.y - box.min.y));
+    sizes.push_back(std::max(box.max.x - box.min.x, box.max.y - box.min.y));
   }
   return sizes;
 }
@@ -96,8 +95,8 @@ struct Limits {
   }
 
   double mMaxWidth;
-  std::array<std::vector<double>, 2> mFigureSizes; ///< By path and curve
-  bool mOnlyGaps; ///< Whether to keep regions that are part of the result
+  std::array<std::vector<double>, 2> mFigureSizes;  ///< By path and curve
+  bool mOnlyGaps;  ///< Whether to keep regions that are part of the result
 };
 
 /// Consecutive edges that come from one path, without other edges at the nodes
@@ -112,7 +111,7 @@ struct Side {
 /// All sides of a graph
 struct Sides {
   std::vector<EdgeId> mEdges;
-  std::vector<Side> mSides; ///< Refer to `mEdges`
+  std::vector<Side> mSides;  ///< Refer to `mEdges`
 };
 
 int pathIdOf(const PathGraph &g, EdgeId id) {
@@ -135,7 +134,7 @@ Sides findSides(const PathGraph &g) {
 
   Sides result;
   const auto &edges = g.rawGraph().mEdges;
-  result.mEdges.reserve(edges.size()); // The sides need it to stay in place
+  result.mEdges.reserve(edges.size());  // The sides need it to stay in place
   for (EdgeId id = 0; size_t(id) < edges.size(); ++id) {
     const NodeId from = edges[size_t(id)].mFrom;
     if (isInsideSide(from)) {
@@ -165,7 +164,8 @@ std::vector<Point> pointsOf(const PathGraph &g, const Side &side) {
 
 /// Whether every point is close to the line through `line`, in the same order.
 /// Edges are not flattened again, as they are almost straight before stitching.
-bool isCloseTo(const std::vector<Point> &points, const std::vector<Point> &line,
+bool isCloseTo(const std::vector<Point> &points,
+               const std::vector<Point> &line,
                double maxDistance) {
   size_t i = 0;
   return std::ranges::all_of(points, [&](const Point &pt) {
@@ -191,7 +191,9 @@ bool isRegion(const std::vector<Point> &a, const std::vector<Point> &b) {
   return area > 0;
 }
 
-bool isSliver(const PathGraph &g, const Side &a, const Side &b,
+bool isSliver(const PathGraph &g,
+              const Side &a,
+              const Side &b,
               const Limits &limits) {
   if (a.mPathId == b.mPathId || a.mFrom != b.mTo || a.mTo != b.mFrom) {
     return false;
@@ -240,9 +242,11 @@ std::vector<EdgeId> findSliverEdges(const PathGraph &g, const Limits &limits) {
   return edges;
 }
 
-} // namespace
+}  // namespace
 
-PathGraph remove_slivers(PathGraph graph, const RawGraph &a, const RawGraph &b,
+PathGraph remove_slivers(PathGraph graph,
+                         const RawGraph &a,
+                         const RawGraph &b,
                          const BooleanOptions &opts) {
   const Limits limits{kMaxSliverWidthPixels * opts.m_snap_round_tolerance,
                       {findFigureSizes(a), findFigureSizes(b)},
@@ -271,4 +275,4 @@ PathGraph remove_slivers(PathGraph graph, const RawGraph &a, const RawGraph &b,
   }
 }
 
-} // namespace flbool
+}  // namespace flbool

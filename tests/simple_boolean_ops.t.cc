@@ -23,7 +23,7 @@ namespace {
 /// The same outline in the other direction. Only for a single closed figure.
 TestPath reversed(const TestPath &path) {
   const auto &cmds = path.cmds;
-  const size_t last = cmds.size() - 2; // Before the Z
+  const size_t last = cmds.size() - 2;  // Before the Z
   TestPath out;
   out.move_to(cmds[last].p.x, cmds[last].p.y);
   for (size_t i = last; i > 0; --i) {
@@ -58,10 +58,9 @@ std::string commands(const TestPath &path) {
 void checkVertices(const TestPath &path, const std::vector<Pt> &expected) {
   std::vector<Pt> vertices;
   for (const auto &cmd : path.cmds) {
-    // Figures end where they start, so M is a repeated vertex. The last line may
-    // be left to Z, but then M is the only one with that point.
-    if (cmd.type != 'Z' &&
-        std::ranges::none_of(vertices, [&cmd](Pt p) {
+    // Figures end where they start, so M is a repeated vertex. The last line
+    // may be left to Z, but then M is the only one with that point.
+    if (cmd.type != 'Z' && std::ranges::none_of(vertices, [&cmd](Pt p) {
           return isNear({p, p}, cmd.p, 1e-6);
         })) {
       vertices.push_back(cmd.p);
@@ -71,19 +70,25 @@ void checkVertices(const TestPath &path, const std::vector<Pt> &expected) {
   for (const auto &p : expected) {
     CAPTURE(p.x);
     CAPTURE(p.y);
-    CHECK(std::ranges::any_of(
-        vertices, [&p](Pt v) { return isNear({v, v}, p, 1e-6); }));
+    CHECK(std::ranges::any_of(vertices,
+                              [&p](Pt v) { return isNear({v, v}, p, 1e-6); }));
   }
 }
 
-} // namespace
+}  // namespace
 
 TEST_CASE("[simple_boolean_ops] union of rects that do not overlap") {
   const auto result = unite(rect(10, 10, 10, 10), rect(60, 60, 10, 10));
   CHECK(std::ranges::count(result.cmds, 'M', &TestPath::Cmd::type) == 2);
   CHECK(allClosed(result));
-  checkVertices(result, {{10, 10}, {20, 10}, {20, 20}, {10, 20},
-                         {60, 60}, {70, 60}, {70, 70}, {60, 70}});
+  checkVertices(result, {{10, 10},
+                         {20, 10},
+                         {20, 20},
+                         {10, 20},
+                         {60, 60},
+                         {70, 60},
+                         {70, 70},
+                         {60, 70}});
 }
 
 TEST_CASE("[simple_boolean_ops] union of rects that overlap") {
@@ -91,12 +96,17 @@ TEST_CASE("[simple_boolean_ops] union of rects that overlap") {
   const auto b = rect(30, 30, 50, 50);
   for (const bool reverse : {false, true}) {
     CAPTURE(reverse);
-    const auto result =
-        reverse ? unite(reversed(a), reversed(b)) : unite(a, b);
+    const auto result = reverse ? unite(reversed(a), reversed(b)) : unite(a, b);
     CHECK(std::ranges::count(result.cmds, 'M', &TestPath::Cmd::type) == 1);
     CHECK(allClosed(result));
-    checkVertices(result, {{10, 10}, {60, 10}, {60, 30}, {80, 30},
-                           {80, 80}, {30, 80}, {30, 60}, {10, 60}});
+    checkVertices(result, {{10, 10},
+                           {60, 10},
+                           {60, 30},
+                           {80, 30},
+                           {80, 80},
+                           {30, 80},
+                           {30, 60},
+                           {10, 60}});
   }
 }
 
@@ -105,8 +115,7 @@ TEST_CASE("[simple_boolean_ops] union of circles that overlap") {
   const auto b = circle(400, 400, 250);
   for (const bool reverse : {false, true}) {
     CAPTURE(reverse);
-    const auto result =
-        reverse ? unite(reversed(a), reversed(b)) : unite(a, b);
+    const auto result = reverse ? unite(reversed(a), reversed(b)) : unite(a, b);
     // Two whole curves of each, and one that is cut
     CHECK(commands(result) == "MCCCCCCZ");
     CHECK(allClosed(result));

@@ -20,7 +20,7 @@ namespace priv {
 /// Drawing without a move_to starts at (0, 0), or at the start of the last
 /// figure if there is one.
 class GraphBuilder : public IPathSink {
-public:
+ public:
   explicit GraphBuilder(RawGraph &g) : m_graph(g) {}
 
   void move_to(double x, double y) override {
@@ -44,8 +44,12 @@ public:
     m_last_pt = newPt;
   }
 
-  void cubic_to(double c0x, double c0y, double c1x, double c1y, double x,
-               double y) override {
+  void cubic_to(double c0x,
+                double c0y,
+                double c1x,
+                double c1y,
+                double x,
+                double y) override {
     auto newPt = Point(x, y);
     connect_command(m_last_pt, newPt,
                     CurveCtrl::make_cubic(Point(c0x, c0y), Point(c1x, c1y)));
@@ -57,14 +61,14 @@ public:
     if (m_current_node_id != -1 && m_last_move_node_id != -1 &&
         m_current_node_id != m_last_move_node_id) {
       m_graph.add_edge(m_current_node_id, m_last_move_node_id,
-                      CurveCtrl::make_line());
+                       CurveCtrl::make_line());
     }
     // Drawing may continue from the start of the figure without a move_to
     m_last_pt = m_last_move_pt;
-    m_current_node_id = -1; // Reset current position
+    m_current_node_id = -1;  // Reset current position
   }
 
-private:
+ private:
   void connect_command(Point from, Point to, CurveCtrl &&ctrl) {
     if (m_current_node_id == -1) {
       m_last_move_pt = from;
@@ -86,7 +90,7 @@ private:
     }
   }
 
-private:
+ private:
   RawGraph &m_graph;
   Point m_last_pt;
   Point m_last_move_pt;
@@ -95,7 +99,7 @@ private:
   NodeId m_last_move_node_id = -1;
 };
 
-} // namespace priv
+}  // namespace priv
 
 RawGraph RawGraph::build_from_source(const IPathSource &source) {
   RawGraph result;
@@ -134,4 +138,4 @@ bool RawGraph::is_within(double limit) const {
   return true;
 }
 
-} // namespace flbool
+}  // namespace flbool

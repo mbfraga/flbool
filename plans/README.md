@@ -13,8 +13,6 @@ What is left to do, and why. Every plan has its own directory here, with a
 ## Active
 
 - [Performance](performance/README.md): where the time goes, and what to do about it
-- [Release](release/README.md): what to do before the first one. Last because it
-   depends on others, not because it matters least
 
 ## Not planned
 

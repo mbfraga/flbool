@@ -6,7 +6,7 @@ option(FL_BUILD_TESTS "Build unit tests for the library." OFF)
 option(FL_BUILD_TESTER_TOOL "Build tester tool." OFF)
 option(FL_BUILD_CONFORMANCE "Build the boolean operation case runner." OFF)
 option(FL_ENABLE_RUNTIME_ASSERTS
-       "If enabled, FL_ASSERTS will stop the program even in release" ON)
+       "If enabled, a failed FL_ASSERT stops the program even in release" OFF)
 
 
 set(CMAKE_CXX_STANDARD 20)

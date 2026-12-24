@@ -13,7 +13,9 @@ namespace testutil {
 
 namespace PathGraphUtils {
 
-inline flbool::Point point_from_bl(BLPoint p) { return {p.x, p.y}; }
+inline flbool::Point point_from_bl(BLPoint p) {
+  return {p.x, p.y};
+}
 
 int add_path_to_graph(const BLPath &path, flbool::RawGraph &outGraph) {
   if (path.is_empty()) {
@@ -46,38 +48,38 @@ int add_path_to_graph(const BLPath &path, flbool::RawGraph &outGraph) {
   PathTraverser::traversePath(
       path.view(), [&](const PathTraverser::State &state) {
         switch (state.mCmd) {
-        case PathTraverser::Cmd::e_NO_OP:
-          break;
-        case PathTraverser::Cmd::e_FIRST_MOVE_TO:
-        case PathTraverser::Cmd::e_MOVE_TO:
-          lastMovePt = point_from_bl(state.mP0);
-          lastMoveNodeId = outGraph.add_node(lastMovePt);
-          currentNodeId = lastMoveNodeId;
-          break;
-        case PathTraverser::Cmd::e_LINE_TO:
-          connect_command(point_from_bl(state.mP0), point_from_bl(state.mP1),
-                          flbool::CurveCtrl::make_line());
-          break;
-        case PathTraverser::Cmd::e_QUAD_TO:
-          connect_command(
-              point_from_bl(state.mP0), point_from_bl(state.mP2),
-              flbool::CurveCtrl::make_quad({point_from_bl(state.mP1)}));
-          break;
-        case PathTraverser::Cmd::e_CUBIC_TO:
-          connect_command(
-              point_from_bl(state.mP0), point_from_bl(state.mP3),
-              flbool::CurveCtrl::make_cubic(point_from_bl(state.mP1),
-                                            point_from_bl(state.mP2)));
-          break;
-        case PathTraverser::Cmd::e_CLOSE:
-          // Connect current position back to last move position
-          if (currentNodeId != -1 && lastMoveNodeId != -1 &&
-              currentNodeId != lastMoveNodeId) {
-            outGraph.add_edge(currentNodeId, lastMoveNodeId,
-                              flbool::CurveCtrl::make_line());
-          }
-          currentNodeId = -1; // Reset current position
-          break;
+          case PathTraverser::Cmd::e_NO_OP:
+            break;
+          case PathTraverser::Cmd::e_FIRST_MOVE_TO:
+          case PathTraverser::Cmd::e_MOVE_TO:
+            lastMovePt = point_from_bl(state.mP0);
+            lastMoveNodeId = outGraph.add_node(lastMovePt);
+            currentNodeId = lastMoveNodeId;
+            break;
+          case PathTraverser::Cmd::e_LINE_TO:
+            connect_command(point_from_bl(state.mP0), point_from_bl(state.mP1),
+                            flbool::CurveCtrl::make_line());
+            break;
+          case PathTraverser::Cmd::e_QUAD_TO:
+            connect_command(
+                point_from_bl(state.mP0), point_from_bl(state.mP2),
+                flbool::CurveCtrl::make_quad({point_from_bl(state.mP1)}));
+            break;
+          case PathTraverser::Cmd::e_CUBIC_TO:
+            connect_command(
+                point_from_bl(state.mP0), point_from_bl(state.mP3),
+                flbool::CurveCtrl::make_cubic(point_from_bl(state.mP1),
+                                              point_from_bl(state.mP2)));
+            break;
+          case PathTraverser::Cmd::e_CLOSE:
+            // Connect current position back to last move position
+            if (currentNodeId != -1 && lastMoveNodeId != -1 &&
+                currentNodeId != lastMoveNodeId) {
+              outGraph.add_edge(currentNodeId, lastMoveNodeId,
+                                flbool::CurveCtrl::make_line());
+            }
+            currentNodeId = -1;  // Reset current position
+            break;
         }
       });
 
@@ -106,38 +108,38 @@ BLPath graph_to_path(const flbool::PathGraph &graph) {
         auto toPt = BLPoint(to.pt().x, to.pt().y);
 
         switch (edgeData.mCtrl.type()) {
-        case flbool::CurveCmd::LINE: {
-          path.line_to(toPt);
-          break;
-        }
-        case flbool::CurveCmd::QUAD: {
-          if (auto c0 = std::get_if<flbool::Bezier2::Cmds>(
-                  &edgeData.mCtrl.m_details)) {
-            path.quad_to(c0->x, c0->y, toPt.x, toPt.y);
-          } else {
+          case flbool::CurveCmd::LINE: {
             path.line_to(toPt);
+            break;
           }
-          break;
-        }
-        case flbool::CurveCmd::CUBIC: {
-          if (auto cmds = std::get_if<flbool::Bezier3::Cmds>(
-                  &edgeData.mCtrl.m_details)) {
-            auto c0 = BLPoint(cmds->m_p0.x, cmds->m_p0.y);
-            auto c1 = BLPoint(cmds->m_p1.x, cmds->m_p1.y);
-            path.cubic_to(c0, c1, toPt);
-          } else {
+          case flbool::CurveCmd::QUAD: {
+            if (auto c0 = std::get_if<flbool::Bezier2::Cmds>(
+                    &edgeData.mCtrl.m_details)) {
+              path.quad_to(c0->x, c0->y, toPt.x, toPt.y);
+            } else {
+              path.line_to(toPt);
+            }
+            break;
+          }
+          case flbool::CurveCmd::CUBIC: {
+            if (auto cmds = std::get_if<flbool::Bezier3::Cmds>(
+                    &edgeData.mCtrl.m_details)) {
+              auto c0 = BLPoint(cmds->m_p0.x, cmds->m_p0.y);
+              auto c1 = BLPoint(cmds->m_p1.x, cmds->m_p1.y);
+              path.cubic_to(c0, c1, toPt);
+            } else {
+              path.line_to(toPt);
+            }
+            break;
+          }
+          case flbool::CurveCmd::COOKIE: {
+            // remove -- only for debug
             path.line_to(toPt);
+            break;
           }
-          break;
-        }
-        case flbool::CurveCmd::COOKIE: {
-          // remove -- only for debug
-          path.line_to(toPt);
-          break;
-        }
-        default: {
-          break;
-        }
+          default: {
+            break;
+          }
         }
       }
     }
@@ -167,6 +169,6 @@ flbool::RawGraph graph_from_rect(BLRect rect, bool rev) {
   return out;
 }
 
-} // namespace PathGraphUtils
+}  // namespace PathGraphUtils
 
-} // namespace testutil
+}  // namespace testutil

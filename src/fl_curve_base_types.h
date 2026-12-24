@@ -25,7 +25,7 @@ struct TimeRange {
 ///
 /// Should never create end < start
 class IntegralInterval {
-public:
+ public:
   IntegralInterval() noexcept : m_start(0), m_end(0) {}
 
   explicit IntegralInterval(size_t start, size_t end) noexcept
@@ -51,14 +51,14 @@ public:
 /// A curve may be split several times in different steps of the algorithm. Only
 /// `EdgeStore` can tell which part it is, see `EdgeStore::time_range_at`.
 struct PathCookie {
-  int m_path_id = -1;     ///< Index to original path
-  int m_curve_index = -1; ///< Index to curve within path
-  int m_split_index = -1; ///< Index to the time range of a split, for all paths.
-                          ///< -1 is the whole curve
+  int m_path_id = -1;      ///< Index to original path
+  int m_curve_index = -1;  ///< Index to curve within path
+  int m_split_index = -1;  ///< Index to the time range of a split, for all
+                           ///< paths. -1 is the whole curve
 
-  TimeRange m_time_range; ///< Part of the split above, relative to it
+  TimeRange m_time_range;  ///< Part of the split above, relative to it
 
-  bool m_reverse = false; ///< Cookie may refer to the reverse of the original
+  bool m_reverse = false;  ///< Cookie may refer to the reverse of the original
 };
 
 /// When flattening a curve, this will combine the point and time at the split
@@ -79,7 +79,8 @@ struct CoordsWithT {
     return CoordsWithT(PathCmd::MOVE_TO, Point{}, pt, t);
   }
 
-  [[nodiscard]] static inline constexpr CoordsWithT quad_to(Point c0, Point pt,
+  [[nodiscard]] static inline constexpr CoordsWithT quad_to(Point c0,
+                                                            Point pt,
                                                             double t) noexcept {
     return {PathCmd::QUAD_TO, c0, pt, t};
   }
@@ -90,4 +91,4 @@ struct CoordsWithT {
   double m_t;
 };
 
-} // namespace flbool
+}  // namespace flbool

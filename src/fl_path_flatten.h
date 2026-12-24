@@ -22,7 +22,7 @@ namespace priv {
 /// Prevents excessive memory allocation for huge curves.
 static constexpr int FL_MAX_FLATTEN_STEPS = 1024;
 
-} // namespace priv
+}  // namespace priv
 
 /// Approximates a quad with lines, at uniform time steps. The result includes
 /// both endpoints.
@@ -31,8 +31,9 @@ static constexpr int FL_MAX_FLATTEN_STEPS = 1024;
 ///                        guaranteed, unless it takes more than
 ///                        `FL_MAX_FLATTEN_STEPS` lines. Has to be positive, and
 ///                        is at least `FL_EPSILON_FLATNESS`.
-[[nodiscard]] inline std::vector<CoordWithT>
-flatten_curve_incremental(const Bezier2 &c, double tolerance) {
+[[nodiscard]] inline std::vector<CoordWithT> flatten_curve_incremental(
+    const Bezier2 &c,
+    double tolerance) {
   FL_ASSERT(tolerance > 0);
   tolerance = std::max(FL_EPSILON_FLATNESS, tolerance);
 
@@ -46,8 +47,8 @@ flatten_curve_incremental(const Bezier2 &c, double tolerance) {
     const double step = std::sqrt((4.0 * tolerance) / std::sqrt(accel_sq));
 
     // Clamp before the cast, huge curves do not fit in an int
-    num_steps = static_cast<int>(
-        std::clamp(std::ceil(1.0 / step), 1.0, double(priv::FL_MAX_FLATTEN_STEPS)));
+    num_steps = static_cast<int>(std::clamp(
+        std::ceil(1.0 / step), 1.0, double(priv::FL_MAX_FLATTEN_STEPS)));
   }
 
   const double step = 1.0 / static_cast<double>(num_steps);
@@ -66,4 +67,4 @@ flatten_curve_incremental(const Bezier2 &c, double tolerance) {
   return result;
 }
 
-} // namespace flbool
+}  // namespace flbool

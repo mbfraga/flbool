@@ -78,17 +78,19 @@ std::vector<Case> with_variants(const Case &c);
 
 struct Issue {
   enum struct Kind {
-    Wrong, ///< A point is on the wrong side, and not because of tolerance
-    Messy, ///< The region is right, but there are edges where it has none
+    Wrong,  ///< A point is on the wrong side, and not because of tolerance
+    Messy,  ///< The region is right, but there are edges where it has none
   };
   Kind kind;
   Pt at;
-  double distance = 0; ///< To the closest edge that could have excused it
-  bool expected_inside = false; ///< Only for Wrong
+  double distance = 0;  ///< To the closest edge that could have excused it
+  bool expected_inside = false;  ///< Only for Wrong
 };
 
 /// Worst issue of `result`, if any. Wrong takes precedence over Messy.
-std::optional<Issue> verify(const Case &c, Op op, const Path &result,
+std::optional<Issue> verify(const Case &c,
+                            Op op,
+                            const Path &result,
                             Fill result_fill);
 
 /// Exact area of the expected region (of the finely flattened input)
@@ -105,7 +107,7 @@ struct ReportResult {
   ReportStatus status = ReportStatus::Skipped;
   Path path = {};
   std::optional<Issue> issue = {};
-  std::string message = {}; ///< Empty if clean
+  std::string message = {};  ///< Empty if clean
 };
 
 struct ReportRow {
@@ -114,11 +116,15 @@ struct ReportRow {
 };
 
 /// Standalone drawing of a result on top of its inputs
-std::string to_svg(const Case &c, const Path &result, Fill result_fill,
+std::string to_svg(const Case &c,
+                   const Path &result,
+                   Fill result_fill,
                    const std::optional<Issue> &issue);
 
 /// Self-contained page that draws every result, worst cases first
-void write_html(std::ostream &out, std::string_view title, Fill result_fill,
+void write_html(std::ostream &out,
+                std::string_view title,
+                Fill result_fill,
                 std::vector<ReportRow> rows);
 
 // runner.cc
@@ -140,4 +146,4 @@ struct Subject {
 /// Command line for a subject; see README.md
 int run_main(int argc, char **argv, const Subject &subject);
 
-} // namespace boolcases
+}  // namespace boolcases

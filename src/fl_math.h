@@ -29,7 +29,8 @@ static constexpr double FL_PI2 = 2 * FL_PI;
 
 /// Naive epsilon equals. The epsilon is absolute, it does not scale with the
 /// values.
-inline constexpr bool epsilon_equals(double v1, double v2,
+inline constexpr bool epsilon_equals(double v1,
+                                     double v2,
                                      double epsilon = FL_EPSILON) {
   return std::abs(v1 - v2) <= epsilon;
 }
@@ -44,7 +45,9 @@ inline void rectify_min_max(double &min, double &max) {
 /// Solves `a * x + b = 0` for `x`.
 ///
 /// Does not check for zero a.
-inline double solve_linear(double a, double b) { return -b / a; }
+inline double solve_linear(double a, double b) {
+  return -b / a;
+}
 
 struct QuadraticSolution {
   double m_x0 = 0.0;
@@ -67,7 +70,8 @@ struct QuadraticSolution {
 /// - James F. Blinn.
 ///   *How to Solve a Quadratic Equation (Part 1-2)*.
 ///   IEEE Computer Graphics and Applications.
-inline std::optional<QuadraticSolution> solve_quadratic(double a, double half_b,
+inline std::optional<QuadraticSolution> solve_quadratic(double a,
+                                                        double half_b,
                                                         double c) {
   if (a == 0 && half_b == 0) {
     return std::nullopt;
@@ -106,4 +110,4 @@ inline std::optional<QuadraticSolution> solve_quadratic(double a, double half_b,
   return QuadraticSolution{x0, x1};
 }
 
-} // namespace flbool
+}  // namespace flbool

@@ -13,23 +13,33 @@
 
 namespace flbool {
 
-template <typename EdgeInfo> struct EdgeSweepEvent {
+template <typename EdgeInfo>
+struct EdgeSweepEvent {
   static constexpr bool kUseWinding = EdgeInfo::kUseWinding;
   using Data = typename EdgeInfo::EdgeData;
 
   // TODO I know, inconsistent private--remove later
-private:
+ private:
   // populates edge sweep. Assumes segment is already reversed
-  EdgeSweepEvent(const Segment &segment, const Data &data, bool reverse,
-                 bool isLeft, int key, int wind = 0)
-      : m_segment(segment), m_data(data), m_key(key), m_winding(wind),
-        m_left(isLeft), m_original_is_reverse(reverse) {}
+  EdgeSweepEvent(const Segment &segment,
+                 const Data &data,
+                 bool reverse,
+                 bool isLeft,
+                 int key,
+                 int wind = 0)
+      : m_segment(segment),
+        m_data(data),
+        m_key(key),
+        m_winding(wind),
+        m_left(isLeft),
+        m_original_is_reverse(reverse) {}
 
-public:
+ public:
   /// Creates the event at the start of `seg`, or at its end if `reverse`. Does
   /// not perform sanity checks (e.g., if segment is point)
   [[nodiscard]] static EdgeSweepEvent create_event(const Segment &seg,
-                                                   const Data &data, int key,
+                                                   const Data &data,
+                                                   int key,
                                                    bool reverse) {
     FL_ASSERT(!equals(seg.p0(), seg.pn()));
     auto ptLT = lexicographically_less(seg.p0(), seg.pn());
@@ -37,19 +47,25 @@ public:
     if constexpr (kUseWinding) {
       wind = ptLT ? 1 : -1;
     }
-    return {reverse ? seg.reversed() : seg, data, reverse, ptLT != reverse, key,
+    return {reverse ? seg.reversed() : seg,
+            data,
+            reverse,
+            ptLT != reverse,
+            key,
             wind};
   }
 
   /// Creates both events of `seg` into `out`
-  static void create_event_pair(const Segment &seg, const Data &data, int key,
+  static void create_event_pair(const Segment &seg,
+                                const Data &data,
+                                int key,
                                 std::vector<EdgeSweepEvent> &out) {
     out.push_back(create_event(seg, data, key, false));
     out.push_back(create_event(seg, data, key, true));
   }
 
-  [[nodiscard]] inline bool
-  event_segment_equals(const EdgeSweepEvent &b) const {
+  [[nodiscard]] inline bool event_segment_equals(
+      const EdgeSweepEvent &b) const {
     return equals(m_segment.m_p0, b.m_segment.m_p0) &&
            equals(m_segment.m_p1, b.m_segment.m_p1);
   }
@@ -62,8 +78,9 @@ public:
   struct QueueCompare {
     bool operator()(const EdgeSweepEvent &lhs,
                     const EdgeSweepEvent &rhs) const {
-      // Areas are compared with 0 exactly. An epsilon would have to scale with the
-      // snap rounding grid, or segments on a fine grid end up in the wrong order.
+      // Areas are compared with 0 exactly. An epsilon would have to scale with
+      // the snap rounding grid, or segments on a fine grid end up in the wrong
+      // order.
 
       if (lhs.m_segment.m_p0.x != rhs.m_segment.m_p0.x) {
         // Sort by `x`
@@ -82,11 +99,11 @@ public:
 
       // Same point, sort by angle. Areas are 0 for equal segments, which are
       // sorted by the source of the curve.
-      const auto sa =
-          lhs.m_left ? signed_area(lhs.m_segment.m_p1, lhs.m_segment.m_p0,
-                                   rhs.m_segment.m_p1)
-                     : signed_area(lhs.m_segment.m_p0, lhs.m_segment.m_p1,
-                                   rhs.m_segment.m_p1);
+      const auto sa = lhs.m_left
+                          ? signed_area(lhs.m_segment.m_p1, lhs.m_segment.m_p0,
+                                        rhs.m_segment.m_p1)
+                          : signed_area(lhs.m_segment.m_p0, lhs.m_segment.m_p1,
+                                        rhs.m_segment.m_p1);
       return sa == 0.0 ? lhs.m_key < rhs.m_key : sa < 0;
     }
   };
@@ -130,9 +147,9 @@ public:
   Segment m_segment;
   Data m_data;
   int m_key;
-  int m_winding;              ///< Used externally when calculating inc/out
-  bool m_left;                ///< Whether this is the left version
-  bool m_original_is_reverse; ///< If true, original is reverse version
+  int m_winding;               ///< Used externally when calculating inc/out
+  bool m_left;                 ///< Whether this is the left version
+  bool m_original_is_reverse;  ///< If true, original is reverse version
 };
 
-} // namespace flbool
+}  // namespace flbool

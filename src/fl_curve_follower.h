@@ -17,7 +17,7 @@ namespace flbool {
 ///
 /// Every piece is compared with the curve itself, so errors do not add up.
 class CurveFollower {
-public:
+ public:
   /// @param[in] tolerance - how far a piece may be from the curve, in units.
   /// Lowered for small curves, or everything would be close to them.
   CurveFollower(const Curve &curve, double tolerance);
@@ -25,13 +25,14 @@ public:
   /// Time where `piece` ends, given the time `t` where it starts. The opposite
   /// if going back. Null if the piece does not stay close to the curve, or has
   /// another direction.
-  [[nodiscard]] std::optional<double> follow(const Curve &piece, double t,
+  [[nodiscard]] std::optional<double> follow(const Curve &piece,
+                                             double t,
                                              bool isForward) const;
 
   /// Whether the curve stays within the tolerance between two times
   [[nodiscard]] bool is_same_place(double t0, double t1) const;
 
-private:
+ private:
   /// Closest time to `pt` in the same stretch of the curve as `guess`
   [[nodiscard]] double closest_time(const Point &pt, double guess) const;
 
@@ -41,4 +42,4 @@ private:
   double m_tolerance_sq;
 };
 
-} // namespace flbool
+}  // namespace flbool

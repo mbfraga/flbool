@@ -31,7 +31,7 @@ struct CommandSink : IPathSink {
   std::string commands;
 };
 
-} // namespace
+}  // namespace
 
 TEST_CASE("[bezier] quad bounds with one linear axis") {
   const auto box = Bezier2({0, 0}, {5, 10}, {10, 0}).bounds();
@@ -113,9 +113,9 @@ TEST_CASE("[path_graph] paths do not change on the way through a graph") {
       const auto &from = path.cmds[i];
       const auto &to = result.cmds[i];
       CHECK(from.type == to.type);
-      for (const auto &[p, q] : {std::pair{from.c0, to.c0},
-                                 std::pair{from.c1, to.c1},
-                                 std::pair{from.p, to.p}}) {
+      for (const auto &[p, q] :
+           {std::pair{from.c0, to.c0}, std::pair{from.c1, to.c1},
+            std::pair{from.p, to.p}}) {
         CHECK(p.x == q.x);
         CHECK(p.y == q.y);
       }

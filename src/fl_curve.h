@@ -31,26 +31,29 @@ struct SegmentCmds {};
 /// For a cubic -- two control points
 /// PathCookie indicates a reference to a stored curve or sub-curve
 struct CurveCtrl {
-  using Details = std::variant<std::monostate, SegmentCmds, Bezier2::Cmds,
-                               Bezier3::Cmds, PathCookie>;
+  using Details = std::variant<std::monostate,
+                               SegmentCmds,
+                               Bezier2::Cmds,
+                               Bezier3::Cmds,
+                               PathCookie>;
 
   /// Helper to determine command type from variant state
   ///
   /// If other Detail options are added, this should be modified.
   [[nodiscard]] CurveCmd type() const noexcept {
     switch (m_details.index()) {
-    case 0:
-      return CurveCmd::NO_OP;
-    case 1:
-      return CurveCmd::LINE;
-    case 2:
-      return CurveCmd::QUAD;
-    case 3:
-      return CurveCmd::CUBIC;
-    case 4:
-      return CurveCmd::COOKIE;
-    default:
-      return CurveCmd::NO_OP;
+      case 0:
+        return CurveCmd::NO_OP;
+      case 1:
+        return CurveCmd::LINE;
+      case 2:
+        return CurveCmd::QUAD;
+      case 3:
+        return CurveCmd::CUBIC;
+      case 4:
+        return CurveCmd::COOKIE;
+      default:
+        return CurveCmd::NO_OP;
     }
   }
 
@@ -76,11 +79,11 @@ struct CurveCtrl {
 
 /// Provides unified interface for possible curve types
 class Curve {
-public:
+ public:
   /// Possible curve data types
   using CurveData = std::variant<Bezier1, Bezier2, Bezier3>;
 
-public:
+ public:
   Curve() = default;
 
   explicit Curve(CurveData c) : mC(std::move(c)) {}
@@ -91,7 +94,9 @@ public:
   static Curve make_quad(const Point &p0, const Point &p1, const Point &p2) {
     return Curve(Bezier2(p0, p1, p2));
   }
-  static Curve make_cubic(const Point &p0, const Point &p1, const Point &p2,
+  static Curve make_cubic(const Point &p0,
+                          const Point &p1,
+                          const Point &p2,
                           const Point &p3) {
     return Curve(Bezier3(p0, p1, p2, p3));
   }
@@ -147,8 +152,8 @@ public:
     return std::visit([](const auto &v) { return v.bounds(); }, mC);
   }
 
-  /// Compares control points within `epsilon` units. A curve that equals its own
-  /// reverse is e_SAME.
+  /// Compares control points within `epsilon` units. A curve that equals its
+  /// own reverse is e_SAME.
   [[nodiscard]] inline CurveComp compare(const Curve &other,
                                          double epsilon = FL_EPSILON) const {
     // If types don't match, they aren't the same curve.
@@ -178,9 +183,10 @@ public:
   /// possible
   [[nodiscard]] inline const CurveData &data() const { return mC; }
 
-private:
+ private:
   template <typename T>
-  [[nodiscard]] static bool control_points_equal(const T &a, const T &b,
+  [[nodiscard]] static bool control_points_equal(const T &a,
+                                                 const T &b,
                                                  double epsilon) {
     if (!epsilon_equals(a.p0(), b.p0(), epsilon) ||
         !epsilon_equals(a.pn(), b.pn(), epsilon)) {
@@ -199,4 +205,4 @@ private:
   CurveData mC;
 };
 
-} // namespace flbool
+}  // namespace flbool

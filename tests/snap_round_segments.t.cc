@@ -74,8 +74,8 @@ struct OpenFigureCounter : IPathSink {
   int count = 0;
 };
 
-/// All tests use a grid of 1, so rounded coordinates are integers and the signed
-/// areas are exact
+/// All tests use a grid of 1, so rounded coordinates are integers and the
+/// signed areas are exact
 BooleanOptions unitGrid() {
   BooleanOptions opts;
   opts.m_snap_round_tolerance = 1.0;
@@ -150,7 +150,10 @@ int openFigures(const Figure &a, const Figure &b) {
 }
 
 /// Points are within `size` and on multiples of `step`
-Figure randomFigure(std::mt19937 &rng, int count, double size, double step,
+Figure randomFigure(std::mt19937 &rng,
+                    int count,
+                    double size,
+                    double step,
                     bool quads = false) {
   auto coord = [&] {
     // Raw engine output, as distributions differ between standard libraries
@@ -166,7 +169,10 @@ Figure randomFigure(std::mt19937 &rng, int count, double size, double step,
   return {pts, quads};
 }
 
-void checkRandomPairs(int count, double size, double step, unsigned pairs,
+void checkRandomPairs(int count,
+                      double size,
+                      double step,
+                      unsigned pairs,
                       bool quads = false) {
   for (unsigned seed = 1; seed <= pairs; ++seed) {
     CAPTURE(seed);
@@ -178,17 +184,15 @@ void checkRandomPairs(int count, double size, double step, unsigned pairs,
   }
 }
 
-} // namespace
+}  // namespace
 
 TEST_CASE("[snapround][segments] edges through the corner of four pixels") {
   auto check = [](const std::vector<Point> &a, const std::vector<Point> &b) {
     CHECK(badContacts(roundedSegments(a, b)) == 0);
     CHECK(openFigures(a, b) == 0);
   };
-  check({{8, 1}, {8, 9}, {6, 2}, {5, 10}},
-        {{10, 2}, {6, 5}, {7, 6}, {4, 6}});
-  check({{6, 12}, {0, 2}, {9, 8}, {5, 4}},
-        {{11, 5}, {12, 2}, {6, 8}, {3, 7}});
+  check({{8, 1}, {8, 9}, {6, 2}, {5, 10}}, {{10, 2}, {6, 5}, {7, 6}, {4, 6}});
+  check({{6, 12}, {0, 2}, {9, 8}, {5, 4}}, {{11, 5}, {12, 2}, {6, 8}, {3, 7}});
   check({{12, 0}, {1, 7}, {8, 0}, {5, 7}, {5, 7}},
         {{8, 8}, {4, 13}, {11, 7}, {14, 3}, {1, 6}});
 }

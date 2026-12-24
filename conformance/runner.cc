@@ -32,7 +32,7 @@ constexpr std::string_view kUnsupported = "unsupported";
 
 struct Outcome {
   std::optional<Path> path;
-  std::string error; ///< Set if there is no path, unless unsupported
+  std::string error;  ///< Set if there is no path, unless unsupported
   bool unsupported = false;
 };
 
@@ -148,9 +148,9 @@ ResultsFile read_results(const std::string &file) {
       } else if (!current) {
         throw std::runtime_error("expected 'case <name>' first");
       } else {
-        (*current)[parse_op(key)] =
-            value == kUnsupported ? Outcome{{}, {}, true}
-                                  : Outcome{parse_path(value), {}};
+        (*current)[parse_op(key)] = value == kUnsupported
+                                        ? Outcome{{}, {}, true}
+                                        : Outcome{parse_path(value), {}};
       }
     } catch (const std::runtime_error &e) {
       throw std::runtime_error(
@@ -162,14 +162,16 @@ ResultsFile read_results(const std::string &file) {
 
 std::string describe(const Issue &issue) {
   if (issue.kind == Issue::Kind::Messy) {
-    return std::format("MESSY   stray edge at ({:.6g}, {:.6g}), {:.3g} from "
-                       "where the outline should be",
-                       issue.at.x, issue.at.y, issue.distance);
+    return std::format(
+        "MESSY   stray edge at ({:.6g}, {:.6g}), {:.3g} from "
+        "where the outline should be",
+        issue.at.x, issue.at.y, issue.distance);
   }
-  return std::format("WRONG   ({:.6g}, {:.6g}) should be {}side; the closest "
-                     "input edge is {:.3g} away",
-                     issue.at.x, issue.at.y,
-                     issue.expected_inside ? "in" : "out", issue.distance);
+  return std::format(
+      "WRONG   ({:.6g}, {:.6g}) should be {}side; the closest "
+      "input edge is {:.3g} away",
+      issue.at.x, issue.at.y, issue.expected_inside ? "in" : "out",
+      issue.distance);
 }
 
 struct Options {
@@ -298,7 +300,8 @@ int self_check(const std::vector<Case> &cases) {
   return bad == 0 ? 0 : 1;
 }
 
-int judge(const std::vector<Case> &cases, const Options &options,
+int judge(const std::vector<Case> &cases,
+          const Options &options,
           const Subject &subject) {
   struct Tally {
     int cases = 0;
@@ -381,9 +384,8 @@ int judge(const std::vector<Case> &cases, const Options &options,
         }
         issue = verify(c, op, *outcome.path, fill);
         if (!issue) {
-          report_row.results.push_back({.op = op,
-                                        .status = ReportStatus::Clean,
-                                        .path = *outcome.path});
+          report_row.results.push_back(
+              {.op = op, .status = ReportStatus::Clean, .path = *outcome.path});
           continue;
         }
         ++(issue->kind == Issue::Kind::Wrong ? tally.wrong : tally.messy);
@@ -427,13 +429,13 @@ int judge(const std::vector<Case> &cases, const Options &options,
   }
 
   auto row = [](std::string_view name, const Tally &t) {
-    std::cout << std::format("{:<24}{:>5}/{:<5}{:>6}{:>7}{:>7}{:>7}{:>9}\n", name,
-                             t.clean_cases, t.cases, t.ops, t.wrong, t.messy,
-                             t.error, t.skipped);
+    std::cout << std::format("{:<24}{:>5}/{:<5}{:>6}{:>7}{:>7}{:>7}{:>9}\n",
+                             name, t.clean_cases, t.cases, t.ops, t.wrong,
+                             t.messy, t.error, t.skipped);
   };
   std::cout << std::format("\n{:<24}{:>11}{:>6}{:>7}{:>7}{:>7}{:>9}\n",
-                           given ? "results file" : subject.name,
-                           "clean cases", "ops", "wrong", "messy", "error", "skipped");
+                           given ? "results file" : subject.name, "clean cases",
+                           "ops", "wrong", "messy", "error", "skipped");
   for (const auto &[file, tally] : tallies) {
     row(file, tally);
   }
@@ -454,7 +456,7 @@ int judge(const std::vector<Case> &cases, const Options &options,
   return failed == 0 ? 0 : 1;
 }
 
-} // namespace
+}  // namespace
 
 int run_main(int argc, char **argv, const Subject &subject) {
   try {
@@ -475,4 +477,4 @@ int run_main(int argc, char **argv, const Subject &subject) {
   }
 }
 
-} // namespace boolcases
+}  // namespace boolcases

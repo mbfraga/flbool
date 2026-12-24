@@ -10,7 +10,7 @@
 namespace flbool {
 struct RawGraph;
 class PathGraph;
-} // namespace flbool
+}  // namespace flbool
 
 namespace testutil {
 
@@ -23,6 +23,6 @@ BLPath graph_to_path(const flbool::PathGraph &graph);
 flbool::RawGraph graph_from_circle(BLCircle circle, bool rev = false);
 flbool::RawGraph graph_from_rect(BLRect rect, bool rev = false);
 
-} // namespace PathGraphUtils
+}  // namespace PathGraphUtils
 
-} // namespace testutil
+}  // namespace testutil

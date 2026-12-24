@@ -10,25 +10,29 @@ namespace flbool {
 /// Defines a path sink, allowing internal algorithms to write to external
 /// paths.
 class IPathSink {
-public:
+ public:
   virtual ~IPathSink() = default;
 
   virtual void move_to(double x, double y) = 0;
   virtual void line_to(double x, double y) = 0;
   virtual void quad_to(double c0x, double c0y, double x, double y) = 0;
-  virtual void cubic_to(double c0x, double c0y, double c1x, double c1y,
-                        double x, double y) = 0;
+  virtual void cubic_to(double c0x,
+                        double c0y,
+                        double c1x,
+                        double c1y,
+                        double x,
+                        double y) = 0;
   virtual void close() = 0;
 };
 
 /// Defines a path source, allowing external representations to be
 /// used with public algorithms.
 class IPathSource {
-public:
+ public:
   virtual ~IPathSource() = default;
 
   /// Override to define how source writes to a sink
   virtual void stream_to(IPathSink &sink) const = 0;
 };
 
-} // namespace flbool
+}  // namespace flbool

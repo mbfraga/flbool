@@ -10,8 +10,8 @@
 
 namespace testutil {
 
-std::string path_to_svg(const BLPath& path);
+std::string path_to_svg(const BLPath &path);
 
 BLPath svg_to_path(const std::string &path);
 
-}
+}  // namespace testutil

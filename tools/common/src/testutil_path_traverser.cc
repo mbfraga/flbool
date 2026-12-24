@@ -10,20 +10,24 @@ namespace testutil {
 namespace priv {
 
 class InnerIterator {
-private:
+ private:
   struct PITransform {
     inline PITransform() noexcept {}
     inline void apply(BLPoint &dst, const BLPoint &src) noexcept { dst = src; }
   };
 
-public:
+ public:
   InnerIterator(const BLPathView &path) noexcept
-      : mTransform(PITransform()), mVtxPtr(nullptr), mCmdPtr(nullptr),
-        mCmdEnd(nullptr), mCmdEndMinus2(nullptr) {
+      : mTransform(PITransform()),
+        mVtxPtr(nullptr),
+        mCmdPtr(nullptr),
+        mCmdEnd(nullptr),
+        mCmdEndMinus2(nullptr) {
     reset(path.vertex_data, path.command_data, path.size);
   }
 
-  inline void reset(const BLPoint *vtxData, const uint8_t *cmdData,
+  inline void reset(const BLPoint *vtxData,
+                    const uint8_t *cmdData,
                     size_t count) noexcept {
     mVtxPtr = vtxData;
     mCmdPtr = cmdData;
@@ -97,7 +101,7 @@ public:
     mCmdIndex += 3;
   }
 
-private:
+ private:
   PITransform mTransform;
 
   const BLPoint *mVtxPtr;
@@ -107,36 +111,52 @@ private:
   size_t mCmdIndex = 0;
 };
 
-} // namespace priv
+}  // namespace priv
 
 PathTraverser::PathTraverser(const BLPathView &path)
     : mImpl(std::make_unique<priv::InnerIterator>(path)) {}
 
-bool PathTraverser::begin(BLPoint &p0) const { return mImpl->begin(p0); }
+bool PathTraverser::begin(BLPoint &p0) const {
+  return mImpl->begin(p0);
+}
 
-bool PathTraverser::isClose() const { return mImpl->isClose(); }
+bool PathTraverser::isClose() const {
+  return mImpl->isClose();
+}
 
-bool PathTraverser::isLineTo() const { return mImpl->isLineTo(); }
+bool PathTraverser::isLineTo() const {
+  return mImpl->isLineTo();
+}
 
-bool PathTraverser::isQuadTo() const { return mImpl->isLineTo(); }
+bool PathTraverser::isQuadTo() const {
+  return mImpl->isLineTo();
+}
 
-bool PathTraverser::isCubicTo() const { return mImpl->isCubicTo(); }
+bool PathTraverser::isCubicTo() const {
+  return mImpl->isCubicTo();
+}
 
-void PathTraverser::nextMoveTo(BLPoint &pt0) const { mImpl->nextMoveTo(pt0); }
+void PathTraverser::nextMoveTo(BLPoint &pt0) const {
+  mImpl->nextMoveTo(pt0);
+}
 
-void PathTraverser::nextLineTo(BLPoint &pt0) const { mImpl->nextLineTo(pt0); }
+void PathTraverser::nextLineTo(BLPoint &pt0) const {
+  mImpl->nextLineTo(pt0);
+}
 
 void PathTraverser::nextQuadTo(BLPoint &pt0, BLPoint &pt1) const {
   mImpl->nextQuadTo(pt0, pt1);
 }
 
-void PathTraverser::nextCubicTo(BLPoint &pt0, BLPoint &pt1,
+void PathTraverser::nextCubicTo(BLPoint &pt0,
+                                BLPoint &pt1,
                                 BLPoint &pt2) const {
   mImpl->nextCubicTo(pt0, pt1, pt2);
 }
 
 void PathTraverser::traversePath(
-    const BLPathView &path, const std::function<void(const State &)> &cbk) {
+    const BLPathView &path,
+    const std::function<void(const State &)> &cbk) {
   if (!cbk) {
     return;
   }
@@ -149,8 +169,7 @@ void PathTraverser::traversePath(
     BLPoint pathStart(mState.mP0);
     BLPoint lastPoint = pathStart;
     mState.mCmd = firstMoveTo ? Cmd::e_FIRST_MOVE_TO : Cmd::e_MOVE_TO;
-    mState.mCmdShift =
-        traverser.mImpl->currentShift() - 1;
+    mState.mCmdShift = traverser.mImpl->currentShift() - 1;
     cbk(mState);
 
     for (;;) {
@@ -186,4 +205,4 @@ void PathTraverser::traversePath(
   }
 }
 
-} // namespace testutil
+}  // namespace testutil

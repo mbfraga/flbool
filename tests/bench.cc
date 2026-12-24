@@ -57,7 +57,10 @@ enum struct Kind { Polygon, Quads, Cubics };
 /// Closed outline around a center, with `count` curves of `kind`. It goes in
 /// and out by about half the length of a curve, so the number of crossings with
 /// another one does not depend much on `count`.
-TestPath wavy_circle(Kind kind, int count, double cx, double cy,
+TestPath wavy_circle(Kind kind,
+                     int count,
+                     double cx,
+                     double cy,
                      double radius = 300) {
   const double step = 2 * std::numbers::pi / count;
   const double wave = 0.5 * step * radius;
@@ -75,25 +78,25 @@ TestPath wavy_circle(Kind kind, int count, double cx, double cy,
     // Exactly the same point, for a closed figure
     const auto to = i + 1 < count ? at(i + 1, 0) : start;
     switch (kind) {
-    case Kind::Polygon: {
-      const auto peak = at(i + 0.5, side);
-      path.line_to(peak.x, peak.y);
-      if (i + 1 < count) {
-        path.line_to(to.x, to.y);
+      case Kind::Polygon: {
+        const auto peak = at(i + 0.5, side);
+        path.line_to(peak.x, peak.y);
+        if (i + 1 < count) {
+          path.line_to(to.x, to.y);
+        }
+        break;
       }
-      break;
-    }
-    case Kind::Quads: {
-      const auto c = at(i + 0.5, side);
-      path.quad_to(c.x, c.y, to.x, to.y);
-      break;
-    }
-    case Kind::Cubics: {
-      const auto c0 = at(i + 1.0 / 3, side);
-      const auto c1 = at(i + 2.0 / 3, -side);
-      path.cubic_to(c0.x, c0.y, c1.x, c1.y, to.x, to.y);
-      break;
-    }
+      case Kind::Quads: {
+        const auto c = at(i + 0.5, side);
+        path.quad_to(c.x, c.y, to.x, to.y);
+        break;
+      }
+      case Kind::Cubics: {
+        const auto c0 = at(i + 1.0 / 3, side);
+        const auto c1 = at(i + 2.0 / 3, -side);
+        path.cubic_to(c0.x, c0.y, c1.x, c1.y, to.x, to.y);
+        break;
+      }
     }
   }
   path.close();
@@ -140,7 +143,8 @@ TestPath circle_grid(int perSide) {
 /// other direction, and strokes of a letter that overlap
 struct Glyphs {
   void rect(double x0, double y0, double x1, double y1) {
-    append(path, polygon({{x + x0, y0}, {x + x1, y0}, {x + x1, y1}, {x + x0, y1}}));
+    append(path,
+           polygon({{x + x0, y0}, {x + x1, y0}, {x + x1, y1}, {x + x0, y1}}));
   }
 
   void ellipse(double cx, double cy, double rx, double ry, bool isHole) {
@@ -182,36 +186,40 @@ struct Glyphs {
 
   void add(char c) {
     switch (c) {
-    case 'B':
-      bowl(0, 52, 52, 0, false);
-      bowl(0, 52, 52, 10, true);
-      bowl(46, 100, 58, 0, false);
-      bowl(46, 100, 58, 10, true);
-      rect(5, 0, 20, 100);
-      x += 65;
-      break;
-    case 'o':
-      ellipse(32, 65, 28, 36, false);
-      ellipse(32, 65, 16, 25, true);
-      x += 65;
-      break;
-    case 'd':
-      ellipse(32, 65, 28, 36, false);
-      ellipse(32, 65, 16, 25, true);
-      rect(47, 0, 60, 100);
-      x += 70;
-      break;
-    case 'l':
-      rect(5, 0, 18, 100);
-      x += 24;
-      break;
-    case 'x':
-      append(path, polygon({{x + 2, 30}, {x + 17, 30}, {x + 58, 100}, {x + 43, 100}}));
-      append(path, polygon({{x + 43, 30}, {x + 58, 30}, {x + 17, 100}, {x + 2, 100}}));
-      x += 60;
-      break;
-    default:
-      x += 30;
+      case 'B':
+        bowl(0, 52, 52, 0, false);
+        bowl(0, 52, 52, 10, true);
+        bowl(46, 100, 58, 0, false);
+        bowl(46, 100, 58, 10, true);
+        rect(5, 0, 20, 100);
+        x += 65;
+        break;
+      case 'o':
+        ellipse(32, 65, 28, 36, false);
+        ellipse(32, 65, 16, 25, true);
+        x += 65;
+        break;
+      case 'd':
+        ellipse(32, 65, 28, 36, false);
+        ellipse(32, 65, 16, 25, true);
+        rect(47, 0, 60, 100);
+        x += 70;
+        break;
+      case 'l':
+        rect(5, 0, 18, 100);
+        x += 24;
+        break;
+      case 'x':
+        append(
+            path,
+            polygon({{x + 2, 30}, {x + 17, 30}, {x + 58, 100}, {x + 43, 100}}));
+        append(
+            path,
+            polygon({{x + 43, 30}, {x + 58, 30}, {x + 17, 100}, {x + 2, 100}}));
+        x += 60;
+        break;
+      default:
+        x += 30;
     }
   }
 
@@ -254,7 +262,8 @@ std::vector<Case> all_cases() {
       const auto a = wavy_circle(kind, count, 0, 0);
       const auto prefix =
           std::format("base/{}/{}", name, count == kFew ? "few" : "many");
-      cases.push_back({prefix + "/apart", {a, wavy_circle(kind, count, 1000, 0)}});
+      cases.push_back(
+          {prefix + "/apart", {a, wavy_circle(kind, count, 1000, 0)}});
       cases.push_back(
           {prefix + "/overlap", {a, wavy_circle(kind, count, 200, 150)}});
     }
@@ -289,22 +298,23 @@ std::vector<Case> all_cases() {
 
   for (const int radius : {1, 10, 100, 1000, 10000}) {
     const double r = radius;
-    cases.push_back(
-        {std::format("circles/radius_{}", radius), {circle(0, 0, r), circle(r, r, r)}});
+    cases.push_back({std::format("circles/radius_{}", radius),
+                     {circle(0, 0, r), circle(r, r, r)}});
   }
   cases.push_back({"circles/equal", {circle(0, 0, 300), circle(0, 0, 300)}});
 
   // Interesting ones
 
   constexpr std::string_view kText = "Bold ox Bold ox Bold ox Bold ox";
-  cases.push_back({"glyphs/union_shifted",
-                   {Glyphs::text(kText), Glyphs::text(kText, 3)}});
+  cases.push_back(
+      {"glyphs/union_shifted", {Glyphs::text(kText), Glyphs::text(kText, 3)}});
   cases.push_back({"glyphs/cut_by_band",
                    {Glyphs::text(kText), rect(-10, 45, 3000, 20)},
                    BooleanOperator::AWithoutB});
 
-  cases.push_back(
-      {"comb/50", {comb(50, true), comb(50, false)}, BooleanOperator::Exclusion});
+  cases.push_back({"comb/50",
+                   {comb(50, true), comb(50, false)},
+                   BooleanOperator::Exclusion});
 
   // More shapes also means more of them at the same place of the sweep
   for (const int perSide : {10, 50}) {
@@ -341,7 +351,8 @@ struct Times {
 /// The same as the public `boolean_op`, but adds the time of each step to
 /// `times`. `run_case` checks that the results are equal.
 void timed_boolean_op(const std::vector<const IPathSource *> &paths,
-                      const BooleanOptions &opts, IPathSink &sink,
+                      const BooleanOptions &opts,
+                      IPathSink &sink,
                       Times &times) {
   auto last = Clock::now();
   size_t step = 0;
@@ -373,8 +384,8 @@ void timed_boolean_op(const std::vector<const IPathSource *> &paths,
     graph = remove_slivers(std::move(graph), current, next, opts);
     finish(++step);
 
-    current = PathGraphCookieUtil::replaceCookies(
-        graph, store, opts.m_stitch, opts.m_snap_round_tolerance);
+    current = PathGraphCookieUtil::replaceCookies(graph, store, opts.m_stitch,
+                                                  opts.m_snap_round_tolerance);
     finish(++step);
   }
   PathGraph(std::move(current)).write_to_sink(sink);
@@ -425,7 +436,8 @@ bool run_case(const Case &benchCase, bool isOnce, Result &result) {
     return false;
   }
   if (!is_equal(expected, actual)) {
-    std::cerr << benchCase.name << ": steps have another result than boolean_op\n";
+    std::cerr << benchCase.name
+              << ": steps have another result than boolean_op\n";
     return false;
   }
 
@@ -448,8 +460,8 @@ bool run_case(const Case &benchCase, bool isOnce, Result &result) {
     for (size_t i = 0; i < kSteps.size(); ++i) {
       steps[i].push_back(times.steps[i]);
     }
-  } while (!isOnce && (totals.size() < kMinSamples ||
-                       Clock::now() - start < kDuration));
+  } while (!isOnce &&
+           (totals.size() < kMinSamples || Clock::now() - start < kDuration));
 
   result.times.total = median(totals);
   for (size_t i = 0; i < kSteps.size(); ++i) {
@@ -532,7 +544,8 @@ void print_header(bool isComparing) {
 
 void print(const std::string &name, const Result &result) {
   std::cout << std::format("{:<28}{:>11}{:>7.1f}%", name,
-                           format_time(result.times.total), result.spread * 100);
+                           format_time(result.times.total),
+                           result.spread * 100);
 }
 
 /// Steps as part of the total
@@ -549,17 +562,17 @@ void print_change(const Result &before, const Result &after) {
   // An estimate. Runs can differ more than the samples of a single one.
   const bool isNoise =
       std::abs(change) < std::max(0.03, 3 * (before.spread + after.spread));
-  std::cout << std::format("{:>11}{:>+8.1f}%{}", format_time(before.times.total),
-                           100 * change, isNoise ? "  " : " *");
+  std::cout << std::format("{:>11}{:>+8.1f}%{}",
+                           format_time(before.times.total), 100 * change,
+                           isNoise ? "  " : " *");
   for (size_t i = 0; i < kSteps.size(); ++i) {
-    std::cout << std::format("{:>+9.1f}%",
-                             100 *
-                                 (after.times.steps[i] - before.times.steps[i]) /
-                                 before.times.total);
+    std::cout << std::format(
+        "{:>+9.1f}%", 100 * (after.times.steps[i] - before.times.steps[i]) /
+                          before.times.total);
   }
 }
 
-} // namespace
+}  // namespace
 
 int main(int argc, char **argv) {
 #if defined(__GLIBC__)

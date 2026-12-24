@@ -25,11 +25,13 @@
 namespace flbool::priv {
 
 [[noreturn]] inline void handle_runtime_assert(std::string_view expression,
-                                               std::string_view file, int line,
+                                               std::string_view file,
+                                               int line,
                                                std::string_view message) {
   std::cerr << "Assertion Failed: " << expression << "\n"
             << "Message:  " << (message.empty() ? "None" : message) << "\n"
-            << "Location: " << file << ":" << line << "\n" << std::flush;
+            << "Location: " << file << ":" << line << "\n"
+            << std::flush;
 
   FL_DEBUG_BREAK();
   std::abort();  //< Fallback to FL_DEBUG_BREAK
@@ -39,20 +41,20 @@ namespace flbool::priv {
 
 #define FL_GET_ASSERT_MACRO(_1, _2, NAME, ...) NAME
 
-#define FL_ASSERT_NO_MSG(expression)                                     \
-  do {                                                                   \
-    if (!(expression)) {                                                 \
-      flbool::priv::handle_runtime_assert(#expression, __FILE__,         \
-                                                  __LINE__, "");         \
-    }                                                                    \
+#define FL_ASSERT_NO_MSG(expression)                                       \
+  do {                                                                     \
+    if (!(expression)) {                                                   \
+      flbool::priv::handle_runtime_assert(#expression, __FILE__, __LINE__, \
+                                          "");                             \
+    }                                                                      \
   } while (false)
 
-#define FL_ASSERT_WITH_MSG(expression, message)                          \
-  do {                                                                   \
-    if (!(expression)) {                                                 \
-      flbool::priv::handle_runtime_assert(#expression, __FILE__,         \
-                                                  __LINE__, message);    \
-    }                                                                    \
+#define FL_ASSERT_WITH_MSG(expression, message)                            \
+  do {                                                                     \
+    if (!(expression)) {                                                   \
+      flbool::priv::handle_runtime_assert(#expression, __FILE__, __LINE__, \
+                                          message);                        \
+    }                                                                      \
   } while (false)
 
 ///  An assertion that prints a message and stops the program on failure.
@@ -62,8 +64,8 @@ namespace flbool::priv {
 ///  @param expression The boolean expression to check.
 ///  @param ... An optional message (string literal or std::string_view) to
 ///  print on failure.
-#define FL_ASSERT(...)                                                   \
-  FL_GET_ASSERT_MACRO(__VA_ARGS__, FL_ASSERT_WITH_MSG,                   \
+#define FL_ASSERT(...)                                 \
+  FL_GET_ASSERT_MACRO(__VA_ARGS__, FL_ASSERT_WITH_MSG, \
                       FL_ASSERT_NO_MSG)(__VA_ARGS__)
 
 #else

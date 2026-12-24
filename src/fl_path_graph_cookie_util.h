@@ -19,8 +19,10 @@ namespace PathGraphCookieUtil {
 /// @param[in] stitchSegments - if true, merges consecutive pieces of the same
 /// curve, unless other edges meet between them
 /// @param[in] pixelSize - size of the snap rounding grid
-RawGraph replaceCookies(const PathGraph &g, const EdgeStore &edgeStore,
-                        bool stitchSegments, double pixelSize);
+RawGraph replaceCookies(const PathGraph &g,
+                        const EdgeStore &edgeStore,
+                        bool stitchSegments,
+                        double pixelSize);
 
 }  // namespace PathGraphCookieUtil
 

@@ -43,7 +43,11 @@ struct TestPath : IPathSource, IPathSink {
   void quad_to(double c0x, double c0y, double x, double y) override {
     cmds.push_back({'Q', {c0x, c0y}, {}, {x, y}});
   }
-  void cubic_to(double c0x, double c0y, double c1x, double c1y, double x,
+  void cubic_to(double c0x,
+                double c0y,
+                double c1x,
+                double c1y,
+                double x,
                 double y) override {
     cmds.push_back({'C', {c0x, c0y}, {c1x, c1y}, {x, y}});
   }
@@ -52,20 +56,20 @@ struct TestPath : IPathSource, IPathSink {
   void stream_to(IPathSink &sink) const override {
     for (const auto &c : cmds) {
       switch (c.type) {
-      case 'M':
-        sink.move_to(c.p.x, c.p.y);
-        break;
-      case 'L':
-        sink.line_to(c.p.x, c.p.y);
-        break;
-      case 'Q':
-        sink.quad_to(c.c0.x, c.c0.y, c.p.x, c.p.y);
-        break;
-      case 'C':
-        sink.cubic_to(c.c0.x, c.c0.y, c.c1.x, c.c1.y, c.p.x, c.p.y);
-        break;
-      default:
-        sink.close();
+        case 'M':
+          sink.move_to(c.p.x, c.p.y);
+          break;
+        case 'L':
+          sink.line_to(c.p.x, c.p.y);
+          break;
+        case 'Q':
+          sink.quad_to(c.c0.x, c.c0.y, c.p.x, c.p.y);
+          break;
+        case 'C':
+          sink.cubic_to(c.c0.x, c.c0.y, c.c1.x, c.c1.y, c.p.x, c.p.y);
+          break;
+        default:
+          sink.close();
       }
     }
   }
@@ -89,46 +93,46 @@ inline Lines flatten(const TestPath &path, int steps = 64) {
 
   for (const auto &c : path.cmds) {
     switch (c.type) {
-    case 'M':
-      closeFigure();
-      start = cur = c.p;
-      break;
-    case 'L':
-      out.push_back({cur, c.p});
-      cur = c.p;
-      break;
-    case 'Z':
-      closeFigure();
-      break;
-    default: {
-      const Pt from = cur;
-      for (int i = 1; i <= steps; ++i) {
-        const double t = double(i) / steps;
-        const double m = 1 - t;
-        auto eval = [&](double p0, double p1, double p2, double p3) {
-          return c.type == 'Q' ? m * m * p0 + 2 * m * t * p1 + t * t * p3
-                               : m * m * m * p0 + 3 * m * m * t * p1 +
-                                     3 * m * t * t * p2 + t * t * t * p3;
-        };
-        Pt next{eval(from.x, c.c0.x, c.c1.x, c.p.x),
-                eval(from.y, c.c0.y, c.c1.y, c.p.y)};
-        out.push_back({cur, next});
-        cur = next;
+      case 'M':
+        closeFigure();
+        start = cur = c.p;
+        break;
+      case 'L':
+        out.push_back({cur, c.p});
+        cur = c.p;
+        break;
+      case 'Z':
+        closeFigure();
+        break;
+      default: {
+        const Pt from = cur;
+        for (int i = 1; i <= steps; ++i) {
+          const double t = double(i) / steps;
+          const double m = 1 - t;
+          auto eval = [&](double p0, double p1, double p2, double p3) {
+            return c.type == 'Q' ? m * m * p0 + 2 * m * t * p1 + t * t * p3
+                                 : m * m * m * p0 + 3 * m * m * t * p1 +
+                                       3 * m * t * t * p2 + t * t * t * p3;
+          };
+          Pt next{eval(from.x, c.c0.x, c.c1.x, c.p.x),
+                  eval(from.y, c.c0.y, c.c1.y, c.p.y)};
+          out.push_back({cur, next});
+          cur = next;
+        }
+        cur = c.p;
       }
-      cur = c.p;
-    }
     }
   }
   closeFigure();
   return out;
 }
 
-inline bool isInside(const Lines &lines, Pt q,
+inline bool isInside(const Lines &lines,
+                     Pt q,
                      WindingOperator op = WindingOperator::NonZero) {
   int winding = 0;
   for (const auto &[a, b] : lines) {
-    const double cross =
-        (b.x - a.x) * (q.y - a.y) - (b.y - a.y) * (q.x - a.x);
+    const double cross = (b.x - a.x) * (q.y - a.y) - (b.y - a.y) * (q.x - a.x);
     if (a.y <= q.y && b.y > q.y && cross > 0) {
       ++winding;
     } else if (a.y > q.y && b.y <= q.y && cross < 0) {
@@ -136,14 +140,14 @@ inline bool isInside(const Lines &lines, Pt q,
     }
   }
   switch (op) {
-  case WindingOperator::NonZero:
-    return winding != 0;
-  case WindingOperator::EvenOdd:
-    return winding % 2 != 0;
-  case WindingOperator::Positive:
-    return winding > 0;
-  case WindingOperator::Negative:
-    return winding < 0;
+    case WindingOperator::NonZero:
+      return winding != 0;
+    case WindingOperator::EvenOdd:
+      return winding % 2 != 0;
+    case WindingOperator::Positive:
+      return winding > 0;
+    case WindingOperator::Negative:
+      return winding < 0;
   }
   return false;
 }
@@ -165,16 +169,16 @@ inline bool isNear(const Lines &lines, Pt q, double maxDist) {
 
 inline bool expected(bool a, bool b, BooleanOperator op) {
   switch (op) {
-  case BooleanOperator::Union:
-    return a || b;
-  case BooleanOperator::Intersection:
-    return a && b;
-  case BooleanOperator::Exclusion:
-    return a != b;
-  case BooleanOperator::AWithoutB:
-    return a && !b;
-  case BooleanOperator::BWithoutA:
-    return b && !a;
+    case BooleanOperator::Union:
+      return a || b;
+    case BooleanOperator::Intersection:
+      return a && b;
+    case BooleanOperator::Exclusion:
+      return a != b;
+    case BooleanOperator::AWithoutB:
+      return a && !b;
+    case BooleanOperator::BWithoutA:
+      return b && !a;
   }
   return false;
 }
@@ -197,9 +201,11 @@ inline TestPath scaled(TestPath path, double scale) {
 /// side. Points within `skip` of an input edge are skipped.
 ///
 /// The operation itself is done at `scale`, including its tolerances.
-inline double worstError(const TestPath &a, const TestPath &b,
-                  BooleanOptions opts = {}, double skip = 0.5,
-                  double scale = 1.0) {
+inline double worstError(const TestPath &a,
+                         const TestPath &b,
+                         BooleanOptions opts = {},
+                         double skip = 0.5,
+                         double scale = 1.0) {
   const auto scaledA = scaled(a, scale);
   const auto scaledB = scaled(b, scale);
   // The flatten tolerance is relative to the snap rounding one
@@ -358,13 +364,15 @@ inline int crossingsAtNodes(const TestPath &path, double distance) {
       const auto &in = curves[i];
       const auto &out = curves[(i + 1) % curves.size()];
       const Pt node = in.back().second;
-      auto angleTo = [node](Pt p) { return std::atan2(p.y - node.y, p.x - node.x); };
+      auto angleTo = [node](Pt p) {
+        return std::atan2(p.y - node.y, p.x - node.x);
+      };
       auto isFar = [&](Pt p) {
         return std::hypot(p.x - node.x, p.y - node.y) > distance;
       };
-      const auto from = std::find_if(in.rbegin(), in.rend(), [&](const auto &l) {
-        return isFar(l.first);
-      });
+      const auto from =
+          std::find_if(in.rbegin(), in.rend(),
+                       [&](const auto &l) { return isFar(l.first); });
       const auto to = std::find_if(out.begin(), out.end(), [&](const auto &l) {
         return isFar(l.second);
       });
@@ -389,7 +397,7 @@ inline int crossingsAtNodes(const TestPath &path, double distance) {
       curve.cmds.push_back(cmd);
       auto lines = flatten(curve);
       if (cur.x != cmd.p.x || cur.y != cmd.p.y) {
-        lines.pop_back(); // Implicit close
+        lines.pop_back();  // Implicit close
       }
       figure.push_back(std::move(lines));
       cur = cmd.p;
@@ -414,4 +422,4 @@ inline int crossingsAtNodes(const TestPath &path, double distance) {
   return count;
 }
 
-} // namespace flbool::test
+}  // namespace flbool::test

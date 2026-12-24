@@ -14,13 +14,15 @@
 
 namespace flbool {
 
-RawGraph boolean_op(const RawGraph &a, const RawGraph &b,
+RawGraph boolean_op(const RawGraph &a,
+                    const RawGraph &b,
                     const BooleanOptions &opts);
 
 // Steps of the above, only separate so that they can be timed
 
 /// Splits the curves of both paths into lines and monotonic quads
-EdgeStore create_edge_store(const RawGraph &a, const RawGraph &b,
+EdgeStore create_edge_store(const RawGraph &a,
+                            const RawGraph &b,
                             const BooleanOptions &opts);
 
 /// Creates the edges of the result, with cookies instead of curves.
@@ -29,4 +31,4 @@ EdgeStore create_edge_store(const RawGraph &a, const RawGraph &b,
 PathGraph sweep(const std::vector<StableSnapRound::SweepEvent> &queue,
                 const BooleanOptions &opts);
 
-} // namespace flbool
+}  // namespace flbool

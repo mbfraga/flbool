@@ -39,7 +39,7 @@ ViewBox view_box(const Case &c) {
     }
   }
   if (lo.x > hi.x) {
-    return {{0, 0}, 1}; // Both are empty
+    return {{0, 0}, 1};  // Both are empty
   }
   const double size = std::max({hi.x - lo.x, hi.y - lo.y, c.tolerance});
   const double margin = size * 0.05;
@@ -58,30 +58,37 @@ std::string vertex_dots(const Path &path) {
   return out;
 }
 
-std::string shapes(const Case &c, const Path &result, Fill result_fill,
-                   const std::optional<Issue> &issue, double size) {
+std::string shapes(const Case &c,
+                   const Path &result,
+                   Fill result_fill,
+                   const std::optional<Issue> &issue,
+                   double size) {
   constexpr std::string_view kStroke =
       "stroke-width=\"1.5\" vector-effect=\"non-scaling-stroke\"";
   auto out = std::format(
       "<path class=\"result\" d=\"{}\" fill=\"#8888\" fill-rule=\"{}\" "
       "stroke=\"black\" {}/>\n",
       to_string(result), to_string(result_fill), kStroke);
-  out += std::format("<path class=\"input\" d=\"{}\" fill=\"none\" "
-                     "stroke=\"blue\" stroke-dasharray=\"6 4\" {}/>\n",
-                     to_string(c.a), kStroke);
-  out += std::format("<path class=\"input\" d=\"{}\" fill=\"none\" "
-                     "stroke=\"orange\" stroke-dasharray=\"4 6\" {}/>\n",
-                     to_string(c.b), kStroke);
-  out += std::format("<path class=\"vertices\" d=\"{}\" fill=\"none\" "
-                     "stroke=\"#c0c\" stroke-width=\"6\" "
-                     "stroke-linecap=\"round\" "
-                     "vector-effect=\"non-scaling-stroke\"/>\n",
-                     vertex_dots(result));
+  out += std::format(
+      "<path class=\"input\" d=\"{}\" fill=\"none\" "
+      "stroke=\"blue\" stroke-dasharray=\"6 4\" {}/>\n",
+      to_string(c.a), kStroke);
+  out += std::format(
+      "<path class=\"input\" d=\"{}\" fill=\"none\" "
+      "stroke=\"orange\" stroke-dasharray=\"4 6\" {}/>\n",
+      to_string(c.b), kStroke);
+  out += std::format(
+      "<path class=\"vertices\" d=\"{}\" fill=\"none\" "
+      "stroke=\"#c0c\" stroke-width=\"6\" "
+      "stroke-linecap=\"round\" "
+      "vector-effect=\"non-scaling-stroke\"/>\n",
+      vertex_dots(result));
   if (issue) {
-    out += std::format("<circle cx=\"{}\" cy=\"{}\" r=\"{}\" fill=\"none\" "
-                       "stroke=\"red\" stroke-width=\"3\" "
-                       "vector-effect=\"non-scaling-stroke\"/>\n",
-                       issue->at.x, issue->at.y, size * 0.02);
+    out += std::format(
+        "<circle cx=\"{}\" cy=\"{}\" r=\"{}\" fill=\"none\" "
+        "stroke=\"red\" stroke-width=\"3\" "
+        "vector-effect=\"non-scaling-stroke\"/>\n",
+        issue->at.x, issue->at.y, size * 0.02);
   }
   return out;
 }
@@ -100,22 +107,22 @@ std::string describe_segments(const Path &path) {
   Pt start, current;
   for (const auto &cmd : path) {
     switch (cmd.type) {
-    case 'M':
-      ++figures;
-      start = cmd.p;
-      break;
-    case 'L':
-      ++lines;
-      break;
-    case 'Q':
-      ++quads;
-      break;
-    case 'C':
-      ++cubics;
-      break;
-    default:
-      // Closing draws a line, unless the figure is back at its start already
-      lines += current.x != start.x || current.y != start.y;
+      case 'M':
+        ++figures;
+        start = cmd.p;
+        break;
+      case 'L':
+        ++lines;
+        break;
+      case 'Q':
+        ++quads;
+        break;
+      case 'C':
+        ++cubics;
+        break;
+      default:
+        // Closing draws a line, unless the figure is back at its start already
+        lines += current.x != start.x || current.y != start.y;
     }
     current = cmd.type == 'Z' ? start : cmd.p;
   }
@@ -137,20 +144,20 @@ std::string escaped(std::string_view text) {
   std::string out;
   for (const char ch : text) {
     switch (ch) {
-    case '&':
-      out += "&amp;";
-      break;
-    case '<':
-      out += "&lt;";
-      break;
-    case '>':
-      out += "&gt;";
-      break;
-    case '"':
-      out += "&quot;";
-      break;
-    default:
-      out += ch;
+      case '&':
+        out += "&amp;";
+        break;
+      case '<':
+        out += "&lt;";
+        break;
+      case '>':
+        out += "&gt;";
+        break;
+      case '"':
+        out += "&quot;";
+        break;
+      default:
+        out += ch;
     }
   }
   return out;
@@ -158,16 +165,16 @@ std::string escaped(std::string_view text) {
 
 std::string_view to_string(ReportStatus status) {
   switch (status) {
-  case ReportStatus::Skipped:
-    return "skipped";
-  case ReportStatus::Clean:
-    return "clean";
-  case ReportStatus::Messy:
-    return "messy";
-  case ReportStatus::Wrong:
-    return "wrong";
-  case ReportStatus::Error:
-    return "error";
+    case ReportStatus::Skipped:
+      return "skipped";
+    case ReportStatus::Clean:
+      return "clean";
+    case ReportStatus::Messy:
+      return "messy";
+    case ReportStatus::Wrong:
+      return "wrong";
+    case ReportStatus::Error:
+      return "error";
   }
   return "";
 }
@@ -294,24 +301,30 @@ $('reset').addEventListener('click', () => setBox(initial));
 $('close').addEventListener('click', () => dialog.close());
 )";
 
-} // namespace
+}  // namespace
 
-std::string to_svg(const Case &c, const Path &result, Fill result_fill,
+std::string to_svg(const Case &c,
+                   const Path &result,
+                   Fill result_fill,
                    const std::optional<Issue> &issue) {
   const auto box = view_box(c);
-  return std::format("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"800\" "
-                     "height=\"800\" {}>\n"
-                     "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" "
-                     "fill=\"white\"/>\n{}</svg>\n",
-                     view_box_attribute(box), box.min.x, box.min.y, box.size,
-                     box.size, shapes(c, result, result_fill, issue, box.size));
+  return std::format(
+      "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"800\" "
+      "height=\"800\" {}>\n"
+      "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" "
+      "fill=\"white\"/>\n{}</svg>\n",
+      view_box_attribute(box), box.min.x, box.min.y, box.size, box.size,
+      shapes(c, result, result_fill, issue, box.size));
 }
 
-void write_html(std::ostream &out, std::string_view title, Fill result_fill,
+void write_html(std::ostream &out,
+                std::string_view title,
+                Fill result_fill,
                 std::vector<ReportRow> rows) {
   std::ranges::stable_sort(rows, std::ranges::greater{}, worst_status);
 
-  out << "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"
+  out << "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta "
+         "charset=\"utf-8\">\n"
          "<meta name=\"viewport\" content=\"width=device-width\">\n"
       << std::format("<title>Boolean cases: {}</title>\n", escaped(title))
       << "<style>" << kStyle << "</style>\n</head>\n<body>\n"
@@ -326,20 +339,20 @@ void write_html(std::ostream &out, std::string_view title, Fill result_fill,
     if (!c.about.empty()) {
       out << std::format("<p>{}</p>\n", escaped(c.about));
     }
-    out << std::format("<p>{}. a (blue): {}, {}. b (orange): {}, {}. "
-                       "Tolerance {}</p>\n<div class=\"results\">\n",
-                       escaped(c.file), describe_segments(c.a),
-                       to_string(c.fill_a), describe_segments(c.b),
-                       to_string(c.fill_b), c.tolerance);
+    out << std::format(
+        "<p>{}. a (blue): {}, {}. b (orange): {}, {}. "
+        "Tolerance {}</p>\n<div class=\"results\">\n",
+        escaped(c.file), describe_segments(c.a), to_string(c.fill_a),
+        describe_segments(c.b), to_string(c.fill_b), c.tolerance);
     for (const auto &result : row.results) {
       const auto status = to_string(result.status);
-      out << std::format("<figure class=\"{0}\"><button aria-label=\"{1} {2}\">"
-                         "<svg {3}>\n{4}</svg></button>"
-                         "<figcaption><strong>{2}</strong> {0}",
-                         status, escaped(c.name), to_string(result.op),
-                         view_box_attribute(box),
-                         shapes(c, result.path, result_fill, result.issue,
-                                box.size));
+      out << std::format(
+          "<figure class=\"{0}\"><button aria-label=\"{1} {2}\">"
+          "<svg {3}>\n{4}</svg></button>"
+          "<figcaption><strong>{2}</strong> {0}",
+          status, escaped(c.name), to_string(result.op),
+          view_box_attribute(box),
+          shapes(c, result.path, result_fill, result.issue, box.size));
       if (result.status != ReportStatus::Error &&
           result.status != ReportStatus::Skipped) {
         out << "<br>" << describe_segments(result.path);
@@ -351,8 +364,8 @@ void write_html(std::ostream &out, std::string_view title, Fill result_fill,
     }
     out << "</div>\n</section>\n";
   }
-  out << "</main>\n" << kDialog << "<script>" << kScript
-      << "</script>\n</body>\n</html>\n";
+  out << "</main>\n"
+      << kDialog << "<script>" << kScript << "</script>\n</body>\n</html>\n";
 }
 
-} // namespace boolcases
+}  // namespace boolcases

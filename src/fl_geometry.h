@@ -84,7 +84,9 @@ struct Rect {
   }
 
   /// Returns Rect with adjusted values via + operator on each correspondingly
-  [[nodiscard]] inline Rect adjusted(double left, double top, double right,
+  [[nodiscard]] inline Rect adjusted(double left,
+                                     double top,
+                                     double right,
                                      double bottom) const noexcept {
     return Rect(this->left() + left, this->top() + top, this->right() + right,
                 this->bottom() + bottom);
@@ -133,8 +135,8 @@ struct Rect {
   }
 
   /// Returns true if this intersects with other, perfect adjacency returns
-  /// false. Also false if either is flat (no width or height), so pad the bounds
-  /// of anything that may be a horizontal or vertical line.
+  /// false. Also false if either is flat (no width or height), so pad the
+  /// bounds of anything that may be a horizontal or vertical line.
   [[nodiscard]] inline bool intersects(const Rect &other) const noexcept {
     if (empty() || other.empty()) {
       return false;
@@ -188,7 +190,8 @@ static inline Point& operator/=(Point& a, const Point& b) noexcept { a.reset(a.x
 
 /// Use this to compare points known to have been rounded to nearest integer
 /// Epsilon equality
-[[nodiscard]] inline bool epsilon_equals(const Point &a, const Point &b,
+[[nodiscard]] inline bool epsilon_equals(const Point &a,
+                                         const Point &b,
                                          double eps = FL_EPSILON) {
   return epsilon_equals(a.x, b.x, eps) && epsilon_equals(a.y, b.y, eps);
 }
@@ -198,7 +201,8 @@ static inline Point& operator/=(Point& a, const Point& b) noexcept { a.reset(a.x
 ///
 /// Edges between points on the grid often pass exactly through the corner of
 /// four pixels. Without the offset they would touch all four, in no particular
-/// order. The components differ so that diagonals do not hit the corners either.
+/// order. The components differ so that diagonals do not hit the corners
+/// either.
 inline constexpr struct {
   double x = 1e-6;
   double y = 0.618e-6;
@@ -237,8 +241,10 @@ inline constexpr double kPixelReach = 0.5 + 1e-6;
 }
 
 /// Returns the squared length between points
-[[nodiscard]] inline double
-length_squared_between_points(double x0, double y0, double x1, double y1) {
+[[nodiscard]] inline double length_squared_between_points(double x0,
+                                                          double y0,
+                                                          double x1,
+                                                          double y1) {
   return length_squared(x0 - x1, y0 - y1);
 }
 
@@ -247,13 +253,16 @@ length_squared_between_points(double x0, double y0, double x1, double y1) {
   return length_squared_between_points(p0.x, p0.y, p1.x, p1.y);
 }
 
-/// Returns the squared distance between a point and the closest one on a segment
-[[nodiscard]] inline double distance_squared_to_segment(Point p, Point p0,
+/// Returns the squared distance between a point and the closest one on a
+/// segment
+[[nodiscard]] inline double distance_squared_to_segment(Point p,
+                                                        Point p0,
                                                         Point p1) {
   const auto v = p1 - p0;
   const double lengthSq = length_squared(v);
   const double t = lengthSq > 0 ? dot_product(p - p0, v) / lengthSq : 0.0;
-  return length_squared_between_points(p, lerp(p0, p1, std::clamp(t, 0.0, 1.0)));
+  return length_squared_between_points(p,
+                                       lerp(p0, p1, std::clamp(t, 0.0, 1.0)));
 }
 
 /// Returns reflection of a point across a mirror point.
@@ -277,4 +286,4 @@ length_squared_between_points(double x0, double y0, double x1, double y1) {
   return std::tie(p0.x, p0.y) < std::tie(p1.x, p1.y);
 }
 
-} // namespace flbool
+}  // namespace flbool

@@ -17,7 +17,7 @@ class InnerIterator;
 }
 
 class PathTraverser {
-public:
+ public:
   enum class Cmd {
     e_NO_OP = 0,
     e_FIRST_MOVE_TO = 1,
@@ -54,8 +54,8 @@ public:
   static void traversePath(const BLPathView &path,
                            const std::function<void(const State &)> &cbk);
 
-private:
+ private:
   std::unique_ptr<priv::InnerIterator> mImpl;
 };
 
-} // namespace testutil
+}  // namespace testutil

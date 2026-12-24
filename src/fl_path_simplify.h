@@ -27,7 +27,8 @@ namespace priv {
 /// `startT` and `endT` are the times of the quad in the curve it is a part of.
 inline void simplify_quad_to_monotonic(const Bezier2 &c,
                                        std::vector<CoordsWithT> &output,
-                                       double startT = 0.0, double endT = 1.0) {
+                                       double startT = 0.0,
+                                       double endT = 1.0) {
   // Start, up to one extremum per axis, and end
   std::array<double, 4> splits{0.0};
   size_t count = 1;
@@ -86,9 +87,12 @@ inline void simplify_quad_to_monotonic(const Bezier2 &c,
 static constexpr int kMaxCubicDepth = 12;
 
 /// Improved Cubic Approximation with Error Check via recursive algorithm
-inline void approximate_cubic_to_quads(const Bezier3 &c, double tolerance,
+inline void approximate_cubic_to_quads(const Bezier3 &c,
+                                       double tolerance,
                                        std::vector<CoordsWithT> &output,
-                                       double t0, double t1, int depth = 0) {
+                                       double t0,
+                                       double t1,
+                                       int depth = 0) {
   Point pc1 = lerp(c.m_p0, c.m_p1, 0.75);
   Point pc2 = lerp(c.m_p3, c.m_p2, 0.75);
   Point quadMid = lerp(pc1, pc2, 0.5);
@@ -113,10 +117,10 @@ inline void approximate_cubic_to_quads(const Bezier3 &c, double tolerance,
   }
 }
 
-} // namespace priv
+}  // namespace priv
 
-[[nodiscard]] inline std::vector<CoordsWithT>
-simplify_to_monotonic(const Bezier2 &input) {
+[[nodiscard]] inline std::vector<CoordsWithT> simplify_to_monotonic(
+    const Bezier2 &input) {
   std::vector<CoordsWithT> out;
   out.reserve(4);
   out.push_back(CoordsWithT::move_to(input.p0(), 0.0));
@@ -125,14 +129,15 @@ simplify_to_monotonic(const Bezier2 &input) {
 }
 
 /// @param[in] tolerance - max distance between cubic and quad approximation,
-///                        measured at the middle of each quad. The real distance
-///                        can be up to 19% larger.
-[[nodiscard]] inline std::vector<CoordsWithT>
-simplify_to_monotonic(const Bezier3 &input, double tolerance) {
+///                        measured at the middle of each quad. The real
+///                        distance can be up to 19% larger.
+[[nodiscard]] inline std::vector<CoordsWithT> simplify_to_monotonic(
+    const Bezier3 &input,
+    double tolerance) {
   std::vector<CoordsWithT> out;
   out.push_back(CoordsWithT::move_to(input.p0(), 0.0));
   priv::approximate_cubic_to_quads(input, tolerance, out, 0.0, 1.0);
   return out;
 }
 
-} // namespace flbool
+}  // namespace flbool

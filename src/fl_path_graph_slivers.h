@@ -20,7 +20,9 @@ namespace flbool {
 /// @param[in] graph - result of the operation, every edge has to have a cookie
 /// @param[in] a - path that the cookies with path id 0 refer to
 /// @param[in] b - path that the cookies with path id 1 refer to
-PathGraph remove_slivers(PathGraph graph, const RawGraph &a, const RawGraph &b,
+PathGraph remove_slivers(PathGraph graph,
+                         const RawGraph &a,
+                         const RawGraph &b,
                          const BooleanOptions &opts);
 
-} // namespace flbool
+}  // namespace flbool

@@ -34,7 +34,7 @@ struct SubSegRef {
 /// the part of a curve that a cookie refers to.
 struct PathStoreContainer {
   SnapRoundPixels::PixelSet m_pixels;
-  std::array<std::vector<Curve>, kPathCount> m_curves; ///< By path id
+  std::array<std::vector<Curve>, kPathCount> m_curves;  ///< By path id
 
   /// Every split of a curve, in the time of that curve
   std::vector<TimeRange> m_time_ranges;
@@ -45,17 +45,19 @@ struct PathStoreContainer {
 ///
 /// Only use during population of data, do not store.
 class Level1StoreBuilder {
-public:
-  Level1StoreBuilder(double precision, PathStoreContainer &origs,
+ public:
+  Level1StoreBuilder(double precision,
+                     PathStoreContainer &origs,
                      std::vector<SubSegRef> &splits)
       : m_precision(precision), m_origs(origs), m_splits(splits) {}
 
   /// @param[in] pathId - 0 or 1. Only once for each.
-  void simplify_graph_to_store(int pathId, const RawGraph &graph,
+  void simplify_graph_to_store(int pathId,
+                               const RawGraph &graph,
                                double simplifyTolerance,
                                double splitQuadTolerance);
 
-private:
+ private:
   double m_precision;
   PathStoreContainer &m_origs;
   std::vector<SubSegRef> &m_splits;
@@ -64,9 +66,10 @@ private:
 /// Stores curves as level 1 segments: lines and monotonic quads. Quads are only
 /// flattened into lines, the level 2 segments, if something is close to them.
 class EdgeStore {
-public:
+ public:
   EdgeStore(PathStoreContainer &&origs, std::vector<SubSegRef> &&lvl1)
-      : m_origs(std::move(origs)), m_lvl1(std::move(lvl1)),
+      : m_origs(std::move(origs)),
+        m_lvl1(std::move(lvl1)),
         m_flattened(m_lvl1.size()) {}
 
   // mutators
@@ -102,7 +105,7 @@ public:
   /// Part of the original curve that a cookie refers to
   std::optional<TimeRange> time_range_at(const PathCookie &cookie) const;
 
-private:
+ private:
   PathStoreContainer m_origs;
   std::vector<SubSegRef> m_lvl1;
   std::vector<SubSegRef> m_lvl2;
@@ -111,4 +114,4 @@ private:
   std::vector<IntegralInterval> m_flattened;
 };
 
-} // namespace flbool
+}  // namespace flbool

@@ -44,9 +44,9 @@ constexpr double kSameCurveEpsilonPixels = 1e-8;
 struct CurvePiece {
   NodeId mFrom = -1;
   NodeId mTo = -1;
-  Curve mCurve;     ///< The whole original curve, in the direction of the edge
-  TimeRange mRange; ///< Along `mCurve`
-  int mPathId = -1; ///< Operand that the curve belongs to
+  Curve mCurve;      ///< The whole original curve, in the direction of the edge
+  TimeRange mRange;  ///< Along `mCurve`
+  int mPathId = -1;  ///< Operand that the curve belongs to
 };
 
 CurveCtrl partControl(const Curve &curve, const TimeRange &range) {
@@ -88,13 +88,13 @@ bool isSameCurve(const CurvePiece &a, const CurvePiece &b, double pixelSize) {
 /// Consecutive edges, without other edges at the nodes between them
 struct Chain {
   std::span<CurvePiece> mPieces;
-  bool mIsLoop = false; ///< Whether it ends where it starts, at such a node
+  bool mIsLoop = false;  ///< Whether it ends where it starts, at such a node
 };
 
 /// Every edge of a graph, sorted into chains that are as long as possible
 struct ChainedPieces {
   std::vector<CurvePiece> mPieces;
-  std::vector<Chain> mChains; ///< Refer to `mPieces`
+  std::vector<Chain> mChains;  ///< Refer to `mPieces`
 };
 
 ChainedPieces findChains(const RawGraph &g,
@@ -112,7 +112,7 @@ ChainedPieces findChains(const RawGraph &g,
 
   ChainedPieces result;
   result.mPieces.reserve(
-      g.mEdges.size()); // The chains need it to stay in place
+      g.mEdges.size());  // The chains need it to stay in place
   std::vector<bool> visited(g.mEdges.size(), false);
 
   auto addChain = [&](EdgeId id, bool isLoop) {
@@ -143,11 +143,13 @@ ChainedPieces findChains(const RawGraph &g,
 /// Extends a piece along its original curve, for as long as the next pieces are
 /// part of that curve, or belong to the other path and are close to it.
 class PieceExtender {
-public:
+ public:
   PieceExtender(const CurvePiece &piece, double pixelSize)
-      : mPiece(piece), mPixelSize(pixelSize),
+      : mPiece(piece),
+        mPixelSize(pixelSize),
         mFollower(piece.mCurve, kStitchTolerancePixels * pixelSize),
-        mStart{piece.mRange.t0}, mEnd{piece.mRange.t1} {}
+        mStart{piece.mRange.t0},
+        mEnd{piece.mRange.t1} {}
 
   /// Joins the next piece, or the previous one if going back. Returns false,
   /// without a change, if that is not possible.
@@ -178,7 +180,7 @@ public:
 
   [[nodiscard]] TimeRange range() const { return {mStart.mT, mEnd.mT}; }
 
-private:
+ private:
   struct End {
     double mT;
     /// Whether the last piece is a part of the curve. Otherwise it is only
@@ -191,7 +193,8 @@ private:
   /// Sharing a node is not enough: if the operation drops the loop of a
   /// self-crossing curve, then the pieces before and after it are connected,
   /// but merging them would bring the loop back.
-  [[nodiscard]] bool isContiguous(const End &end, double t,
+  [[nodiscard]] bool isContiguous(const End &end,
+                                  double t,
                                   bool isForward) const {
     if (epsilon_equals(end.mT, t)) {
       return true;
@@ -218,14 +221,16 @@ private:
 /// Consecutive pieces of a chain that a single curve can replace
 struct Run {
   const Curve *mCurve;
-  TimeRange mRange; ///< Along `mCurve`
-  size_t mLast;     ///< Index of the last piece
+  TimeRange mRange;  ///< Along `mCurve`
+  size_t mLast;      ///< Index of the last piece
 };
 
 /// Longest run along the curve of the piece at `index`. Null if that does not
 /// reach back to `first`.
 std::optional<Run> findRunAlong(std::span<const CurvePiece> pieces,
-                                size_t index, size_t first, double pixelSize) {
+                                size_t index,
+                                size_t first,
+                                double pixelSize) {
   PieceExtender extender(pieces[index], pixelSize);
   for (size_t i = index; i > first; --i) {
     if (!extender.extend(pieces[i - 1], false)) {
@@ -240,7 +245,8 @@ std::optional<Run> findRunAlong(std::span<const CurvePiece> pieces,
 }
 
 /// Longest run that starts at `first`, along any of the curves in it
-Run findLongestRun(std::span<const CurvePiece> pieces, size_t first,
+Run findLongestRun(std::span<const CurvePiece> pieces,
+                   size_t first,
                    double pixelSize) {
   auto best = *findRunAlong(pieces, first, first, pixelSize);
 
@@ -273,8 +279,10 @@ RawGraph replaceAll(const RawGraph &g, const EdgeStore &edgeStore) {
   return result;
 }
 
-RawGraph stitchAll(const RawGraph &g, const AdjacencyLists &adjacencyLists,
-                   const EdgeStore &edgeStore, double pixelSize) {
+RawGraph stitchAll(const RawGraph &g,
+                   const AdjacencyLists &adjacencyLists,
+                   const EdgeStore &edgeStore,
+                   double pixelSize) {
   RawGraph result;
   std::vector<NodeId> nodeMap(g.mNodes.size(), -1);
   auto mapNode = [&](NodeId id) {
@@ -307,7 +315,7 @@ RawGraph stitchAll(const RawGraph &g, const AdjacencyLists &adjacencyLists,
   return result;
 }
 
-} // namespace
+}  // namespace
 
 RawGraph PathGraphCookieUtil::replaceCookies(const PathGraph &g,
                                              const EdgeStore &edgeStore,
@@ -319,4 +327,4 @@ RawGraph PathGraphCookieUtil::replaceCookies(const PathGraph &g,
   return stitchAll(g.rawGraph(), g.adjacencyLists(), edgeStore, pixelSize);
 }
 
-} // namespace flbool
+}  // namespace flbool

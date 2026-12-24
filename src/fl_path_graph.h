@@ -43,14 +43,15 @@ class PathGraph {
     bool mIsClosed = false;
   };
 
-  /// Splits the graph into paths that together have every edge once. They are all
-  /// closed if every node has as many incoming as outgoing edges.
+  /// Splits the graph into paths that together have every edge once. They are
+  /// all closed if every node has as many incoming as outgoing edges.
   [[nodiscard]] std::vector<EdgePath> findAllPaths() const;
 
   void write_to_sink(IPathSink &sink) const;
 
  private:
-  void addEdgeToAdjacencyLists(EdgeId edgeId, NodeId fromNodeId,
+  void addEdgeToAdjacencyLists(EdgeId edgeId,
+                               NodeId fromNodeId,
                                NodeId toNodeId);
 
   void regenerateAdjacencyLists();

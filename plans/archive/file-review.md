@@ -29,9 +29,10 @@ cleanup. Listed so that a file mostly comes after the ones it depends on.
         does not exist, and says asserts are always on in release. They are only
         on with `FL_ENABLE_RUNTIME_ASSERTS`.
   - [x] cleanup: :27 `handle_runtime_assert` never returns: mark `[[noreturn]]`.
-  - [ ] decide: `FL_ENABLE_RUNTIME_ASSERTS` is ON by default, so a failed assert
+  - [x] decide: `FL_ENABLE_RUNTIME_ASSERTS` is ON by default, so a failed assert
         in a release build kills the program using the library.
-        Decided: turn it off before a release, keep it ON until then.
+        Decided: turn it off before a release, keep it ON until then. Now off,
+        but the presets turn it on.
 - [x] `src/fl_math.h` (107) **V**
   - [x] cleanup: :66 `solve_quadratic` says `a != 0` is required, but callers do
         pass 0. That works (one root is infinite, the other is right) unless
@@ -412,10 +413,10 @@ Skipped: not worth a file by file review.
         `CMAKE_SOURCE_DIR` is now `PROJECT_SOURCE_DIR`.
 - [x] `tools/tester/src/CMakeLists.txt` (8)
   - note: nothing found.
-- [ ] `.clang-format` (332)
+- [x] `.clang-format` (332)
   - [x] bug: was named `.clang_format`, which clang-format does not look for.
-  - [ ] cleanup: 50 of the 53 C++ files do not match it. Reformat later:
-        doing it now would clash with other agents' work.
+  - [x] cleanup: 50 of the 53 C++ files did not match it. Reformatted, with
+        `PointerAlignment: Right` to match the code.
 - [x] `.gitignore` (3)
   - note: nothing found.
 - [x] `README.md` (0)

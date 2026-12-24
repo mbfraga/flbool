@@ -22,8 +22,9 @@ namespace IntersectUtils {
 /// pixels already, so crossings at or very near an endpoint may be missed. For
 /// the same reason there is no result for parallel segments, even if they
 /// overlap.
-[[nodiscard]] inline std::optional<Point>
-intersection_between_segments(const Segment &a, const Segment &b) {
+[[nodiscard]] inline std::optional<Point> intersection_between_segments(
+    const Segment &a,
+    const Segment &b) {
   if (equals(a.p0(), b.p0()) || equals(a.p0(), b.pn()) ||
       equals(a.pn(), b.p0()) || equals(a.pn(), b.pn())) {
     // They can only meet at the shared endpoint, or overlap
@@ -36,8 +37,8 @@ intersection_between_segments(const Segment &a, const Segment &b) {
   const auto denom_t = a11 - a10;
 
   // Parallel check. This is an area, so it also skips segments that are nearly
-  // parallel or very short. Those are at most about 1e-5 pixels apart where they
-  // cross, so rounding their endpoints is enough.
+  // parallel or very short. Those are at most about 1e-5 pixels apart where
+  // they cross, so rounding their endpoints is enough.
   if (epsilon_equals(denom_t, 0.0)) {
     return std::nullopt;
   }
@@ -69,6 +70,6 @@ intersection_between_segments(const Segment &a, const Segment &b) {
   return lerp(p0, p1, 0.5);
 }
 
-} // namespace IntersectUtils
+}  // namespace IntersectUtils
 
-} // namespace flbool
+}  // namespace flbool

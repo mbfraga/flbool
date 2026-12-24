@@ -30,14 +30,14 @@ namespace {
 /// Whether a region with this winding number is inside of the path
 bool is_inside(int winding, WindingOperator windingOperator) {
   switch (windingOperator) {
-  case WindingOperator::NonZero:
-    return winding != 0;
-  case WindingOperator::EvenOdd:
-    return (winding & 1) != 0;
-  case WindingOperator::Positive:
-    return winding > 0;
-  case WindingOperator::Negative:
-    return winding < 0;
+    case WindingOperator::NonZero:
+      return winding != 0;
+    case WindingOperator::EvenOdd:
+      return (winding & 1) != 0;
+    case WindingOperator::Positive:
+      return winding > 0;
+    case WindingOperator::Negative:
+      return winding < 0;
   }
   return false;
 }
@@ -46,16 +46,16 @@ bool is_inside(int winding, WindingOperator windingOperator) {
 /// each path
 bool is_in_result(bool inA, bool inB, BooleanOperator booleanOperator) {
   switch (booleanOperator) {
-  case BooleanOperator::Union:
-    return inA || inB;
-  case BooleanOperator::Intersection:
-    return inA && inB;
-  case BooleanOperator::Exclusion:
-    return inA != inB;
-  case BooleanOperator::AWithoutB:
-    return inA && !inB;
-  case BooleanOperator::BWithoutA:
-    return inB && !inA;
+    case BooleanOperator::Union:
+      return inA || inB;
+    case BooleanOperator::Intersection:
+      return inA && inB;
+    case BooleanOperator::Exclusion:
+      return inA != inB;
+    case BooleanOperator::AWithoutB:
+      return inA && !inB;
+    case BooleanOperator::BWithoutA:
+      return inB && !inA;
   }
   return false;
 }
@@ -66,7 +66,7 @@ bool is_in_result(bool inA, bool inB, BooleanOperator booleanOperator) {
 /// after their segment. So only pointers are sorted, and windings are kept in
 /// separate arrays that are fast to sum.
 class SweepStatus {
-public:
+ public:
   using SweepEvent = StableSnapRound::SweepEvent;
 
   /// Adds a left event, which has to outlive the status
@@ -147,29 +147,30 @@ public:
     }
 
     // The result has an edge if only one side of the segments is inside of it
-    const bool in0 = is_in_result(is_inside(wa0, opts.m_winding_opA),
-                                  is_inside(wb0, opts.m_winding_opB),
-                                  opts.m_operator);
-    const bool in1 = is_in_result(is_inside(wa1, opts.m_winding_opA),
-                                  is_inside(wb1, opts.m_winding_opB),
-                                  opts.m_operator);
+    const bool in0 =
+        is_in_result(is_inside(wa0, opts.m_winding_opA),
+                     is_inside(wb0, opts.m_winding_opB), opts.m_operator);
+    const bool in1 =
+        is_in_result(is_inside(wa1, opts.m_winding_opA),
+                     is_inside(wb1, opts.m_winding_opB), opts.m_operator);
 
     return {!in0 && in1, in0 && !in1};
   }
 
-private:
+ private:
   static bool is_before(const SweepEvent *a, const SweepEvent *b) {
     return SweepEvent::StatusCompare{}(*a, *b);
   }
 
   std::vector<const SweepEvent *> m_events;
-  std::vector<int> m_windings_a; ///< 0 for segments of path B
-  std::vector<int> m_windings_b; ///< 0 for segments of path A
+  std::vector<int> m_windings_a;  ///< 0 for segments of path B
+  std::vector<int> m_windings_b;  ///< 0 for segments of path A
 };
 
-} // namespace
+}  // namespace
 
-EdgeStore create_edge_store(const RawGraph &a, const RawGraph &b,
+EdgeStore create_edge_store(const RawGraph &a,
+                            const RawGraph &b,
                             const BooleanOptions &opts) {
   PathStoreContainer container;
   std::vector<SubSegRef> lvl1_segments;
@@ -249,12 +250,12 @@ PathGraph sweep(const std::vector<StableSnapRound::SweepEvent> &queue,
         cookie.m_reverse = segment.m_original_is_reverse;
 
         if (inc) {
-          graph.connectNodes(
-              fromId, toId, CurveCtrl::make_cookie(std::move(cookie)));
+          graph.connectNodes(fromId, toId,
+                             CurveCtrl::make_cookie(std::move(cookie)));
         } else {
           cookie.m_reverse = !cookie.m_reverse;
-          graph.connectNodes(
-              toId, fromId, CurveCtrl::make_cookie(std::move(cookie)));
+          graph.connectNodes(toId, fromId,
+                             CurveCtrl::make_cookie(std::move(cookie)));
         }
       }
 
@@ -266,7 +267,8 @@ PathGraph sweep(const std::vector<StableSnapRound::SweepEvent> &queue,
   return graph;
 }
 
-RawGraph boolean_op(const RawGraph &a, const RawGraph &b,
+RawGraph boolean_op(const RawGraph &a,
+                    const RawGraph &b,
                     const BooleanOptions &opts) {
   // If only one is empty, the operator still decides what is left of the other
   if (a.mEdges.empty() && b.mEdges.empty()) {
@@ -287,13 +289,14 @@ RawGraph boolean_op(const RawGraph &a, const RawGraph &b,
 }
 
 BooleanStatus boolean_op(std::vector<const IPathSource *> paths,
-                         BooleanOptions opts, IPathSink *result) {
+                         BooleanOptions opts,
+                         IPathSink *result) {
   if (!result) {
     return BooleanStatus::NoResult;
   }
 
-  // Written so that NaN is rejected too. The inverse of the snap round tolerance
-  // is infinite if it is too small.
+  // Written so that NaN is rejected too. The inverse of the snap round
+  // tolerance is infinite if it is too small.
   if (!(opts.m_snap_round_tolerance > 0) ||
       !std::isfinite(opts.m_snap_round_tolerance) ||
       !std::isfinite(1.0 / opts.m_snap_round_tolerance) ||
@@ -338,4 +341,4 @@ BooleanStatus boolean_op(std::vector<const IPathSource *> paths,
   return BooleanStatus::Ok;
 }
 
-} // namespace flbool
+}  // namespace flbool

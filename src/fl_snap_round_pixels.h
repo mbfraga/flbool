@@ -37,7 +37,7 @@ static constexpr double kPinEpsilon = 1e-8;
   return epsilon_equals(snapped, scaled, kPinEpsilon);
 }
 
-} // namespace priv
+}  // namespace priv
 
 /// Datastructure and algorithms to manage pixels in SnapRound algorithm
 ///
@@ -85,6 +85,6 @@ inline void sortAndPrune(PixelSet &set) {
   std::swap(set.m_pins, newPins);
 }
 
-} // namespace SnapRoundPixels
+}  // namespace SnapRoundPixels
 
-} // namespace flbool
+}  // namespace flbool

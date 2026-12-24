@@ -29,7 +29,8 @@ TEST_CASE("[edge_sweep_event] equal segments are sorted by their source") {
           CAPTURE(reverseSecond);
           CAPTURE(left);
           // `seg` starts at its left point, so its reverse has to be flipped
-          const auto a = Event::create_event(first, {}, 1, reverseFirst == left);
+          const auto a =
+              Event::create_event(first, {}, 1, reverseFirst == left);
           const auto b =
               Event::create_event(second, {}, 2, reverseSecond == left);
           REQUIRE(a.m_left == b.m_left);

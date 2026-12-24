@@ -15,7 +15,7 @@
 namespace {
 
 class SourceBLPath : public flbool::IPathSource {
-public:
+ public:
   SourceBLPath(const BLPath &path) : m_path(path) {}
   ~SourceBLPath() override {};
 
@@ -25,41 +25,42 @@ public:
     testutil::PathTraverser::traversePath(
         m_path.view(), [&sink](const testutil::PathTraverser::State &state) {
           switch (state.mCmd) {
-          case testutil::PathTraverser::Cmd::e_FIRST_MOVE_TO: {
-          case testutil::PathTraverser::Cmd::e_MOVE_TO: {
-            sink.move_to(state.mP0.x, state.mP0.y);
-            break;
-          }
-          case testutil::PathTraverser::Cmd::e_LINE_TO: {
-            sink.line_to(state.mP1.x, state.mP1.y);
-            break;
-          }
-          case testutil::PathTraverser::Cmd::e_QUAD_TO: {
-            sink.quad_to(state.mP1.x, state.mP1.y, state.mP2.x, state.mP2.y);
-            break;
-          }
-          case testutil::PathTraverser::Cmd::e_CUBIC_TO: {
-            sink.cubic_to(state.mP1.x, state.mP1.y, state.mP2.x, state.mP2.y,
-                          state.mP3.x, state.mP3.y);
-            break;
-          }
-          case testutil::PathTraverser::Cmd::e_CLOSE: {
-            sink.close();
-            break;
-          }
-          default:
-            break;
-          }
+            case testutil::PathTraverser::Cmd::e_FIRST_MOVE_TO: {
+              case testutil::PathTraverser::Cmd::e_MOVE_TO: {
+                sink.move_to(state.mP0.x, state.mP0.y);
+                break;
+              }
+              case testutil::PathTraverser::Cmd::e_LINE_TO: {
+                sink.line_to(state.mP1.x, state.mP1.y);
+                break;
+              }
+              case testutil::PathTraverser::Cmd::e_QUAD_TO: {
+                sink.quad_to(state.mP1.x, state.mP1.y, state.mP2.x,
+                             state.mP2.y);
+                break;
+              }
+              case testutil::PathTraverser::Cmd::e_CUBIC_TO: {
+                sink.cubic_to(state.mP1.x, state.mP1.y, state.mP2.x,
+                              state.mP2.y, state.mP3.x, state.mP3.y);
+                break;
+              }
+              case testutil::PathTraverser::Cmd::e_CLOSE: {
+                sink.close();
+                break;
+              }
+              default:
+                break;
+            }
           }
         });
   }
 
-private:
+ private:
   BLPath m_path;
 };
 
 class SinkBLPath : public flbool::IPathSink {
-public:
+ public:
   SinkBLPath(BLPath &path) : m_path(path) {}
   ~SinkBLPath() override {};
 
@@ -68,25 +69,30 @@ public:
   void quad_to(double c0x, double c0y, double x, double y) override {
     m_path.quad_to(c0x, c0y, x, y);
   }
-  void cubic_to(double c0x, double c0y, double c1x, double c1y, double x,
+  void cubic_to(double c0x,
+                double c0y,
+                double c1x,
+                double c1y,
+                double x,
                 double y) override {
     m_path.cubic_to(c0x, c0y, c1x, c1y, x, y);
   }
   void close() override { m_path.close(); }
 
-private:
+ private:
   BLPath &m_path;
 };
 
 void drawCurves(const std::vector<std::string> svgs,
-                const std::string &filename, int w = 800, int h = 600) {
-
+                const std::string &filename,
+                int w = 800,
+                int h = 600) {
   BLImage img(w, h, BL_FORMAT_PRGB32);
 
   {
     BLContext ctx(img);
 
-    ctx.set_fill_style(BLRgba32(0xFFFFFFFF)); // white background
+    ctx.set_fill_style(BLRgba32(0xFFFFFFFF));  // white background
     ctx.fill_all();
 
     ctx.set_stroke_width(2.0);
@@ -122,13 +128,12 @@ void drawCurves(const std::vector<std::string> svgs,
 
 template <bool Circle>
 void drawOverlapping(const std::string &filename, int w = 800, int h = 600) {
-
   BLImage img(w, h, BL_FORMAT_PRGB32);
 
   {
     BLContext ctx(img);
 
-    ctx.set_fill_style(BLRgba32(0xFFFFFFFF)); // white background
+    ctx.set_fill_style(BLRgba32(0xFFFFFFFF));  // white background
     ctx.fill_all();
 
     std::vector<std::unique_ptr<SourceBLPath>> sources;
@@ -183,7 +188,7 @@ void drawColors(const std::string &filename) {
   }
 }
 
-} // namespace
+}  // namespace
 
 int main() {
   drawColors("colors");

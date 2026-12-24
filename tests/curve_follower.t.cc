@@ -18,7 +18,7 @@ Curve moved(const Curve &curve, double y) {
   return Curve::make_cubic(c.p0() + by, c.p1() + by, c.p2() + by, c.pn() + by);
 }
 
-} // namespace
+}  // namespace
 
 TEST_CASE("[curve_follower] pieces of the curve itself") {
   for (const auto &curve :

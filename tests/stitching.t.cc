@@ -25,7 +25,8 @@ namespace {
 /// grid, plus one for rounding
 constexpr double kMaxDrift = 0.05;
 
-template <typename Fn> TestPath transformed(TestPath path, Fn fn) {
+template <typename Fn>
+TestPath transformed(TestPath path, Fn fn) {
   for (auto &cmd : path.cmds) {
     for (Pt *p : {&cmd.c0, &cmd.c1, &cmd.p}) {
       *p = fn(*p);
@@ -62,44 +63,46 @@ TestPath split(const TestPath &path, double t) {
   };
   for (const auto &c : path.cmds) {
     switch (c.type) {
-    case 'M':
-      out.move_to(c.p.x, c.p.y);
-      start = c.p;
-      break;
-    case 'L':
-      addLine(c.p);
-      break;
-    case 'Q': {
-      const auto a = mix(cur, c.c0);
-      const auto b = mix(c.c0, c.p);
-      const auto mid = mix(a, b);
-      out.quad_to(a.x, a.y, mid.x, mid.y);
-      out.quad_to(b.x, b.y, c.p.x, c.p.y);
-      break;
-    }
-    case 'C': {
-      const auto a = mix(cur, c.c0);
-      const auto b = mix(c.c0, c.c1);
-      const auto d = mix(c.c1, c.p);
-      const auto ab = mix(a, b);
-      const auto bd = mix(b, d);
-      const auto mid = mix(ab, bd);
-      out.cubic_to(a.x, a.y, ab.x, ab.y, mid.x, mid.y);
-      out.cubic_to(bd.x, bd.y, d.x, d.y, c.p.x, c.p.y);
-      break;
-    }
-    default:
-      if (cur.x != start.x || cur.y != start.y) {
-        addLine(start);
+      case 'M':
+        out.move_to(c.p.x, c.p.y);
+        start = c.p;
+        break;
+      case 'L':
+        addLine(c.p);
+        break;
+      case 'Q': {
+        const auto a = mix(cur, c.c0);
+        const auto b = mix(c.c0, c.p);
+        const auto mid = mix(a, b);
+        out.quad_to(a.x, a.y, mid.x, mid.y);
+        out.quad_to(b.x, b.y, c.p.x, c.p.y);
+        break;
       }
-      out.close();
+      case 'C': {
+        const auto a = mix(cur, c.c0);
+        const auto b = mix(c.c0, c.c1);
+        const auto d = mix(c.c1, c.p);
+        const auto ab = mix(a, b);
+        const auto bd = mix(b, d);
+        const auto mid = mix(ab, bd);
+        out.cubic_to(a.x, a.y, ab.x, ab.y, mid.x, mid.y);
+        out.cubic_to(bd.x, bd.y, d.x, d.y, c.p.x, c.p.y);
+        break;
+      }
+      default:
+        if (cur.x != start.x || cur.y != start.y) {
+          addLine(start);
+        }
+        out.close();
     }
     cur = c.type == 'Z' ? start : c.p;
   }
   return out;
 }
 
-TestPath run(const TestPath &a, const TestPath &b, BooleanOperator op,
+TestPath run(const TestPath &a,
+             const TestPath &b,
+             BooleanOperator op,
              bool stitch = true) {
   BooleanOptions opts;
   opts.m_operator = op;
@@ -143,7 +146,7 @@ double length(const Lines &lines) {
 /// Number of lines of `from` that start further than `kMaxDrift` from `to`
 int strayCount(const Lines &from, const Lines &to) {
   int strays = 0;
-  size_t last = 0; // The next point is most likely close to the same line
+  size_t last = 0;  // The next point is most likely close to the same line
   for (const auto &line : from) {
     size_t tried = 0;
     while (tried < to.size() && !isNear(to[last], line.first, kMaxDrift)) {
@@ -185,8 +188,8 @@ std::vector<Shape> shapes() {
 
 /// Limits for shapes that almost overlap
 struct Limits {
-  int segments; ///< Of the union and of the intersection
-  int figures;  ///< Of the others. Slivers, so 0 is best
+  int segments;  ///< Of the union and of the intersection
+  int figures;   ///< Of the others. Slivers, so 0 is best
 };
 
 /// Counts depend on how coordinates round, so this tries several positions
@@ -235,14 +238,17 @@ void checkSameOutline(const TestPath &a, const TestPath &b, bool slivers) {
   }
 }
 
-} // namespace
+}  // namespace
 
-// The limits are a bit above the counts at the time of writing, which are noisy.
+// The limits are a bit above the counts at the time of writing, which are
+// noisy.
 TEST_CASE("[stitching] number of pieces if shapes almost overlap") {
   for (const auto &[name, shape] : shapes()) {
     CAPTURE(name);
 
-    SUBCASE("same shape") { checkCounts(shape, shape, {5, 0}); }
+    SUBCASE("same shape") {
+      checkCounts(shape, shape, {5, 0});
+    }
     SUBCASE("split in the middle") {
       checkCounts(shape, split(shape, 0.5), {10, 0});
     }
@@ -319,11 +325,12 @@ TEST_CASE("[stitching] a dropped loop does not come back") {
   REQUIRE(isInside(flatten(path), base));
   REQUIRE(isInside(flatten(path), loop));
 
-  for (const auto &other :
-       {rect(200, 200, 10, 10), path, moved(path, 0.005, 0), split(path, 0.3)}) {
+  for (const auto &other : {rect(200, 200, 10, 10), path, moved(path, 0.005, 0),
+                            split(path, 0.3)}) {
     int bases = 0;
     int loops = 0;
-    for (auto winding : {WindingOperator::Positive, WindingOperator::Negative}) {
+    for (auto winding :
+         {WindingOperator::Positive, WindingOperator::Negative}) {
       BooleanOptions opts;
       opts.m_winding_opA = opts.m_winding_opB = winding;
       TestPath result;
@@ -348,8 +355,8 @@ TEST_CASE("[stitching] thin shapes are kept") {
   hairpin.close();
 
   const auto far = rect(200, 200, 10, 10);
-  for (const auto &shape :
-       {hairpin, rect(0, 0, 100, 0.03), polygon({{0, 0}, {100, 0}, {0, 0.03}})}) {
+  for (const auto &shape : {hairpin, rect(0, 0, 100, 0.03),
+                            polygon({{0, 0}, {100, 0}, {0, 0.03}})}) {
     const double expectedArea = area(flatten(shape));
     for (auto op : {BooleanOperator::Union, BooleanOperator::Exclusion,
                     BooleanOperator::AWithoutB}) {
