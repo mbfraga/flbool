@@ -14,32 +14,32 @@
 
 #if defined(_MSC_VER)
 #include <intrin.h>
-#define DEBUG_BREAK() __debugbreak()
+#define FL_DEBUG_BREAK() __debugbreak()
 #elif defined(__GNUC__) || defined(__clang__)
-#define DEBUG_BREAK() __builtin_trap()
+#define FL_DEBUG_BREAK() __builtin_trap()
 #else
 #include <csignal>
-#define DEBUG_BREAK() std::raise(SIGTRAP)
+#define FL_DEBUG_BREAK() std::raise(SIGTRAP)
 #endif
 
 namespace flbool::priv {
 
-inline void handle_runtime_assert(std::string_view expression,
-                                  std::string_view file, int line,
-                                  std::string_view message) {
+[[noreturn]] inline void handle_runtime_assert(std::string_view expression,
+                                               std::string_view file, int line,
+                                               std::string_view message) {
   std::cerr << "Assertion Failed: " << expression << "\n"
             << "Message:  " << (message.empty() ? "None" : message) << "\n"
             << "Location: " << file << ":" << line << "\n" << std::flush;
 
-  DEBUG_BREAK();
-  std::abort();  //< Fallback to DEBUG_BREAK
+  FL_DEBUG_BREAK();
+  std::abort();  //< Fallback to FL_DEBUG_BREAK
 }
 
-}  // namespace flbool
+}  // namespace flbool::priv
 
-#define GET_ASSERT_MACRO(_1, _2, NAME, ...) NAME
+#define FL_GET_ASSERT_MACRO(_1, _2, NAME, ...) NAME
 
-#define ASSERT_NO_MSG(expression)                                        \
+#define FL_ASSERT_NO_MSG(expression)                                     \
   do {                                                                   \
     if (!(expression)) {                                                 \
       flbool::priv::handle_runtime_assert(#expression, __FILE__,         \
@@ -47,7 +47,7 @@ inline void handle_runtime_assert(std::string_view expression,
     }                                                                    \
   } while (false)
 
-#define ASSERT_WITH_MSG(expression, message)                             \
+#define FL_ASSERT_WITH_MSG(expression, message)                          \
   do {                                                                   \
     if (!(expression)) {                                                 \
       flbool::priv::handle_runtime_assert(#expression, __FILE__,         \
@@ -55,16 +55,17 @@ inline void handle_runtime_assert(std::string_view expression,
     }                                                                    \
   } while (false)
 
-///  An assertion that is active in both Debug and Release builds.
-///  Its halting behavior can be configured at runtime with
-///  set_runtime_assert_halt().
+///  An assertion that prints a message and stops the program on failure.
+///  Active in debug builds, and in release builds if FL_ENABLE_RUNTIME_ASSERTS
+///  is defined. Otherwise the expression is not evaluated.
 ///
 ///  @param expression The boolean expression to check.
 ///  @param ... An optional message (string literal or std::string_view) to
 ///  print on failure.
-#define FL_ASSERT(...) \
-  GET_ASSERT_MACRO(__VA_ARGS__, ASSERT_WITH_MSG, ASSERT_NO_MSG)(__VA_ARGS__)
+#define FL_ASSERT(...)                                                   \
+  FL_GET_ASSERT_MACRO(__VA_ARGS__, FL_ASSERT_WITH_MSG,                   \
+                      FL_ASSERT_NO_MSG)(__VA_ARGS__)
 
 #else
-#define FL_ASSERT(...) ((void)0);
+#define FL_ASSERT(...) ((void)0)
 #endif

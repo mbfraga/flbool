@@ -12,18 +12,32 @@ cleanup. Listed so that a file mostly comes after the ones it depends on.
 
 ## 1. Foundations
 
-- [ ] `src/fl_types.h` (41) **V**
-  - [ ] cleanup: :25 `FL_NOOP` is never used.
-  - [ ] cleanup: :37 `e_FL_END_BRANCH` is never returned or handled. The only
+- [x] `src/fl_types.h` (41) **V**
+  - [x] cleanup: :25 `FL_NOOP` is never used.
+  - [x] cleanup: :37 `e_FL_END_BRANCH` is never returned or handled. The only
         user, `PathGraph::forEachNode`, is a flat loop with no branches.
-  - [ ] cleanup: :29-34 the comment describes a recursive visit that does not
+  - [x] cleanup: :29-34 the comment describes a recursive visit that does not
         exist, and has typos ("vist", "not further"; :24 "succes").
-  - [ ] cleanup: :8 `<stdint.h>` should be `<cstdint>`; :42 no newline at end of
+  - [x] cleanup: :8 `<stdint.h>` should be `<cstdint>`; :42 no newline at end of
         file or namespace comment.
-- [ ] `src/fl_assert.h` (70) **V**
+- [x] `src/fl_assert.h` (70) **V**
+  - [x] bug: :69 the disabled `FL_ASSERT` ends in `;`, so
+        `if (x) FL_ASSERT(y); else ...` does not compile with asserts off.
+  - [x] cleanup: :40-56 `GET_ASSERT_MACRO`, `ASSERT_NO_MSG`, `ASSERT_WITH_MSG` and
+        `DEBUG_BREAK` have no `FL_` prefix and can clash with other macros.
+  - [x] cleanup: :58-60 the comment mentions `set_runtime_assert_halt()`, which
+        does not exist, and says asserts are always on in release. They are only
+        on with `FL_ENABLE_RUNTIME_ASSERTS`.
+  - [x] cleanup: :27 `handle_runtime_assert` never returns: mark `[[noreturn]]`.
+  - [ ] decide: `FL_ENABLE_RUNTIME_ASSERTS` is ON by default, so a failed assert
+        in a release build kills the program using the library.
+        Still ON; suggested turning it off before a release.
 - [ ] `src/fl_math.h` (107) **V**
 - [ ] `src/fl_flags.h` (138) **V**
 - [ ] `src/fl_geometry.h` (267) **V**
+  - [x] bug: :264 `std::tie` without `<tuple>`. With `-DNDEBUG` and asserts off
+        the library does not compile; otherwise `<iostream>` in `fl_assert.h`
+        hides it. `fl_curve_base_types.h:38` has the same problem.
 
 ## 2. Curves
 
@@ -62,6 +76,8 @@ cleanup. Listed so that a file mostly comes after the ones it depends on.
 
 - [ ] `src/fl_path_graph_cookie_util.h` (25)
 - [ ] `src/fl_path_graph_cookie_util.cc` (645): commented-out partial-match stitching
+  - [ ] bug?: :450 `FL_ASSERT(true)` never fires, probably meant `false`. Check
+        whether the branch is reachable first.
 - [ ] `src/fl_boolean_op_priv.h` (17)
 - [ ] `src/fl_boolean_op.cc` (316)
 
