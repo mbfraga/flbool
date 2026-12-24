@@ -4,8 +4,8 @@ Recorded 2026-12-23 against `104f313`. Line numbers refer to that commit.
 
 **Status (2026-12-23):** checked items are fixed. All the random pairs in the
 table below now give 0 bad, as do 4800 more pairs with other seeds and point
-counts. The conformance cases (`conformance/`) have no wrong results. Nothing
-is open.
+counts. The conformance cases (`conformance/`) have no wrong results. Only the
+flatten tolerance under Performance is open.
 
 **How these were found.** A probe ran the public `boolean_op` on random shape
 pairs with all 5 operators and default options, and compared nonzero
@@ -148,8 +148,24 @@ Union of two random paths, in ms:
 | Polygon, 300             |    863 |  88 |
 | Quads, 75 (37 curves)    |    785 | 434 |
 
-What is left: for polygons, mostly `create_sweep_event_queue`, which checks every
-magnet in the x range of a segment. For quads, mostly finding intersections.
+Quads were then sped up further, with identical output. Each flattened quad was
+tested against every segment of the others, but monotonic runs can be skipped by
+their bounds (`intersect_monotonic_runs`). Union, default options, in ms:
+
+| Random paths               | Before | Now | Flatten tolerance 0.5 |
+|----------------------------|-------:|----:|----------------------:|
+| 37 quads, 200 units wide   |    578 |  29 |                     6 |
+| 37 quads, 1000 units wide  |    413 |  59 |                     9 |
+| 200 short quads            |    258 |  84 |                    11 |
+| 20 cubics                  |     24 |  16 |                     3 |
+
+What is left: mostly `create_sweep_event_queue`. For polygons, it checks every
+magnet in the x range of a segment. For quads, it is the number of segments.
+
+- [ ] `m_flatten_tolerance` is in snap rounding pixels, unlike the simplify and
+      split tolerances. So the default of 0.01 is 1e-4 units, far finer than the
+      rounding itself (up to half a pixel). Decide on the unit and the default;
+      this changes the output slightly.
 
 ## Tests
 

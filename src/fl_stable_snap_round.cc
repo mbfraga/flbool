@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <set> // Only for the disabled kNewCreateIntersectionsAlgo
+#include <span>
 
 namespace flbool {
 
@@ -116,6 +117,61 @@ create_intersection_queue(const std::vector<SubSegRef> &lvl1_segments) {
   return events;
 }
 
+/// The segments that a level 1 segment is made of: itself if it is a line, or
+/// the flattened ones if it is a quad (none if it was not flattened)
+static std::span<const SubSegRef> flattened_run(const SubSegRef &seg,
+                                                const EdgeStore &edgeStore) {
+  if (seg.mSegment.is_line()) {
+    return {&seg, 1};
+  }
+  if (seg.mInterval.is_empty()) {
+    return {};
+  }
+  // Segments of a quad are stored consecutively
+  return {edgeStore.get_split_segment_at(int(seg.mInterval.start())),
+          size_t(seg.mInterval.end() - seg.mInterval.start())};
+}
+
+/// Intersects two chains of connected lines that are monotonic in x and y.
+///
+/// Any part of such a chain is bounded by its first and last point, so parts
+/// that are too far apart can be skipped without looking at their segments.
+static void intersect_monotonic_runs(std::span<const SubSegRef> a,
+                                     std::span<const SubSegRef> b,
+                                     std::vector<Point> &outputIntersections) {
+  if (a.empty() || b.empty()) {
+    return;
+  }
+
+  // The margin allows for endpoints that were moved to a pin. It is also needed
+  // because an empty Rect, so that of an axis-aligned line, intersects nothing.
+  auto bounds = [](std::span<const SubSegRef> run) {
+    static constexpr double kMargin = 1e-6;
+    return Rect::make_from_corners(run.front().mSegment.p0(),
+                                   run.back().mSegment.pn())
+        .adjusted(-kMargin, -kMargin, kMargin, kMargin);
+  };
+  if (!bounds(a).intersects(bounds(b))) {
+    return;
+  }
+
+  if (a.size() == 1 && b.size() == 1) {
+    if (auto pt = IntersectUtils::intersection_between_segments(
+            *a.front().mSegment.as_line(), *b.front().mSegment.as_line())) {
+      outputIntersections.push_back(*pt);
+    }
+    return;
+  }
+
+  // Halve the longest one
+  if (a.size() < b.size()) {
+    std::swap(a, b);
+  }
+  const auto half = a.size() / 2;
+  intersect_monotonic_runs(a.first(half), b, outputIntersections);
+  intersect_monotonic_runs(a.subspan(half), b, outputIntersections);
+}
+
 /// Keys are indices of level 1 segments
 void check_and_intersect(int a_key, int b_key, double flatten_tolerance, EdgeStore &edgeStore,
                          std::vector<Point> &outputIntersections) {
@@ -138,53 +194,21 @@ void check_and_intersect(int a_key, int b_key, double flatten_tolerance, EdgeSto
       outputIntersections.push_back(*pt);
     }
   }
-  // 3. Case: Line vs Quad (or vice-versa)
+  // 3. Case: at least one quad
   //
-  // The quad has to be flattened, and intersected as such: only the flattened
+  // Quads have to be flattened, and intersected as such: only the flattened
   // sub-segments (or the chord, if never flattened) make it into the sweep
   // events, so a point on the true curve may miss their pixels.
-  else if (maybeLineA || maybeLineB) {
-    const auto &line = maybeLineA ? *maybeLineA : *maybeLineB;
-    const auto quadKey = maybeLineA ? b_key : a_key;
-
-    const auto *quadInfo =
-        edgeStore.split_and_cache_quad_at(quadKey, flatten_tolerance);
-    if (!quadInfo) {
-      return;
-    }
-
-    for (auto i = quadInfo->mInterval.start(); i < quadInfo->mInterval.end();
-         ++i) {
-      const auto *sub = edgeStore.get_split_segment_at(int(i));
-      if (auto pt = IntersectUtils::intersection_between_segments(
-              *sub->mSegment.as_line(), line)) {
-        outputIntersections.push_back(*pt);
-      }
-    }
-  }
-  // 4. Case: Quad vs Quad
-  // It is theoretically not hard to calculate intersections of quads, but we
-  // still need split the edgeStore reference for future referencing
   else {
-    // Flatten quads and find intersections
-    auto segInfoA = edgeStore.split_and_cache_quad_at(size_t(a_key),
-                                                      flatten_tolerance);
-    auto segInfoB = edgeStore.split_and_cache_quad_at(size_t(b_key),
-                                                      flatten_tolerance);
+    const auto *infoA =
+        edgeStore.split_and_cache_quad_at(a_key, flatten_tolerance);
+    const auto *infoB =
+        edgeStore.split_and_cache_quad_at(b_key, flatten_tolerance);
 
-    if (segInfoA && segInfoB) {
-      for (auto i = segInfoA->mInterval.m_start; i < segInfoA->mInterval.m_end;
-           ++i) {
-        const auto &subA = edgeStore.get_split_segment_at(i);
-        for (auto j = segInfoB->mInterval.m_start;
-             j < segInfoB->mInterval.m_end; ++j) {
-          const auto &subB = edgeStore.get_split_segment_at(j);
-          if (auto pt = IntersectUtils::intersection_between_segments(
-                  *subA->mSegment.as_line(), *subB->mSegment.as_line())) {
-            outputIntersections.push_back(*pt);
-          }
-        }
-      }
+    if (infoA && infoB) {
+      intersect_monotonic_runs(flattened_run(*infoA, edgeStore),
+                               flattened_run(*infoB, edgeStore),
+                               outputIntersections);
     }
   }
 }

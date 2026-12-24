@@ -205,3 +205,19 @@ TEST_CASE("[snapround][segments] crowded polygons off the grid") {
 TEST_CASE("[snapround][segments] crowded quads") {
   checkRandomPairs(6, 30, 1, 100, true);
 }
+
+TEST_CASE("[snapround][segments] quads and axis-aligned lines") {
+  // The bounds of these lines are empty, but they still intersect
+  for (unsigned seed = 1; seed <= 100; ++seed) {
+    CAPTURE(seed);
+    std::mt19937 rng(seed);
+    const auto quads = randomFigure(rng, 6, 30, 1, true);
+    const auto corners = randomFigure(rng, 2, 30, 1).pts;
+    const Figure rect({corners[0],
+                       {corners[1].x, corners[0].y},
+                       corners[1],
+                       {corners[0].x, corners[1].y}});
+    CHECK(badContacts(roundedSegments(quads, rect)) == 0);
+    CHECK(openFigures(quads, rect) == 0);
+  }
+}
