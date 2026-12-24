@@ -248,22 +248,22 @@ TEST_CASE("[stitching] number of pieces if shapes almost overlap") {
       checkCounts(shape, split(shape, 0.5), {10, 0});
     }
     SUBCASE("split elsewhere") {
-      checkCounts(shape, split(shape, 0.3), {180, 180});
+      checkCounts(shape, split(shape, 0.3), {12, 180});
     }
     SUBCASE("both split") {
-      checkCounts(split(shape, 0.3), split(shape, 0.6), {110, 110});
+      checkCounts(split(shape, 0.3), split(shape, 0.6), {12, 110});
     }
     SUBCASE("moved by much less than a pixel") {
-      checkCounts(shape, moved(shape, 1e-4, 0), {15, 10});
+      checkCounts(shape, moved(shape, 1e-4, 0), {6, 10});
     }
     SUBCASE("moved by less than a pixel") {
-      checkCounts(shape, moved(shape, 1e-3, 0), {40, 30});
+      checkCounts(shape, moved(shape, 1e-3, 0), {6, 30});
     }
     SUBCASE("moved by a pixel") {
-      checkCounts(shape, moved(shape, 1e-2, 0), {220, 380});
+      checkCounts(shape, moved(shape, 1e-2, 0), {6, 380});
     }
     SUBCASE("moved by a few pixels") {
-      checkCounts(shape, moved(shape, 0.05, 0), {45, 60});
+      checkCounts(shape, moved(shape, 0.05, 0), {12, 60});
     }
   }
 }
@@ -272,7 +272,7 @@ TEST_CASE("[stitching] number of pieces of a circle and a rotated one") {
   const auto shape = circle(0, 0, 80);
   for (double degrees : {1.0, 5.0, 30.0, 45.0}) {
     CAPTURE(degrees);
-    checkCounts(shape, rotated(shape, degrees), {170, 220});
+    checkCounts(shape, rotated(shape, degrees), {12, 220});
   }
 }
 
@@ -294,6 +294,15 @@ TEST_CASE("[stitching] joining does not move the outline") {
     }
     SUBCASE("almost the same cubics") {
       const auto a = random.curves(2, true);
+      checkSameOutline(a, moved(split(a, 0.3), 0.005, 0), true);
+    }
+    SUBCASE("almost the same quads") {
+      const auto a = random.curves(3, false);
+      checkSameOutline(a, rotated(a, 0.005), true);
+    }
+    SUBCASE("almost the same small cubics") {
+      // About 2 units, so 200 pixels
+      const auto a = scaled(random.curves(2, true), 0.01);
       checkSameOutline(a, moved(split(a, 0.3), 0.005, 0), true);
     }
   }

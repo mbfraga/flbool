@@ -4,6 +4,7 @@ add_executable(test_flbool
     main.cc
     boolean_op_winding.t.cc
     boolean_ops_bench.t.cc
+    curve_follower.t.cc
     edge_store.t.cc
     path_graph.t.cc
     simple_boolean_ops.t.cc

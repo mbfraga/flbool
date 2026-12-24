@@ -5,13 +5,17 @@
 
 #include "fl_path_graph_cookie_util.h"
 
-#include <type_traits>
+#include <algorithm>
+#include <cstddef>
+#include <optional>
+#include <span>
 #include <utility>
 #include <variant>
 #include <vector>
 
 #include "fl_assert.h"
 #include "fl_curve.h"
+#include "fl_curve_follower.h"
 #include "fl_edge_store.h"
 #include "fl_geometry.h"
 
@@ -27,141 +31,252 @@ namespace {
 /// difference between the original curve and its flattened version.
 constexpr double kMaxStitchGapPixels = 4.0;
 
+/// How far a stitched curve may be from the pieces of the other path that it
+/// replaces, in pixels. Where two outlines almost overlap, the result switches
+/// between them all the time.
+constexpr double kStitchTolerancePixels = 4.0;
+
 /// How far apart the control points of equal curves may be, in pixels. Only
 /// leaves room for rounding errors.
 constexpr double kSameCurveEpsilonPixels = 1e-8;
 
-/// Piece of an original curve that an edge refers to
+/// Edge of the graph, with the part of an original curve that it refers to
 struct CurvePiece {
-  /// Time range along the direction in which the edge traverses the curve
-  [[nodiscard]] TimeRange orientedRange() const {
-    return mCookie->m_reverse ? TimeRange{1.0 - mRange.t1, 1.0 - mRange.t0}
-                              : mRange;
-  }
-
-  /// The whole original curve, in the direction of the edge
-  [[nodiscard]] Curve orientedCurve() const {
-    return mCookie->m_reverse ? mCurve->reversed() : *mCurve;
-  }
-
-  const Curve *mCurve = nullptr; ///< Null if the cookie is not valid
-  const PathCookie *mCookie = nullptr;
-  TimeRange mRange; ///< Along the original curve
+  NodeId mFrom = -1;
+  NodeId mTo = -1;
+  Curve mCurve;     ///< The whole original curve, in the direction of the edge
+  TimeRange mRange; ///< Along `mCurve`
+  int mPathId = -1; ///< Operand that the curve belongs to
 };
 
-CurvePiece findPiece(const EdgeData &data, const EdgeStore &edgeStore) {
-  if (const auto *cookie = std::get_if<PathCookie>(&data.mCtrl.m_details)) {
-    if (const auto *original = edgeStore.curve_data_at(cookie->m_path_id,
-                                                       cookie->m_curve_index)) {
+CurveCtrl partControl(const Curve &curve, const TimeRange &range) {
+  return curve.split_between(range.t0, range.t1).curveControl();
+}
+
+CurvePiece findPiece(const RawGraph &g, EdgeId id, const EdgeStore &edgeStore) {
+  const auto [from, to] = g.edgeById(id);
+  const auto &details = g.edgeDataById(id).mCtrl.m_details;
+  if (const auto *cookie = std::get_if<PathCookie>(&details)) {
+    if (const auto *original =
+            edgeStore.curve_data_at(cookie->m_path_id, cookie->m_curve_index)) {
       if (const auto range = original->time_range_at(cookie->m_split_index,
                                                      cookie->m_time_range)) {
-        return {&original->m_curve, cookie, *range};
+        if (cookie->m_reverse) {
+          return {from,
+                  to,
+                  original->m_curve.reversed(),
+                  {1.0 - range->t1, 1.0 - range->t0},
+                  cookie->m_path_id};
+        }
+        return {from, to, original->m_curve, *range, cookie->m_path_id};
       }
     }
   }
   FL_ASSERT(false);
-  return {};
+  return {from,
+          to,
+          Curve::make_line(g.nodeById(from).pt(), g.nodeById(to).pt()),
+          {},
+          -1};
 }
 
-/// Falls back to a line if the piece is not valid
-CurveCtrl pieceControl(const CurvePiece &piece) {
-  if (!piece.mCurve) {
-    return CurveCtrl::make_line();
+/// Whether both are pieces of the same curve, or of equal ones, and traverse it
+/// in the same direction
+bool isSameCurve(const CurvePiece &a, const CurvePiece &b, double pixelSize) {
+  return a.mCurve.compare(b.mCurve, kSameCurveEpsilonPixels * pixelSize) ==
+         CurveComp::e_SAME;
+}
+
+/// Consecutive edges, without other edges at the nodes between them
+struct Chain {
+  std::span<CurvePiece> mPieces;
+  bool mIsLoop = false; ///< Whether it ends where it starts, at such a node
+};
+
+/// Every edge of a graph, sorted into chains that are as long as possible
+struct ChainedPieces {
+  std::vector<CurvePiece> mPieces;
+  std::vector<Chain> mChains; ///< Refer to `mPieces`
+};
+
+ChainedPieces findChains(const RawGraph &g,
+                         const AdjacencyLists &adjacencyLists,
+                         const EdgeStore &edgeStore) {
+  // The edge after a node if that has one edge in and one out, otherwise -1.
+  // Nodes with more edges have to stay.
+  auto edgeAfter = [&](NodeId node) {
+    const auto &outgoing = adjacencyLists.outgoingEdges(node);
+    return outgoing.size() == 1 &&
+                   adjacencyLists.incomingEdges(node).size() == 1
+               ? outgoing.front().mEdgeId
+               : -1;
+  };
+
+  ChainedPieces result;
+  result.mPieces.reserve(
+      g.mEdges.size()); // The chains need it to stay in place
+  std::vector<bool> visited(g.mEdges.size(), false);
+
+  auto addChain = [&](EdgeId id, bool isLoop) {
+    const size_t start = result.mPieces.size();
+    while (id >= 0 && !visited[size_t(id)]) {
+      visited[size_t(id)] = true;
+      result.mPieces.push_back(findPiece(g, id, edgeStore));
+      id = edgeAfter(result.mPieces.back().mTo);
+    }
+    result.mChains.push_back(
+        {std::span(result.mPieces).subspan(start), isLoop});
+  };
+
+  for (EdgeId id = 0; size_t(id) < g.mEdges.size(); ++id) {
+    if (edgeAfter(g.edgeById(id).mFrom) < 0) {
+      addChain(id, false);
+    }
   }
-  const auto curve =
-      piece.mCurve->split_between(piece.mRange.t0, piece.mRange.t1);
-  return (piece.mCookie->m_reverse ? curve.reversed() : curve).curveControl();
-}
-
-/// Curve from the start of `first` to the end of `last`. Both have to be valid
-/// pieces of the same curve.
-CurveCtrl stitchedControl(const CurvePiece &first, const CurvePiece &last) {
-  const double t0 = first.orientedRange().t0;
-  const double t1 = last.orientedRange().t1;
-  const auto curve = first.orientedCurve();
-  if (t0 > 0.0 || t1 < 1.0) {
-    return curve.split_between(t0, t1).curveControl();
+  // Whatever is left has no start
+  for (EdgeId id = 0; size_t(id) < g.mEdges.size(); ++id) {
+    if (!visited[size_t(id)]) {
+      addChain(id, true);
+    }
   }
-  return curve.curveControl();
+  return result;
 }
 
-bool isSmallerThan(const Curve &curve, double maxSize) {
-  // Control points enclose the curve
-  return std::visit(
-      [maxSize](const auto &c) {
-        Rect box = Rect::make_from_corners(c.p0(), c.pn());
-        using T = std::decay_t<decltype(c)>;
-        if constexpr (!std::is_same_v<T, Bezier1>) {
-          box.enclose(c.p1());
-        }
-        if constexpr (std::is_same_v<T, Bezier3>) {
-          box.enclose(c.p2());
-        }
-        return box.width() <= maxSize && box.height() <= maxSize;
-      },
-      curve.data());
+/// Extends a piece along its original curve, for as long as the next pieces are
+/// part of that curve, or belong to the other path and are close to it.
+class PieceExtender {
+public:
+  PieceExtender(const CurvePiece &piece, double pixelSize)
+      : mPiece(piece), mPixelSize(pixelSize),
+        mFollower(piece.mCurve, kStitchTolerancePixels * pixelSize),
+        mStart{piece.mRange.t0}, mEnd{piece.mRange.t1} {}
+
+  /// Joins the next piece, or the previous one if going back. Returns false,
+  /// without a change, if that is not possible.
+  bool extend(const CurvePiece &next, bool isForward) {
+    End &end = isForward ? mEnd : mStart;
+
+    if (isSameCurve(mPiece, next, mPixelSize)) {
+      const auto [t0, t1] = next.mRange;
+      if (!isContiguous(end, isForward ? t0 : t1, isForward)) {
+        return false;
+      }
+      end = {isForward ? t1 : t0, true};
+      return true;
+    }
+
+    // Details within a path are never noise, only join what the other one adds
+    if (next.mPathId == mPiece.mPathId) {
+      return false;
+    }
+
+    const auto part = next.mCurve.split_between(next.mRange.t0, next.mRange.t1);
+    const auto t = mFollower.follow(part, end.mT, isForward);
+    if (t) {
+      end = {*t, false};
+    }
+    return t.has_value();
+  }
+
+  [[nodiscard]] TimeRange range() const { return {mStart.mT, mEnd.mT}; }
+
+private:
+  struct End {
+    double mT;
+    /// Whether the last piece is a part of the curve. Otherwise it is only
+    /// close to it, and the time is an estimate.
+    bool mIsExact = true;
+  };
+
+  /// Whether a piece that starts at `t` continues the curve right after `end`.
+  ///
+  /// Sharing a node is not enough: if the operation drops the loop of a
+  /// self-crossing curve, then the pieces before and after it are connected,
+  /// but merging them would bring the loop back.
+  [[nodiscard]] bool isContiguous(const End &end, double t,
+                                  bool isForward) const {
+    if (epsilon_equals(end.mT, t)) {
+      return true;
+    }
+
+    // Going back in time is not a gap. In curves of a few pixels, this could
+    // otherwise connect the end of a curve to its start.
+    if (isForward ? t < end.mT : t > end.mT) {
+      return !end.mIsExact && mFollower.is_same_place(end.mT, t);
+    }
+
+    const auto gap = mPiece.mCurve.split_between(end.mT, t).bounds();
+    return std::max(gap.width(), gap.height()) <=
+           kMaxStitchGapPixels * mPixelSize;
+  }
+
+  const CurvePiece &mPiece;
+  double mPixelSize;
+  CurveFollower mFollower;
+  End mStart;
+  End mEnd;
+};
+
+/// Consecutive pieces of a chain that a single curve can replace
+struct Run {
+  const Curve *mCurve;
+  TimeRange mRange; ///< Along `mCurve`
+  size_t mLast;     ///< Index of the last piece
+};
+
+/// Longest run along the curve of the piece at `index`. Null if that does not
+/// reach back to `first`.
+std::optional<Run> findRunAlong(std::span<const CurvePiece> pieces,
+                                size_t index, size_t first, double pixelSize) {
+  PieceExtender extender(pieces[index], pixelSize);
+  for (size_t i = index; i > first; --i) {
+    if (!extender.extend(pieces[i - 1], false)) {
+      return {};
+    }
+  }
+  size_t last = index;
+  while (last + 1 < pieces.size() && extender.extend(pieces[last + 1], true)) {
+    ++last;
+  }
+  return Run{&pieces[index].mCurve, extender.range(), last};
 }
 
-/// Whether `back` continues the same curve right where `front` ends.
-///
-/// Sharing a node is not enough: if the operation drops the loop of a
-/// self-crossing curve, then the pieces before and after it are connected, but
-/// merging them would bring the loop back.
-bool areContiguous(const CurvePiece &front, const CurvePiece &back,
+/// Longest run that starts at `first`, along any of the curves in it
+Run findLongestRun(std::span<const CurvePiece> pieces, size_t first,
                    double pixelSize) {
-  if (!front.mCurve || !back.mCurve) {
-    return false;
+  auto best = *findRunAlong(pieces, first, first, pixelSize);
+
+  std::vector<const CurvePiece *> tried;
+  // One further, as that curve may still include all pieces before it
+  for (size_t i = first + 1; i <= best.mLast + 1 && i < pieces.size(); ++i) {
+    // Other curves of the same path can not include the first piece
+    if (pieces[i].mPathId == pieces[first].mPathId ||
+        std::ranges::any_of(tried, [&](const CurvePiece *piece) {
+          return isSameCurve(*piece, pieces[i], pixelSize);
+        })) {
+      continue;
+    }
+    tried.push_back(&pieces[i]);
+    if (const auto run = findRunAlong(pieces, i, first, pixelSize);
+        run && run->mLast > best.mLast) {
+      best = *run;
+    }
   }
-
-  const auto comp =
-      front.mCurve == back.mCurve
-          ? CurveComp::e_SAME
-          : front.mCurve->compare(*back.mCurve,
-                                  kSameCurveEpsilonPixels * pixelSize);
-  if (comp == CurveComp::e_DIFFERENT) {
-    return false;
-  }
-
-  // Both have to traverse the curve in the same direction
-  const bool isSameDirection =
-      front.mCookie->m_reverse == back.mCookie->m_reverse;
-  if (isSameDirection != (comp == CurveComp::e_SAME)) {
-    return false;
-  }
-
-  const double frontEnd = front.orientedRange().t1;
-  const double backStart = back.orientedRange().t0;
-
-  if (epsilon_equals(frontEnd, backStart)) {
-    return true;
-  }
-
-  // Going back in time is not a gap. In curves of a few pixels, this could
-  // otherwise connect the end of a curve to its start.
-  if (backStart < frontEnd) {
-    return false;
-  }
-
-  return isSmallerThan(front.orientedCurve().split_between(frontEnd, backStart),
-                       kMaxStitchGapPixels * pixelSize);
+  return best;
 }
 
 RawGraph replaceAll(const RawGraph &g, const EdgeStore &edgeStore) {
   RawGraph result = g;
-  for (auto &data : result.mEdgeData) {
-    data.mCtrl = pieceControl(findPiece(data, edgeStore));
+  for (EdgeId id = 0; size_t(id) < g.mEdges.size(); ++id) {
+    const auto piece = findPiece(g, id, edgeStore);
+    result.mEdgeData[size_t(id)].mCtrl =
+        partControl(piece.mCurve, piece.mRange);
   }
   return result;
 }
 
 RawGraph stitchAll(const RawGraph &g, const AdjacencyLists &adjacencyLists,
                    const EdgeStore &edgeStore, double pixelSize) {
-  std::vector<CurvePiece> pieces;
-  pieces.reserve(g.mEdges.size());
-  for (const auto &data : g.mEdgeData) {
-    pieces.push_back(findPiece(data, edgeStore));
-  }
-
   RawGraph result;
   std::vector<NodeId> nodeMap(g.mNodes.size(), -1);
   auto mapNode = [&](NodeId id) {
@@ -172,55 +287,23 @@ RawGraph stitchAll(const RawGraph &g, const AdjacencyLists &adjacencyLists,
     return newId;
   };
 
-  std::vector<bool> visited(g.mEdges.size(), false);
-
-  // The only edge of a list if it was not visited, otherwise -1. Nodes with
-  // more edges have to stay.
-  auto onlyUnvisited = [&visited](const std::vector<Adjacency> &edges) {
-    return edges.size() == 1 && !visited[size_t(edges.front().mEdgeId)]
-               ? edges.front().mEdgeId
-               : -1;
-  };
-
-  for (size_t i = 0; i < g.mEdges.size(); ++i) {
-    if (visited[i]) {
-      continue;
-    }
-    visited[i] = true;
-
-    // Extend in both directions for as long as the curve continues
-    size_t first = i;
-    size_t last = i;
-
-    while (true) {
-      const EdgeId prev =
-          onlyUnvisited(adjacencyLists.incomingEdges(g.mEdges[first].mFrom));
-      if (prev < 0 ||
-          !areContiguous(pieces[size_t(prev)], pieces[first], pixelSize)) {
-        break;
-      }
-      first = size_t(prev);
-      visited[first] = true;
+  const auto chained = findChains(g, adjacencyLists, edgeStore);
+  for (const auto &[pieces, isLoop] : chained.mChains) {
+    if (isLoop) {
+      // Start where a run ends, or the first one could be split in two
+      const auto run = findLongestRun(pieces, 0, pixelSize);
+      std::ranges::rotate(pieces,
+                          pieces.begin() + std::ptrdiff_t(run.mLast + 1));
     }
 
-    while (true) {
-      const EdgeId next =
-          onlyUnvisited(adjacencyLists.outgoingEdges(g.mEdges[last].mTo));
-      if (next < 0 ||
-          !areContiguous(pieces[last], pieces[size_t(next)], pixelSize)) {
-        break;
-      }
-      last = size_t(next);
-      visited[last] = true;
+    for (size_t first = 0; first < pieces.size();) {
+      const auto run = findLongestRun(pieces, first, pixelSize);
+      // One at a time, since a stitched loop starts and ends at the same node
+      const NodeId from = mapNode(pieces[first].mFrom);
+      const NodeId to = mapNode(pieces[run.mLast].mTo);
+      result.add_edge(from, to, partControl(*run.mCurve, run.mRange));
+      first = run.mLast + 1;
     }
-
-    // One at a time, since a stitched loop starts and ends at the same node
-    const NodeId from = mapNode(g.mEdges[first].mFrom);
-    const NodeId to = mapNode(g.mEdges[last].mTo);
-    result.add_edge(from, to,
-                    first == last
-                        ? pieceControl(pieces[first])
-                        : stitchedControl(pieces[first], pieces[last]));
   }
 
   return result;

@@ -126,6 +126,27 @@ public:
         [&](auto &&v) -> Curve { return Curve{v.split_between(t0, t1)}; }, mC);
   }
 
+  /// The same curve as a cubic, with the same times
+  [[nodiscard]] inline Bezier3 to_cubic() const {
+    return std::visit(
+        [](const auto &v) -> Bezier3 {
+          using T = std::decay_t<decltype(v)>;
+          if constexpr (std::is_same_v<T, Bezier1>) {
+            return {v.p0(), v.valueAt(1.0 / 3.0), v.valueAt(2.0 / 3.0), v.pn()};
+          } else if constexpr (std::is_same_v<T, Bezier2>) {
+            return {v.p0(), lerp(v.p0(), v.p1(), 2.0 / 3.0),
+                    lerp(v.pn(), v.p1(), 2.0 / 3.0), v.pn()};
+          } else {
+            return v;
+          }
+        },
+        mC);
+  }
+
+  [[nodiscard]] inline Rect bounds() const {
+    return std::visit([](const auto &v) { return v.bounds(); }, mC);
+  }
+
   /// Compares control points within `epsilon` units. A curve that equals its own
   /// reverse is e_SAME.
   [[nodiscard]] inline CurveComp compare(const Curve &other,

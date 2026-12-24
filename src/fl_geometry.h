@@ -221,6 +221,10 @@ inline constexpr double kPixelReach = 0.5 + 1e-6;
   return p1.x * p2.y - p1.y * p2.x;
 }
 
+[[nodiscard]] inline double dot_product(Point p1, Point p2) {
+  return p1.x * p2.x + p1.y * p2.y;
+}
+
 /// Returns the squared length of a point treated as a vector
 [[nodiscard]] inline double length_squared(double x, double y) {
   return x * x + y * y;

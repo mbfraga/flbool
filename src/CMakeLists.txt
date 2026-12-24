@@ -3,6 +3,7 @@ include(CMakePackageConfigHelpers)
 set(FLBOOL_SOURCES
     fl_bezier.cc
     fl_boolean_op.cc
+    fl_curve_follower.cc
     fl_edge_store.cc
     fl_path_graph.cc
     fl_path_graph_storage.cc
@@ -16,6 +17,7 @@ set (FLBOOL_PRIVATE_HEADERS
     fl_bezier.h
     fl_curve.h
     fl_curve_base_types.h
+    fl_curve_follower.h
     fl_edge_store.h
     fl_edge_sweep_event.h
     fl_geometry.h

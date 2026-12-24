@@ -75,32 +75,36 @@ Each is useful by itself and can be a separate commit.
 - [x] Time of the benchmarks, in microseconds per union (pixel size 1). To compare
       with, run them on the same machine: `test_flbool -ns -tc='*two*'`
 
-      | Two circles of radius 300 | Before |
-      |---------------------------|-------:|
-      | Equal                     |    164 |
-      | Almost equal (new)        |    207 |
-      | Partially overlapping     |     37 |
+      | Two circles of radius 300 | Before | Step 2 |
+      |---------------------------|-------:|-------:|
+      | Equal                     |    166 |    180 |
+      | Almost equal (new)        |    208 |    247 |
+      | Partially overlapping     |     37 |     39 |
 
 ### 2. Join pieces along one original curve
 
 In `stitchAll`, only through nodes with one edge in and one out, as now.
 
-- [ ] Find where a piece lies on another curve: the times of its ends, and the
-      largest distance in between. `Bezier3::closestForwardT` was meant for this,
-      but its tolerance is a fixed 1e-4 units, it only does cubics, and its
-      comment says it was not validated. Fix and test it, or replace it.
-- [ ] Extend a run while some original curve stays within the tolerance. Only try
+- [x] Find where a piece lies on another curve: `CurveFollower`. It compares the
+      control points of the piece with those of the same part of the curve, which
+      limits the distance everywhere in between.
+- [x] Extend a run while some original curve stays within the tolerance. Only try
       the curves that the run itself comes from.
-- [ ] Always compare with the original curve, never with the previous piece, or
+- [x] Always compare with the original curve, never with the previous piece, or
       errors add up along the run.
-- [ ] Times have to move forward, without jumps larger than the gap allowed now.
+- [x] Times have to move forward, without jumps larger than the gap allowed now.
       This keeps dropped loops from coming back.
-- [ ] Directions have to match too, or a hairpin could be joined to itself.
-- [ ] Keep the current check as a fast path, so results without overlaps do not
-      change and do not get slower.
+- [x] Directions have to match too, or a hairpin could be joined to itself.
+- [x] Pieces of the same curve only compare times, as before, so results without
+      overlaps do not change.
+- [x] The tolerance is at most 1/16 of the size of the curve. Without that, shapes
+      of a few pixels lose regions.
+- note: only pieces of the *other* path are joined by distance, as details within
+  a path may be drawn on purpose. So two outlines that almost overlap within one
+  path still come out in many pieces.
 
-Done when union and intersection are at 8 segments or less for every row of the
-first table, and all existing tests and conformance cases still pass.
+Done: union and intersection have 4 to 8 segments for every row of the first
+table, and all existing tests and conformance cases still pass.
 
 ### 3. Remove slivers
 
