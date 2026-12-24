@@ -279,10 +279,10 @@ RawGraph boolean_op(const RawGraph &a, const RawGraph &b,
                                              opts.m_snap_round_tolerance);
 }
 
-int boolean_op(std::vector<const IPathSource *> paths, BooleanOptions opts,
-               IPathSink *result) {
+BooleanStatus boolean_op(std::vector<const IPathSource *> paths,
+                         BooleanOptions opts, IPathSink *result) {
   if (!result) {
-    return -1;
+    return BooleanStatus::NoResult;
   }
 
   // Written so that NaN is rejected too. The inverse of the snap round tolerance
@@ -291,18 +291,18 @@ int boolean_op(std::vector<const IPathSource *> paths, BooleanOptions opts,
       !std::isfinite(opts.m_snap_round_tolerance) ||
       !std::isfinite(1.0 / opts.m_snap_round_tolerance) ||
       !(opts.m_flatten_tolerance > 0)) {
-    return -1;
+    return BooleanStatus::InvalidTolerance;
   }
 
   std::erase(paths, nullptr);
 
   if (paths.empty()) {
-    return 0;
+    return BooleanStatus::Ok;
   }
 
   if (paths.size() == 1) {
     paths.front()->stream_to(*result);
-    return 0;
+    return BooleanStatus::Ok;
   }
 
   // Further out, doubles are too coarse for the pixels and results get wrong.
@@ -311,7 +311,7 @@ int boolean_op(std::vector<const IPathSource *> paths, BooleanOptions opts,
 
   auto current = RawGraph::build_from_source(*paths.front());
   if (!current.is_within(maxCoord)) {
-    return -1;
+    return BooleanStatus::InvalidCoordinate;
   }
 
   // TODO I think certain ops could be made more efficient than this.
@@ -319,7 +319,7 @@ int boolean_op(std::vector<const IPathSource *> paths, BooleanOptions opts,
   for (auto it = std::next(paths.begin()); it != paths.end(); ++it) {
     const auto next = RawGraph::build_from_source(**it);
     if (!next.is_within(maxCoord)) {
-      return -1;
+      return BooleanStatus::InvalidCoordinate;
     }
     current = boolean_op(current, next, opts);
 
@@ -328,7 +328,7 @@ int boolean_op(std::vector<const IPathSource *> paths, BooleanOptions opts,
   }
 
   PathGraph(std::move(current)).write_to_sink(*result);
-  return 0;
+  return BooleanStatus::Ok;
 }
 
 } // namespace flbool

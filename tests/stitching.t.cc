@@ -105,7 +105,7 @@ TestPath run(const TestPath &a, const TestPath &b, BooleanOperator op,
   opts.m_operator = op;
   opts.m_stitch = stitch;
   TestPath result;
-  REQUIRE(boolean_op({&a, &b}, opts, &result) == 0);
+  REQUIRE(boolean_op({&a, &b}, opts, &result) == BooleanStatus::Ok);
   return result;
 }
 
@@ -327,7 +327,7 @@ TEST_CASE("[stitching] a dropped loop does not come back") {
       BooleanOptions opts;
       opts.m_winding_opA = opts.m_winding_opB = winding;
       TestPath result;
-      REQUIRE(boolean_op({&path, &other}, opts, &result) == 0);
+      REQUIRE(boolean_op({&path, &other}, opts, &result) == BooleanStatus::Ok);
       const auto lines = flatten(result);
       CHECK(isInside(lines, base) != isInside(lines, loop));
       bases += isInside(lines, base);
@@ -374,11 +374,11 @@ TEST_CASE("[stitching] slivers are only removed if asked to") {
   opts.m_operator = BooleanOperator::Exclusion;
 
   TestPath result;
-  REQUIRE(boolean_op({&a, &b}, opts, &result) == 0);
+  REQUIRE(boolean_op({&a, &b}, opts, &result) == BooleanStatus::Ok);
   CHECK(result.cmds.empty());
 
   opts.m_remove_slivers = false;
-  REQUIRE(boolean_op({&a, &b}, opts, &result) == 0);
+  REQUIRE(boolean_op({&a, &b}, opts, &result) == BooleanStatus::Ok);
   const double expectedArea = 4 * 80 * 0.03;
   CHECK(std::abs(area(flatten(result)) - expectedArea) < 0.2 * expectedArea);
 }
@@ -391,7 +391,7 @@ TEST_CASE("[stitching] small or thin shapes are not slivers") {
   auto isKept = [&](const TestPath &a, const TestPath &b, BooleanOperator op) {
     TestPath expected;
     keepAll.m_operator = op;
-    REQUIRE(boolean_op({&a, &b}, keepAll, &expected) == 0);
+    REQUIRE(boolean_op({&a, &b}, keepAll, &expected) == BooleanStatus::Ok);
     const double expectedArea = area(flatten(expected));
     REQUIRE(expectedArea > 0);
     return std::abs(area(flatten(run(a, b, op))) - expectedArea) <

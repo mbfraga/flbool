@@ -24,6 +24,14 @@ enum struct BooleanOperator {
   BWithoutA,
 };
 
+/// Whether an operation succeeded, or what was wrong with its input.
+enum struct BooleanStatus {
+  Ok,
+  NoResult,          ///< The sink for the result is null
+  InvalidTolerance,  ///< See `BooleanOptions` for which values are valid
+  InvalidCoordinate, ///< NaN, infinite, or too large for the snap rounding grid
+};
+
 /// Contains operation details, including tolerances.
 ///
 /// `m_stitch` will cause the final result to be stitched. Should almost

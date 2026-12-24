@@ -132,9 +132,9 @@ TEST_CASE("[winding][fixed] empty operands follow the operator") {
     opts.m_operator = op;
 
     TestPath shapeFirst, emptyFirst, bothEmpty;
-    CHECK(boolean_op({&shape, &empty}, opts, &shapeFirst) == 0);
-    CHECK(boolean_op({&empty, &shape}, opts, &emptyFirst) == 0);
-    CHECK(boolean_op({&empty, &empty}, opts, &bothEmpty) == 0);
+    CHECK(boolean_op({&shape, &empty}, opts, &shapeFirst) == BooleanStatus::Ok);
+    CHECK(boolean_op({&empty, &shape}, opts, &emptyFirst) == BooleanStatus::Ok);
+    CHECK(boolean_op({&empty, &empty}, opts, &bothEmpty) == BooleanStatus::Ok);
 
     CHECK(isInside(flatten(shapeFirst), {5, 5}) == expected(true, false, op));
     CHECK(isInside(flatten(emptyFirst), {5, 5}) == expected(false, true, op));
@@ -152,7 +152,7 @@ TEST_CASE("[winding][fixed] zero and negative zero are the same point") {
     BooleanOptions opts;
     opts.m_operator = op;
     TestPath result;
-    REQUIRE(boolean_op({&a, &b}, opts, &result) == 0);
+    REQUIRE(boolean_op({&a, &b}, opts, &result) == BooleanStatus::Ok);
     CHECK(result.cmds.empty());
   }
 }
@@ -182,7 +182,7 @@ TEST_CASE("[winding][fixed] stitching cubics of a few pixels") {
     CAPTURE(int(op));
     opts.m_operator = op;
     TestPath result;
-    REQUIRE(boolean_op({&a, &b}, opts, &result) == 0);
+    REQUIRE(boolean_op({&a, &b}, opts, &result) == BooleanStatus::Ok);
     // A stitched loop used to get two nodes at its start
     CHECK(allClosed(result));
 
@@ -273,7 +273,7 @@ TEST_CASE("[winding][stitch] circle and its mirrored or reversed copy") {
         CAPTURE(int(op));
         opts.m_operator = op;
         TestPath result;
-        REQUIRE(boolean_op({&a, &b}, opts, &result) == 0);
+        REQUIRE(boolean_op({&a, &b}, opts, &result) == BooleanStatus::Ok);
         if (op == BooleanOperator::Union ||
             op == BooleanOperator::Intersection) {
           checkOneFigureOfCubics(result, 4);
@@ -298,7 +298,7 @@ TEST_CASE("[winding][stitch] circle and a moved, mirrored or reversed one") {
     CAPTURE(offset.y);
     forCircleVariants(offset, [&](const TestPath &a, const TestPath &b) {
       TestPath result;
-      REQUIRE(boolean_op({&a, &b}, {}, &result) == 0);
+      REQUIRE(boolean_op({&a, &b}, {}, &result) == BooleanStatus::Ok);
       checkOneFigureOfCubics(result, curves);
     });
     // Slower, so not with every seed
@@ -321,7 +321,7 @@ TEST_CASE("[winding][random] stitched cubics are closed") {
       BooleanOptions opts;
       opts.m_operator = op;
       TestPath result;
-      REQUIRE(boolean_op({&a, &b}, opts, &result) == 0);
+      REQUIRE(boolean_op({&a, &b}, opts, &result) == BooleanStatus::Ok);
       CHECK(allClosed(result));
     }
   }
@@ -343,7 +343,7 @@ TEST_CASE("[winding][fixed] winding operators only apply to the inputs") {
     opts.m_winding_opA = opts.m_winding_opB =
         reverse ? WindingOperator::Negative : WindingOperator::Positive;
     TestPath result;
-    REQUIRE(boolean_op({&a, &b, &c}, opts, &result) == 0);
+    REQUIRE(boolean_op({&a, &b, &c}, opts, &result) == BooleanStatus::Ok);
     const auto lines = flatten(result);
     CHECK(isInside(lines, {2, 5}));
     CHECK(isInside(lines, {12, 5}));
@@ -358,7 +358,7 @@ TEST_CASE("[winding][fixed] pixel tolerance does not depend on the scale") {
   const auto b = circle(437, 361, 190);
   TestPath reference;
   REQUIRE(boolean_op({&a, &b}, BooleanOptions{}.with_pixel_tolerance(1.0),
-                     &reference) == 0);
+                     &reference) == BooleanStatus::Ok);
 
   // Powers of 2, so that scaling is exact
   for (double scale : {1.0 / 1024, 1024.0}) {
@@ -368,7 +368,7 @@ TEST_CASE("[winding][fixed] pixel tolerance does not depend on the scale") {
     TestPath result;
     REQUIRE(boolean_op({&scaledA, &scaledB},
                        BooleanOptions{}.with_pixel_tolerance(scale),
-                       &result) == 0);
+                       &result) == BooleanStatus::Ok);
     result = scaled(result, 1.0 / scale);
     REQUIRE(result.cmds.size() == reference.cmds.size());
     for (size_t i = 0; i < result.cmds.size(); ++i) {
@@ -376,6 +376,12 @@ TEST_CASE("[winding][fixed] pixel tolerance does not depend on the scale") {
       CHECK(std::abs(result.cmds[i].p.y - reference.cmds[i].p.y) < 1e-6);
     }
   }
+}
+
+TEST_CASE("[winding][fixed] a null result is rejected") {
+  const auto shape = rect(0, 0, 10, 10);
+  CHECK(boolean_op({&shape, &shape}, {}, nullptr) == BooleanStatus::NoResult);
+  CHECK(boolean_op({}, {}, nullptr) == BooleanStatus::NoResult);
 }
 
 TEST_CASE("[winding][fixed] invalid tolerances are rejected") {
@@ -390,13 +396,15 @@ TEST_CASE("[winding][fixed] invalid tolerances are rejected") {
     CAPTURE(tolerance);
     BooleanOptions opts;
     opts.m_snap_round_tolerance = tolerance;
-    CHECK(boolean_op({&a, &b}, opts, &result) == -1);
+    CHECK(boolean_op({&a, &b}, opts, &result) ==
+          BooleanStatus::InvalidTolerance);
   }
   for (double tolerance : {0.0, -1.0, kNaN}) {
     CAPTURE(tolerance);
     BooleanOptions opts;
     opts.m_flatten_tolerance = tolerance;
-    CHECK(boolean_op({&a, &b}, opts, &result) == -1);
+    CHECK(boolean_op({&a, &b}, opts, &result) ==
+          BooleanStatus::InvalidTolerance);
   }
   CHECK(result.cmds.empty());
 }
@@ -416,9 +424,12 @@ TEST_CASE("[winding][fixed] invalid coordinates are rejected") {
     TestPath cubic = good;
     cubic.cubic_to(5, 5, value, 5, 10, 10);
     for (const auto *bad : {&line, &quad, &cubic}) {
-      CHECK(boolean_op({&good, bad}, {}, &result) == -1);
-      CHECK(boolean_op({bad, &good}, {}, &result) == -1);
-      CHECK(boolean_op({&good, &good, bad}, {}, &result) == -1);
+      CHECK(boolean_op({&good, bad}, {}, &result) ==
+            BooleanStatus::InvalidCoordinate);
+      CHECK(boolean_op({bad, &good}, {}, &result) ==
+            BooleanStatus::InvalidCoordinate);
+      CHECK(boolean_op({&good, &good, bad}, {}, &result) ==
+            BooleanStatus::InvalidCoordinate);
     }
   }
   CHECK(result.cmds.empty());
@@ -444,7 +455,7 @@ TEST_CASE("[winding][fixed] very short edges do not leave gaps") {
       path.close();
 
       TestPath result;
-      REQUIRE(boolean_op({&path, &other}, {}, &result) == 0);
+      REQUIRE(boolean_op({&path, &other}, {}, &result) == BooleanStatus::Ok);
       const auto count = [&result](char type) {
         return std::ranges::count(result.cmds, type, &TestPath::Cmd::type);
       };
@@ -490,7 +501,7 @@ TEST_CASE("[winding][fixed] huge quads") {
     BooleanOptions opts;
     opts.m_operator = BooleanOperator::Intersection;
     TestPath result;
-    REQUIRE(boolean_op({&arch, &half}, opts, &result) == 0);
+    REQUIRE(boolean_op({&arch, &half}, opts, &result) == BooleanStatus::Ok);
     const auto lines = flatten(result);
     CHECK(isInside(lines, {1.1 * size, 0.4 * size}));
     CHECK(!isInside(lines, {1.1 * size, 0.6 * size}));
@@ -502,9 +513,9 @@ TEST_CASE("[winding][fixed] huge quads") {
 TEST_CASE("[winding][fixed] null paths are ignored") {
   const auto shape = rect(0, 0, 10, 10);
   TestPath result;
-  CHECK(boolean_op({nullptr}, {}, &result) == 0);
+  CHECK(boolean_op({nullptr}, {}, &result) == BooleanStatus::Ok);
   CHECK(result.cmds.empty());
-  CHECK(boolean_op({nullptr, &shape}, {}, &result) == 0);
+  CHECK(boolean_op({nullptr, &shape}, {}, &result) == BooleanStatus::Ok);
   CHECK(isInside(flatten(result), {5, 5}));
 }
 
@@ -593,7 +604,7 @@ TEST_CASE("[winding][fixed] figures that meet at a point stay separate") {
     }
 
     TestPath result;
-    REQUIRE(boolean_op({&petals, &petals}, {}, &result) == 0);
+    REQUIRE(boolean_op({&petals, &petals}, {}, &result) == BooleanStatus::Ok);
     CHECK(std::ranges::count(result.cmds, 'M', &TestPath::Cmd::type) == count);
     CHECK(allClosed(result));
     CHECK(crossingsAtNodes(petals, 1) == 0);
@@ -622,7 +633,7 @@ TEST_CASE("[winding][fixed] figures with several shared points do not cross") {
     ring.close();
   }
   TestPath result;
-  REQUIRE(boolean_op({&ring, &ring}, {}, &result) == 0);
+  REQUIRE(boolean_op({&ring, &ring}, {}, &result) == BooleanStatus::Ok);
   CHECK(allClosed(result));
   CHECK(crossingsAtNodes(result, 1) == 0);
   CHECK(worstError(ring, ring) <= 1.0);
@@ -642,7 +653,7 @@ TEST_CASE("[winding][random] figures do not cross at nodes") {
         opts.m_snap_round_tolerance = pixel;
         opts.m_operator = op;
         TestPath result;
-        REQUIRE(boolean_op({&a, &b}, opts, &result) == 0);
+        REQUIRE(boolean_op({&a, &b}, opts, &result) == BooleanStatus::Ok);
         CHECK(crossingsAtNodes(result, 3 * pixel) == 0);
       }
     }
@@ -674,8 +685,9 @@ TEST_CASE("[winding][random] figures do not depend on the scale") {
         CAPTURE(int(op));
         opts.m_operator = scaledOpts.m_operator = op;
         TestPath normal, tiny;
-        REQUIRE(boolean_op({&a, &b}, opts, &normal) == 0);
-        REQUIRE(boolean_op({&scaledA, &scaledB}, scaledOpts, &tiny) == 0);
+        REQUIRE(boolean_op({&a, &b}, opts, &normal) == BooleanStatus::Ok);
+        REQUIRE(boolean_op({&scaledA, &scaledB}, scaledOpts, &tiny) ==
+                BooleanStatus::Ok);
 
         const auto isSame = [](const TestPath::Cmd &l, const TestPath::Cmd &r) {
           const auto equal = [](Pt p, Pt q) { return p.x == q.x && p.y == q.y; };

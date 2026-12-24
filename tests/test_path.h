@@ -242,7 +242,8 @@ inline double worstError(const TestPath &a, const TestPath &b,
   for (auto op : kOperators) {
     opts.m_operator = op;
     TestPath result;
-    REQUIRE(boolean_op({&scaledA, &scaledB}, opts, &result) == 0);
+    REQUIRE(boolean_op({&scaledA, &scaledB}, opts, &result) ==
+            BooleanStatus::Ok);
     const auto lines = flatten(scaled(result, 1.0 / scale));
     const auto bad = std::ranges::count_if(samples, [&](const Sample &s) {
       return isInside(lines, s.p) != expected(s.inA, s.inB, op);

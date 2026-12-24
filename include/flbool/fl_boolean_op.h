@@ -135,14 +135,14 @@ namespace flbool {
 /// @param[out] result - Main output of function. User is expected to define
 ///                      their own sink and pass it here.
 ///
-/// @return 0 on success (also if it is a no-op), -1 if `result` is null, a
-///         tolerance is not valid, or a coordinate is NaN, infinite or over 1e14
-///         times the snap round tolerance. Nothing is written in that case. A single path
-///         is not checked.
+/// @return `BooleanStatus::Ok` on success, also if it is a no-op. Otherwise what
+///         is wrong with the input, and nothing is written to `result`.
+///         Coordinates are not valid if they are NaN, infinite or over 1e14 times
+///         the snap round tolerance. Those of a single path are not checked.
 ///
 /// There is definitely a better API than this, but for now this works well
 /// enough
-int boolean_op(std::vector<const IPathSource *> paths, BooleanOptions opts,
-               IPathSink *result);
+BooleanStatus boolean_op(std::vector<const IPathSource *> paths,
+                         BooleanOptions opts, IPathSink *result);
 
 } // namespace flbool

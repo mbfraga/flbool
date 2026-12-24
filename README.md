@@ -61,12 +61,14 @@ int main() {
 
   flbool::BooleanOptions opts;
   opts.m_operator = flbool::BooleanOperator::Intersection;
-  return flbool::boolean_op({&a, &b}, opts, &sink);
+  const auto status = flbool::boolean_op({&a, &b}, opts, &sink);
+  return status == flbool::BooleanStatus::Ok ? 0 : 1;
 }
 ```
 
-`boolean_op` returns 0 on success, and -1 without writing anything if a tolerance
-or coordinate is not valid. The default tolerances are meant for units of about a
+`boolean_op` returns `BooleanStatus::Ok` on success. If the sink is null, or a
+tolerance or coordinate is not valid, it returns which of them it was, without
+writing anything. The default tolerances are meant for units of about a
 pixel. For anything else, use `opts.with_pixel_tolerance(pixel_size)`.
 
 See `include/flbool/fl_boolean_op.h` for details and background.

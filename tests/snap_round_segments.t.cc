@@ -142,7 +142,7 @@ int openFigures(const Figure &a, const Figure &b) {
     auto opts = unitGrid();
     opts.m_operator = op;
     OpenFigureCounter counter;
-    REQUIRE(boolean_op({&a, &b}, opts, &counter) == 0);
+    REQUIRE(boolean_op({&a, &b}, opts, &counter) == BooleanStatus::Ok);
     counter.finish();
     count += counter.count;
   }

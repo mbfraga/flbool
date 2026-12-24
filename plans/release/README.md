@@ -2,7 +2,7 @@
 
 What to do before the first release, in no particular order.
 
-- [ ] Finish step 1 of [error handling](../error-handling/README.md), as it changes
+- [x] Finish step 1 of [error handling](../error-handling/README.md), as it changes
       the API.
 - [ ] Settle the [tolerance defaults](../tolerance-defaults/README.md), as changing
       them later changes results.

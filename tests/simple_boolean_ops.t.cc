@@ -42,7 +42,7 @@ TestPath reversed(const TestPath &path) {
 TestPath unite(const TestPath &a, const TestPath &b) {
   TestPath result;
   REQUIRE(boolean_op({&a, &b}, BooleanOptions{}.with_pixel_tolerance(1.0),
-                     &result) == 0);
+                     &result) == BooleanStatus::Ok);
   return result;
 }
 

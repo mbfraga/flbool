@@ -102,10 +102,17 @@ std::optional<Path> run(const Case &c, Op op) {
   const Source a(c.a);
   const Source b(c.b);
   Sink sink;
-  if (flbool::boolean_op({&a, &b}, options, &sink) != 0) {
-    return std::nullopt;
+  switch (flbool::boolean_op({&a, &b}, options, &sink)) {
+  case flbool::BooleanStatus::Ok:
+    return sink.path;
+  case flbool::BooleanStatus::NoResult:
+    throw std::runtime_error("no result");
+  case flbool::BooleanStatus::InvalidTolerance:
+    throw std::runtime_error("invalid tolerance");
+  case flbool::BooleanStatus::InvalidCoordinate:
+    throw std::runtime_error("invalid coordinate");
   }
-  return sink.path;
+  return std::nullopt;
 }
 
 } // namespace
