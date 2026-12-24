@@ -16,65 +16,59 @@ namespace flbool {
 struct LineOrMonoQuad {
   using DataT = std::variant<Segment, Bezier2>;
 
-  LineOrMonoQuad() : mData{Segment{}} {}
-  LineOrMonoQuad(const Segment& seg) : mData(seg) {}
-  LineOrMonoQuad(const Bezier2& seg) : mData(seg) {}
-
-  [[nodiscard]] inline LineOrMonoQuad with_new_endpoints(
-      const Point& p0, const Point& pn) const {
-    return std::visit(
-        [&](auto&& c) -> LineOrMonoQuad {
-          using T = std::decay_t<decltype(c)>;
-          if constexpr (std::is_same_v<T, Bezier2>) {
-            // TODO -- Realistically needs to be re-checked and possibly split?
-            return {Bezier2(p0, c.p1(), pn)};
-          }
-          return {Segment(c.p0(), c.pn())};
-        },
-        mData);
-  }
+  LineOrMonoQuad() : m_data{Segment{}} {}
+  LineOrMonoQuad(const Segment &seg) : m_data(seg) {}
+  LineOrMonoQuad(const Bezier2 &seg) : m_data(seg) {}
 
   [[nodiscard]] inline bool is_point() const {
-    return std::visit([](auto&& c) { return epsilon_equals(c.p0(), c.pn()); },
-                      mData);
+    return std::visit([](auto &&c) { return epsilon_equals(c.p0(), c.pn()); },
+                      m_data);
   }
 
-  [[nodiscard]] inline bool is_line() const {
-    return std::holds_alternative<Segment>(mData);
+  [[nodiscard]] inline bool is_line() const noexcept {
+    return std::holds_alternative<Segment>(m_data);
   }
 
-  [[nodiscard]] inline Segment segment() const {
-    return std::visit([](auto&& c) { return Segment(c.p0(), c.pn()); }, mData);
+  [[nodiscard]] inline bool is_quad() const noexcept {
+    return std::holds_alternative<Bezier2>(m_data);
   }
 
   [[nodiscard]] inline Point p0() const {
-    return std::visit([](auto&& c) { return c.p0(); }, mData);
+    return std::visit([](auto &&c) { return c.p0(); }, m_data);
   }
 
   [[nodiscard]] inline Point pn() const {
-    return std::visit([](auto&& c) { return c.pn(); }, mData);
+    return std::visit([](auto &&c) { return c.pn(); }, m_data);
   }
 
-  [[nodiscard]] inline const Segment* asLine() const {
-    return std::get_if<Segment>(&mData);
+  [[nodiscard]] inline Segment segment() const {
+    return std::visit([](auto &&c) { return Segment(c.p0(), c.pn()); }, m_data);
   }
 
-  [[nodiscard]] inline const Bezier2* asMonotonicQuad() const {
-    return std::get_if<Bezier2>(&mData);
+  [[nodiscard]] inline Rect bounds() const {
+    return std::visit([](auto &&c) { return c.bounds(); }, m_data);
   }
 
-  static LineOrMonoQuad makeLine(const Segment& seg) { return {seg}; }
+  [[nodiscard]] inline const Segment *as_line() const {
+    return std::get_if<Segment>(&m_data);
+  }
 
-  static LineOrMonoQuad makeLine(const Point& p0, const Point& p1) {
+  [[nodiscard]] inline const Bezier2 *as_monotonic_quad() const {
+    return std::get_if<Bezier2>(&m_data);
+  }
+
+  static LineOrMonoQuad make_line(const Segment &seg) { return {seg}; }
+
+  static LineOrMonoQuad make_line(const Point &p0, const Point &p1) {
     return {Segment(p0, p1)};
   }
 
-  static LineOrMonoQuad makeQuad(const Point& p0, const Point& p1,
-                                 const Point& p2) {
+  static LineOrMonoQuad make_quad(const Point &p0, const Point &p1,
+                                  const Point &p2) {
     return {Bezier2(p0, p1, p2)};
   }
 
-  DataT mData;
+  DataT m_data;
 };
 
-}  // namespace flbool
+} // namespace flbool

@@ -12,8 +12,6 @@
 #include <iostream>
 #include <string_view>
 
-///== Platform-specific debug break ==
-
 #if defined(_MSC_VER)
 #include <intrin.h>
 #define DEBUG_BREAK() __debugbreak()
@@ -24,11 +22,8 @@
 #define DEBUG_BREAK() std::raise(SIGTRAP)
 #endif
 
-///== Handler and Configuration ==
-
 namespace flbool::priv {
 
-// The core function that is called when an assertion fails.
 inline void handle_runtime_assert(std::string_view expression,
                                   std::string_view file, int line,
                                   std::string_view message) {
@@ -42,12 +37,8 @@ inline void handle_runtime_assert(std::string_view expression,
 
 }  // namespace flbool
 
-/// == Macro Definitions ==
-
-/// This helper macro allows us to have an optional message in RUNTIME_ASSERT.
 #define GET_ASSERT_MACRO(_1, _2, NAME, ...) NAME
 
-// Defines RUNTIME_ASSERT(expression) for calls with no message.
 #define ASSERT_NO_MSG(expression)                                        \
   do {                                                                   \
     if (!(expression)) {                                                 \
@@ -56,7 +47,6 @@ inline void handle_runtime_assert(std::string_view expression,
     }                                                                    \
   } while (false)
 
-// Defines RUNTIME_ASSERT(expression, message) for calls with a message.
 #define ASSERT_WITH_MSG(expression, message)                             \
   do {                                                                   \
     if (!(expression)) {                                                 \
@@ -65,7 +55,7 @@ inline void handle_runtime_assert(std::string_view expression,
     }                                                                    \
   } while (false)
 
-///  @brief An assertion that is active in both Debug and Release builds.
+///  An assertion that is active in both Debug and Release builds.
 ///  Its halting behavior can be configured at runtime with
 ///  set_runtime_assert_halt().
 ///

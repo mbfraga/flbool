@@ -1,25 +1,23 @@
-include (FetchContent)
+cmake_minimum_required(VERSION 3.20)
 
-FetchContent_Declare(
-    doctest
-    GIT_REPOSITORY https://github.com/doctest/doctest.git
-    GIT_TAG        v2.4.11 # Using a stable release tag
-)
-FetchContent_MakeAvailable(doctest)
+include("${CMAKE_SOURCE_DIR}/cmake/FetchDependencies.cmake")
 
-set(FLBOOL_TEST_SOURCES
-    test_main.cc
-    test_bezier.cc
-    test_boolean_op.cc
+add_executable(test_flbool
+    main.cc
+    boolean_ops_bench.t.cc
+    edge_store.t.cc
+    simple_boolean_ops.t.cc
+    snap_round_pixels.t.cc
+    edge_sweep_event.t.cc
 )
 
-add_executable(flbool_tests ${FLBOOL_TEST_SOURCES})
-
-target_link_libraries(flbool_tests 
-    PRIVATE 
-        flbool::flbool 
+target_link_libraries(test_flbool
+    PRIVATE
+        flbool_testing
+        flbool_tester_common
+        blend2d::blend2d
+        fmt::fmt
         doctest::doctest
+        nanobench::nanobench
 )
 
-include(${doctest_SOURCE_DIR}/scripts/cmake/doctest.cmake)
-doctest_discover_tests(flbool_tests)

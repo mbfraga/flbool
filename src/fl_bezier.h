@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <array>
 
 #include "fl_assert.h"
@@ -15,26 +16,40 @@
 
 namespace flbool {
 
+/// Use De Casteljau (true) or Berenstein (false)
+/// De Casteljau should have better numerical stability
+static constexpr bool kEvalWithDecasteljau = true;
+
 namespace BezierUtil {
 
 /// Return true if parameter is within 0 and 1
-inline bool inParameterRange(double t) { return t >= 0.0 && t <= 1.0; }
-
-template <typename BezierT>
-inline void enclose_curve_at(const BezierT& c, double t, Rect& box) {
-  if (!BezierUtil::inParameterRange(t)) {
-    return;
-  }
-
-  box.enclose(c.value_at(t));
+inline constexpr bool in_parameter_range(double t,
+                                         double tolerance = FL_EPSILON) {
+  return t >= -tolerance && t <= 1.0 + tolerance;
 }
 
-}  // namespace BezierUtil
+/// Modifies box to enclose point at time t in curve c
+///
+/// t must be in parameter range 0.0 - 1.0
+template <typename BezierT>
+inline void enclose_curve_at(const BezierT &c, double t, Rect &box) {
+  if (t >= FL_EPSILON && t <= 1 + FL_EPSILON) {
+    box.enclose(c.value_at(std::clamp(t, 0.0, 1.0)));
+  }
+}
+
+} // namespace BezierUtil
 
 struct Segment {
+
   inline Segment() = default;
-  inline Segment(const Point& p0, const Point& p1) noexcept
+  inline Segment(const Point &p0, const Point &p1) noexcept
       : m_p0(p0), m_p1(p1) {}
+
+  [[nodiscard]] inline bool is_point() const {
+    return epsilon_equals(m_p0, m_p1);
+  }
+
   [[nodiscard]] inline Point p0() const { return m_p0; }
   [[nodiscard]] inline Point pn() const { return m_p1; }
 
@@ -44,6 +59,15 @@ struct Segment {
 
   [[nodiscard]] inline Point valueAt(double t) const {
     return lerp(m_p0, m_p1, t);
+  }
+
+  [[nodiscard]] inline double y_at_x(double x) const {
+    double dx = m_p1.x - m_p0.x;
+    if (std::abs(dx) < 1e-12) {
+      return m_p0.y;
+    }
+    double t = (x - m_p0.x) / dx;
+    return std::lerp(m_p0.y, m_p1.y, std::clamp(t, 0.0, 1.0));
   }
 
   [[nodiscard]] inline std::pair<Segment, Segment> split_at(double t) const {
@@ -68,12 +92,14 @@ using Bezier1 = Segment;
 struct Bezier2 {
   using Cmds = Point;
 
-  inline Bezier2(const Point& p0, const Point& p1, const Point& p2) noexcept
+  inline Bezier2(const Point &p0, const Point &p1, const Point &p2) noexcept
       : m_p0(p0), m_p1(p1), m_p2(p2) {}
 
   [[nodiscard]] inline Point p0() const { return m_p0; }
   [[nodiscard]] inline Point p1() const { return m_p1; }
   [[nodiscard]] inline Point pn() const { return m_p2; }
+
+  [[nodiscard]] std::array<Point, 3> coefficients() const;
 
   [[nodiscard]] std::pair<Point, Point> derivative_coefficients() const {
     const auto v1 = m_p1 - m_p0;
@@ -88,11 +114,11 @@ struct Bezier2 {
   }
 
   [[nodiscard]] inline Rect bounds() const {
-    auto r = Rect::make_from_corners(m_p0, m_p1);
+    auto r = Rect::make_from_corners(m_p0, m_p2);
     auto [qqa, qqb] = derivative_coefficients();
 
     if (qqa.x == 0 || qqa.y == 0) {
-      FL_ASSERT(false);
+      // flat curve
       return r;
     }
 
@@ -105,9 +131,14 @@ struct Bezier2 {
   }
 
   [[nodiscard]] Point value_at(double t) const {
-    auto p01 = lerp(m_p0, m_p1, t);
-    auto p12 = lerp(m_p1, m_p2, t);
-    return lerp(p01, p12, t);
+    if constexpr (kEvalWithDecasteljau) {
+      auto p01 = lerp(m_p0, m_p1, t);
+      auto p12 = lerp(m_p1, m_p2, t);
+      return lerp(p01, p12, t);
+    } else {
+      double mt = 1.0 - t;
+      return m_p0 * (mt * mt) + m_p1 * (2.0 * mt * t) + m_p2 * (t * t);
+    }
   }
 
   [[nodiscard]] inline std::pair<Bezier2, Bezier2> split_at(double t) const {
@@ -115,6 +146,15 @@ struct Bezier2 {
     const auto p12 = lerp(m_p1, m_p2, t);
 
     const auto p012 = lerp(p01, p12, t);
+
+    return {Bezier2{m_p0, p01, p012}, Bezier2{p012, p12, m_p2}};
+  }
+
+  /// Optimized scenario to split_at(0.5)
+  [[nodiscard]] inline std::pair<Bezier2, Bezier2> split_at_half() const {
+    const auto p01 = (m_p0 + m_p1) * 0.5;
+    const auto p12 = (m_p1 + m_p2) * 0.5;
+    const auto p012 = (p01 * p12) * 0.5;
 
     return {Bezier2{m_p0, p01, p012}, Bezier2{p012, p12, m_p2}};
   }
@@ -176,31 +216,39 @@ struct Bezier3 {
     auto r = Rect::make_from_corners(m_p0, m_p1);
     auto [qqa, qqb, qqc] = derivative_coefficients();
 
-    auto r1 = solveQuadratic(qqa.x, 0.5 * qqb.x, qqc.x);
-    auto r2 = solveQuadratic(qqa.y, 0.5 * qqb.y, qqc.y);
+    auto r1 = solve_quadratic(qqa.x, 0.5 * qqb.x, qqc.x);
+    auto r2 = solve_quadratic(qqa.y, 0.5 * qqb.y, qqc.y);
 
     if (r1) {
-      BezierUtil::enclose_curve_at(*this, r1->mX0, r);
-      BezierUtil::enclose_curve_at(*this, r1->mX1, r);
+      BezierUtil::enclose_curve_at(*this, r1->m_x0, r);
+      BezierUtil::enclose_curve_at(*this, r1->m_x1, r);
     }
 
     if (r2) {
-      BezierUtil::enclose_curve_at(*this, r2->mX0, r);
-      BezierUtil::enclose_curve_at(*this, r2->mX1, r);
+      BezierUtil::enclose_curve_at(*this, r2->m_x0, r);
+      BezierUtil::enclose_curve_at(*this, r2->m_x1, r);
     }
 
     return r;
   }
 
   [[nodiscard]] inline Point value_at(double t) const {
-    const auto p01 = lerp(m_p0, m_p1, t);
-    const auto p12 = lerp(m_p1, m_p2, t);
-    const auto p23 = lerp(m_p2, m_p3, t);
+    if constexpr (kEvalWithDecasteljau) {
+      const auto p01 = lerp(m_p0, m_p1, t);
+      const auto p12 = lerp(m_p1, m_p2, t);
+      const auto p23 = lerp(m_p2, m_p3, t);
 
-    const auto p012 = lerp(p01, p12, t);
-    const auto p123 = lerp(p12, p23, t);
+      const auto p012 = lerp(p01, p12, t);
+      const auto p123 = lerp(p12, p23, t);
 
-    return lerp(p012, p123, t);
+      return lerp(p012, p123, t);
+    } else {
+      double mt = 1.0 - t;
+      double mt2 = mt * mt;
+      double t2 = t * t;
+      return m_p0 * (mt2 * mt) + m_p1 * (3.0 * mt2 * t) +
+             m_p2 * (3.0 * mt * t2) + m_p3 * (t2 * t);
+    }
   }
 
   [[nodiscard]] inline std::pair<Bezier3, Bezier3> split_at(double t) const {
@@ -212,6 +260,20 @@ struct Bezier3 {
     const auto p123 = lerp(p12, p23, t);
 
     const auto p0123 = lerp(p012, p123, t);
+
+    return {Bezier3{m_p0, p01, p012, p0123}, Bezier3{p0123, p123, p23, m_p3}};
+  }
+
+  /// Optimized scenario to split_at(0.5)
+  std::pair<Bezier3, Bezier3> split_at_half() const {
+    const Point p01 = (m_p0 + m_p1) * 0.5;
+    const Point p12 = (m_p1 + m_p2) * 0.5;
+    const Point p23 = (m_p2 + m_p3) * 0.5;
+
+    const Point p012 = (p01 + p12) * 0.5;
+    const Point p123 = (p12 + p23) * 0.5;
+
+    const Point p0123 = (p012 + p123) * 0.5;
 
     return {Bezier3{m_p0, p01, p012, p0123}, Bezier3{p0123, p123, p23, m_p3}};
   }
@@ -238,7 +300,7 @@ struct Bezier3 {
     auto p012_t1t1 = lerp(p01_t1, p12_t1, t1);
     auto p123_t1t1 = lerp(p12_t1, p23_t1, t1);
 
-    // --- Final levew control points ---
+    // --- Final level control points ---
     // Q0 = b(t0, t0, t0)
     auto q0 = lerp(p012_t0t0, p123_t0t0, t0);
     // Q1 = b(t0, t0, t1)
@@ -262,8 +324,11 @@ struct Bezier3 {
 
   [[nodiscard]] Point derivative_at(double t) const;
 
-  /// Get closest time to `pt` starting from `t` and moving forward
-  [[nodiscard]] double closestForwardT(Point pt, double t) const;
+  /// Get closest time to `pt` starting from `startT` and moving forward
+  ///
+  /// Effectively finds points on line close to pt within threshold, and
+  /// if returns the closest one to startT, that is between startT and 1.0
+  [[nodiscard]] double closestForwardT(Point pt, double startT) const;
 
   Point m_p0;
   Point m_p1;
@@ -271,4 +336,4 @@ struct Bezier3 {
   Point m_p3;
 };
 
-}  // namespace flbool
+} // namespace flbool

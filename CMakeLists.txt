@@ -17,6 +17,10 @@ set(CMAKE_INSTALL_PREFIX "${CMAKE_BINARY_DIR}/install")
 
 add_subdirectory(src)
 
+if (FL_BUILD_TESTS OR FL_BUILD_TESTER_TOOL)
+    add_subdirectory(tools/common)
+endif()
+
 if (FL_BUILD_TESTS)
     add_subdirectory(tests)
 endif()
@@ -28,13 +32,41 @@ endif()
 
 
 ## TODO
+## NEXT: Seet edge store todo in file
+##
 ## - [X] Port PathGraphStorage
 ## - [X] Port PathGraph -- do we make this public?
-## - [-] PathGraphCookieUtil (still missing backstore stuff
-## - [ ] Port SnapRound Algorithm
-## - [ ] Port EdgeBackStore to restore cookies
-## - [ ] Port EdgeBackStore for broader algorithm
-## - [ ] Port BooleanOps Algorithm
-## - [ ] Add Public APIs to run these algorithms
-## - [ ] Add some way of visualizing this shit?
-## - [ ] isIncOut
+## - [X] PathGraphCookieUtil (still missing backstore stuff
+## - [X] EdgeBackStore
+##   - [X] Level1Store generation
+##   - [X] Level1Store split methods
+## - [X] Port SnapRound Algorithm
+## - [X] Port BooleanOps Algorithm
+## - [X] isIncOut
+
+## - [X] Figure out public API users can use to pass paths
+
+## - [X] Tester utils to render results
+## - [X] Add some way of visualizing this shit?
+
+## - [X] I made modifications to stablesnapround, but now intersections are not joining correctly
+## - [X] Unit tests Base
+## - [ ] Benchmarks Base
+
+## - [ ] Validate all files via initial pass
+## - [ ] Improve README.md
+## - [ ] Define more CASES.md
+## - [ ] Unit tests (fireloom-level coverage)
+## - [ ] Benchmarks (some interesting ones)
+
+## - [ ] stable_snap_round_cc uses std::set
+## - [ ] path_graph.cc uses std::map
+
+## - [ ] Would be cool to have notation to write tests in (CASES.md)
+## - [ ] Arcs? They really feel sorta pointless
+
+## - [ ] Better stitching
+## - [ ] Better Error Handling
+## - [ ] Calculate monotonic quad to monotonic quad intersections without flattening (requires more refactoring)
+
+

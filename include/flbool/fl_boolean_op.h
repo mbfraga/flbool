@@ -8,57 +8,138 @@
 #include <vector>
 
 #include "fl_base_types.h"
-
-// struct Path;
-// struct PathGraph;
-// struct RawGraph;
+#include "fl_path_source.h"
 
 namespace flbool {
 
-/// This is a public API -- need to figure out how to expose these things
+/// Background
+/// TODO
+///
+/// Originally written for fireloom_core:
+/// https://gitlab.com/mbfraga/fireloom_core/-/wikis/home/code/Boolean-Ops
+/// This write-up goes into more detail on the journey of this algorithm and why
+/// it I feel like I can call it my own approach.
+///
+/// It does follow what I have found is a relatively common approach, but
+/// unfortunately I implemented my own without looking too much at prior art.
+/// Roughly it does the following:
+/// 1. Find all intersections
+/// 2. Split curves at intersections
+/// 3. Create graph with all curves
+/// 4. Traverse graph to create resulting path
+/// 5. Stitch graph
+///
+/// My main contributions are:
+/// 1. Actually implement it and make a library available
+/// 2. Restructuring stable snap round algorithm for performance
+/// 3. Interesting (novel?) approach to how curves are split and when with some
+///    heuristics to improve resulting details and performance
+/// 4. Graph implementation is my own, for better or worse
+/// 5. Stitching implementation and heuristics
+///
+/// Ok, I know...nothing ground breaking. But I think it is worth sharing.
+///
+/// I am no geometry guru. I very hastily ported the code and it shows. I will
+/// do cleanup with time. I definitely want a better API.
+///
+/// Linesweeper may be a good candidate for what a future better approach could
+/// look like, it seems to take a more elegant approach, but the final results
+/// for me were mixed.
+///
+/// The goal of this library is to provide an easy to use boolean ops algorithm
+/// that is fairly stable, even in degenerate cases; is easy to understand and
+/// maintain, and performs fairly well.
+///
+/// Result
+///
+/// The results for me have been considerably better than livarot. Similar
+/// accuracy in most cases, much better in cases significant difference between
+/// small and large details on operated shapes.
+///
+/// No support for arcs may be a limitation for some, but I still don't see much
+/// benefit for arcs once shapes are clipped. It should not be hard to add in
+/// the future.
+///
+/// Some cases are slightly worse than what is found in figma, but they are
+/// somewhat pathological. Namely, very similar paths that have opposite winding
+/// will sometimes cause many intersections instead of a single path. This
+/// is a rare thing, and in man cases it is handled OK.
+///
+/// Performance
+///
+/// Need benchmarks for sure, but seems to perform fairly well. There are quite
+/// a few transformations of data that seem a bit unnecessary.
+///
+/// Future
+///
+/// It would be nice to improve numerical stability. It was a widely ignored
+/// concept in some areas.
+///
+/// EdgeStore requires all components to be kept mutable. I don't love that but
+/// because of deferred curve splitting it is currently necessary.
+///
+/// PathGraph pathfinding code could use some love.
+///
+/// Stitching via cookies is currently a bit limted. Some cases are explained above.
+/// Some aspects are also not particularly efficient.
+///
+/// I want to remove unnecessary code, remove as much temporary data as possible.
+///
+/// I would like to make a C api for this library.
+///
+/// I would also like to allow the option to compile with blend2d in order to
+/// use its primitives and provide a more ergonomic API for use in blend2d.
+///
+/// Need to implement tests.
 
-// RawGraph booleanOp(const std::vector<Path>& paths, const BooleanOptions&
-// opts);
-// TODO
-/*
-  FL_PROFILE_ZONE;
-  if (paths.empty()) {
-    return {};
-  }
+///===============================================================================
 
-  if (paths.size() == 1) {
-    return flgm::PathGraph::baseGraphFromBasePath(paths.front());
-  }
+/// Notes
+///
+/// On AI: I comment exactly where AI was used. It was only used for throwaway
+/// boilerplate code and some very specific algorithms that need validation and
+/// swapping. 95% of code is my own--for better or worse. I have used em-dashes
+/// since forever, I promise no TL;DRs were vibe-written. Core foundations have
+/// zero AI DNA in them.
+///
+/// Stable Snap Rounding is used to find intersections in a robust way, but it
+/// may cause points to drift.
+///
+/// Arcs are not currently suppported.
+///
+/// This method does not yet strictly define how operations are performend.
+/// However currently only two paths are ever used to perform a single boolean
+/// operation. When more than two paths are passed, n-1 sub-operations will be
+/// performed. This means that Winding flags always abide by A and B, where A is
+/// the first path in the first sub-operation, and the previous result in
+/// subsequent ones.
+///
+/// There may be room for optimization if any operations can be
+/// performed by simply combinding all secondary paths, but most common
+/// operations lead to incorrect (unexpected) results
 
-  auto it = paths.begin();
-  const BLPath *pathA = nullptr;
-  while (it != paths.end()) {
-    if (!it->is_empty()) {
-      pathA = &(*it);
-      ++it;
-      break;
-    }
-    ++it;
-  }
+///===============================================================================
 
-  auto current = pathA ? flgm::PathGraph::rawGraphFromBasePath(*pathA)
-                       : flgm::PG2::RawGraph{};
+/// Performs a boolean operation on `paths `as defined in `opts` and writes the
+/// final path into `result`.
+///
+/// Source / Sink boolean operation function.
+///
+/// @param[in] paths   - Paths to be operated on. Empty paths are ignored
+/// 					 If no path is provided, no-op.
+///                      If only one path is provided, writes that path to sink.
+///                      In the future it may be better to also consider this a
+///                      no-op for performance
+/// @param[in] opts    - Details on which operation to perform and how.
+/// @param[out] result - Main output of function. User is expected to define
+///                      their own sink and pass it here.
+///
+///
+/// @return 0 on success, -1 on failure (currently no-op is not reported).
+///
+/// There is definitely a better API than this, but for now this works well
+/// enough
+int boolean_op(std::vector<const IPathSource *> paths, BooleanOptions opts,
+               IPathSink *result);
 
-  // TODO I wonder if some ops can be more efficient than this
-
-  while (it != paths.end()) {
-    if (it->is_empty()) {
-      it++;
-      continue;
-    }
-
-    auto tmpB = flgm::PathGraph::rawGraphFromBasePath(*it);
-    current = booleanOpToPathGraph4(current, tmpB, opts, simplifyTolerance,
-                                    flattenTolerance, snapRoundTolerance,
-                                    stitchContiguous);
-    it++;
-  }
-
-  return PathGraph(PG2::Graph(std::move(current)));
-  */
-}  // namespace flbool
+} // namespace flbool

@@ -13,6 +13,8 @@
 #include "fl_flags.h"
 #include "fl_geometry.h"
 
+#include "../include/flbool/fl_path_source.h"
+
 namespace flbool {
 
 using NodeId = int;
@@ -60,6 +62,9 @@ struct EdgeData {
 };
 
 struct RawGraph {
+
+  [[nodiscard]] static RawGraph build_from_source(const IPathSource &source);
+
   [[nodiscard]] bool mayHaveNode(NodeId id) const {
     return id >= 0 && size_t(id) < mNodes.size();
   }
@@ -91,22 +96,22 @@ struct RawGraph {
     return mEdgeData[id];
   }
 
-  [[nodiscard]] std::optional<Curve> curveFor(const Node &n1, const Node &n2,
-                                              const EdgeData &data) const;
-  [[nodiscard]] std::optional<Curve> curveFor(const Edge &edge,
-                                              const EdgeData &data) const {
+  [[nodiscard]] std::optional<Curve> curve_for(const Node &n1, const Node &n2,
+                                               const EdgeData &data) const;
+  [[nodiscard]] std::optional<Curve> curve_for(const Edge &edge,
+                                               const EdgeData &data) const {
     if (!edge) {
       return {};
     }
-    return curveFor(nodeById(edge.mFrom), nodeById(edge.mTo), data);
+    return curve_for(nodeById(edge.mFrom), nodeById(edge.mTo), data);
   }
 
-  NodeId addNode(Point pt) {
+  NodeId add_node(Point pt) {
     mNodes.push_back({pt});
     return int(mNodes.size()) - 1;
   }
 
-  EdgeId addEdge(NodeId from, NodeId to, CurveCtrl ctrl) {
+  EdgeId add_edge(NodeId from, NodeId to, CurveCtrl ctrl) {
     mEdges.push_back(Edge{from, to});
     mEdgeData.push_back(EdgeData{std::move(ctrl)});
     return int(mEdges.size()) - 1;
@@ -207,4 +212,4 @@ struct AdjacencyLists {
   std::vector<std::vector<Adjacency>> mOutgoingEdges;
 };
 
-}  // namespace flbool
+} // namespace flbool

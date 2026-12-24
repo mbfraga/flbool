@@ -17,162 +17,155 @@
 
 namespace flbool {
 
-namespace priv {
+struct RawGraph;
 
-struct SplitSeg {
-  LineOrMonoQuad mSegment;
-  PathCookie mCookie;
+/// Rich reference to a subsegment.
+struct SubSegRef {
+  LineOrMonoQuad mSegment; ///< Sub-segment (potentially from split)
+  PathCookie mCookie;      ///< Cookie to the original curve
 
   /// A null interval is considered to mean that the sub-segments were not
   /// generated
   IntegralInterval mInterval;
 };
 
-struct SplitStore {
-  SplitStore(SnapRoundPixels::PixelSet *pixelSet, double precision)
-      : m_pixels(pixelSet), m_precision(precision) {}
-
-  size_t size() const { return m_segments.size(); }
-
-  inline int addSegment(Point p0, Point p1, PathCookie ref, bool snap = false) {
-    if (epsilon_equals(p0, p1)) {
-      return -1;
-    }
-    p0 = SnapRoundPixels::addEndpoint(p0, m_precision, snap, *m_pixels);
-    p1 = SnapRoundPixels::addEndpoint(p1, m_precision, snap, *m_pixels);
-
-    m_segments.push_back(SplitSeg{Segment(p0, p1), std::move(ref), {}});
-    return 0;
-  }
-
-  inline int addPrescaledSegment(Point p0, Point p1, PathCookie ref,
-                                 bool snap = false) {
-    if (epsilon_equals(p0, p1)) {
-      return -1;
-    }
-    p0 = SnapRoundPixels::addEndpoint(p0, 1.0, snap, *m_pixels);
-    p1 = SnapRoundPixels::addEndpoint(p1, 1.0, snap, *m_pixels);
-
-    m_segments.push_back(SplitSeg{Segment(p0, p1), std::move(ref), {}});
-    return 0;
-  }
-
-  inline Point addEndPoint(const Point &p, bool snap = false) {
-    return SnapRoundPixels::addEndpoint(p, m_precision, snap, *m_pixels);
-  }
-
-  /// if addPixels is false, doesn't try to add endpoints to pixels -- this
-  /// assumes that this was done manually with addEndPoint
-  inline int addQuad(Point p0, Point p1, Point p2, PathCookie ref,
-                     bool snap = false, bool addPixels = true) {
-    if (epsilon_equals(p0, p2)) {
-      return -1;
-    }
-
-    if (addPixels) {
-      p0 = SnapRoundPixels::addEndpoint(p0, m_precision, snap, *m_pixels);
-      p1 = p1 * m_precision;
-      p2 = SnapRoundPixels::addEndpoint(p1, m_precision, snap, *m_pixels);
-      // maybe we need to also modify p1 to keep monotonicity?
-    }
-
-    m_segments.push_back(SplitSeg{Bezier2(p0, p1, p2), std::move(ref), {}});
-    return 0;
-  }
-
-  SplitSeg *splitSeg(int index) {
-    if (index < 0 || size_t(index) >= m_segments.size()) {
-      return nullptr;
-    }
-    return &m_segments[size_t(index)];
-  }
-
-  SnapRoundPixels::PixelSet *m_pixels = nullptr;
-  double m_precision = 1.0;
-  std::vector<SplitSeg> m_segments;
-};
-
-}  // namespace priv
-
-// Levels:
-//
-// 1. Set (identifies a set--e.g., 0 or 1 for A and B)
-//
-// 2. vector of original curves (with full data to reconstruct)
-//
-// 3.
-
 // == L0TimeRange ==
 
+/// Stores sub ranges within a time range
 struct L0TimeRange {
-  L0TimeRange() : mRange{0.0, 1.0} {}
-  L0TimeRange(TimeRange range) : mRange(std::move(range)) {}
+  L0TimeRange() : m_range{0.0, 1.0} {}
+  L0TimeRange(TimeRange range) : m_range(std::move(range)) {}
 
-  [[nodiscard]] inline double t0() const { return mRange.t0; }
-  [[nodiscard]] inline double t1() const { return mRange.t1; }
+  [[nodiscard]] inline double t0() const { return m_range.t0; }
+  [[nodiscard]] inline double t1() const { return m_range.t1; }
 
-  TimeRange mRange;
-  std::vector<TimeRange> mSubRanges;
+  TimeRange m_range;
+  std::vector<TimeRange> m_sub_ranges;
 };
 
 // == CurveStore ==
 
+/// Stores original curve with time ranges and sub-ranges that allows
+/// future referencing via cookies.
 struct CurveStore {
-  std::optional<TimeRange> timeRangeAt(const IndexPair &index,
-                                       const TimeRange &sub_range) const {
+  std::optional<TimeRange> time_range_at(const IndexPair &index,
+                                         const TimeRange &sub_range) const {
     if (index.m_index < 0 || size_t(index.m_index) >= m_time_ranges.size()) {
       FL_ASSERT(false);
       return {};
     }
-    const auto trc = m_time_ranges[size_t(index.m_index)];
-    if (index.m_sub_index >= 0 &&
-        size_t(index.m_sub_index) >= trc.mSubRanges.size()) {
-      FL_ASSERT(false);
-      return {};
-    }
+    const auto &trc = m_time_ranges[size_t(index.m_index)];
+    TimeRange tr = (index.m_sub_index >= 0 &&
+                    size_t(index.m_sub_index) < trc.m_sub_ranges.size())
+                       ? trc.m_sub_ranges[size_t(index.m_sub_index)]
+                       : trc.m_range;
 
-    auto tr = index.m_sub_index >= 0 ? trc.mSubRanges[size_t(index.m_sub_index)]
-                                     : trc.mRange;
+    const double origT0 = tr.t0;
+    const double origT1 = tr.t1;
+    tr.t0 = std::lerp(origT0, origT1, sub_range.t0);
+    tr.t1 = std::lerp(origT0, origT1, sub_range.t1);
 
-    if (sub_range.t0 > 0.0) {
-      tr.t0 = std::lerp(tr.t0, tr.t1, sub_range.t0);
-    }
-    if (sub_range.t1 < 1.0) {
-      tr.t1 = std::lerp(tr.t0, tr.t1, sub_range.t1);
-    }
     return tr;
   }
 
-  Curve mCurve;
-  std::vector<L0TimeRange> m_time_ranges;
+  Curve m_curve;
+  std::vector<L0TimeRange>
+      m_time_ranges; ///< TODO -- consider flattening vector<vector>?
 };
 
 // == PathStore ==
 
+/// Stores curves that compose a path such that they may be referenced via
+/// cookies.
 struct PathStore {
-  [[nodiscard]] inline size_t size() const { return mCurves.size(); }
+  [[nodiscard]] inline size_t size() const { return m_curves.size(); }
 
-  void pushLine(const Point &p0, const Point &p1) {
-    mCurves.push_back(CurveStore{Curve{Segment{p0, p1}}, {L0TimeRange{}}});
+  void push_line(const Point &p0, const Point &p1) {
+    m_curves.push_back(CurveStore{Curve{Segment{p0, p1}}, {L0TimeRange{}}});
   }
 
-  std::vector<CurveStore> mCurves;
+  std::vector<CurveStore> m_curves;
 };
 
-struct Level1Store {
-  std::vector<PathStore> mOriginalPathStore;
-
-  SnapRoundPixels::PixelSet mPixels;
-  std::vector<priv::SplitStore> mStore;
+/// Structure with multiple paths and pixel sets produced for the purpose of
+/// snap-rounding
+struct PathStoreContainer {
+  SnapRoundPixels::PixelSet m_pixels;
+  std::vector<PathStore> m_store;
 };
 
-struct Level2Store {
-  std::vector<priv::SplitStore> mStore;
+/// Builder for level1 store, populating registry of original curves, as well as
+/// first level split references.
+///
+/// Only use during population of data, do not store.
+class Level1StoreBuilder {
+public:
+  Level1StoreBuilder(double precision, PathStoreContainer &origs,
+                     std::vector<SubSegRef> &splits)
+      : m_precision(precision), m_origs(origs), m_splits(splits) {}
+
+  // TODO pass opts rather than individual values that don't entirely get used
+  void simplify_graph_to_store(int pathId, const RawGraph &graph,
+                               double simplifyTolerance = 0.01,
+                               double splitQuadTolerance = 100);
+
+private:
+  double m_precision;
+  PathStoreContainer &m_origs;
+  std::vector<SubSegRef> &m_splits;
 };
 
-namespace EdgeBackStore {
+class EdgeStore {
+public:
+  EdgeStore(PathStoreContainer &&origs, std::vector<SubSegRef> &&lvl1)
+      : m_origs(std::move(origs)), m_lvl1(std::move(lvl1)) {}
 
+  // mutators
 
+  void add_magnet(PointI new_magnet) {
+    m_origs.m_pixels.m_magnets.push_back(new_magnet);
+  }
+
+  void sort_and_prune_pixels() {
+    SnapRoundPixels::sortAndPrune(m_origs.m_pixels);
+  }
+
+  const SubSegRef *split_and_cache_quad_at(int splitStoreIndex,
+                                           double flattenTolerance);
+
+  // accessors
+
+  const std::vector<SubSegRef> &level1_segments() const { return m_lvl1; }
+
+  const SnapRoundPixels::PixelSet &pixel_set() const {
+    return m_origs.m_pixels;
+  }
+
+  const CurveStore *curve_data_at(int pathId, int segmentIndex) const;
+
+  const SubSegRef *get_split_segment_at(int splitStoreIndex) const {
+    if (splitStoreIndex < 0) {
+      return nullptr;
+    }
+
+    auto index = size_t(splitStoreIndex);
+
+    if (index < m_lvl1.size()) {
+      return &m_lvl1[index];
+    }
+
+    index -= m_lvl1.size();
+
+    if (index < m_lvl2.size()) {
+      return &m_lvl2[index];
+    }
+    return nullptr;
+  }
+
+private:
+  PathStoreContainer m_origs;
+  std::vector<SubSegRef> m_lvl1;
+  std::vector<SubSegRef> m_lvl2;
 };
 
-}  // namespace flbool
+} // namespace flbool
