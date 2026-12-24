@@ -57,18 +57,16 @@ CurvePiece findPiece(const RawGraph &g, EdgeId id, const EdgeStore &edgeStore) {
   const auto [from, to] = g.edgeById(id);
   const auto &details = g.edgeDataById(id).mCtrl.m_details;
   if (const auto *cookie = std::get_if<PathCookie>(&details)) {
-    if (const auto *original =
-            edgeStore.curve_data_at(cookie->m_path_id, cookie->m_curve_index)) {
-      if (const auto range = original->time_range_at(cookie->m_split_index,
-                                                     cookie->m_time_range)) {
+    if (const auto *original = edgeStore.curve_at(*cookie)) {
+      if (const auto range = edgeStore.time_range_at(*cookie)) {
         if (cookie->m_reverse) {
           return {from,
                   to,
-                  original->m_curve.reversed(),
+                  original->reversed(),
                   {1.0 - range->t1, 1.0 - range->t0},
                   cookie->m_path_id};
         }
-        return {from, to, original->m_curve, *range, cookie->m_path_id};
+        return {from, to, *original, *range, cookie->m_path_id};
       }
     }
   }

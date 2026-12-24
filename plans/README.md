@@ -12,9 +12,7 @@ What is left to do, and why. Every plan has its own directory here, with a
 
 ## Active
 
-- [Edge store](edge-store/README.md): the TODOs left in the code
-- [Release](release/README.md): what to do before the first one. Last because it
-   depends on others, not because it matters least
+- [Release](release/README.md): what to do before the first one
 
 ## Not planned
 

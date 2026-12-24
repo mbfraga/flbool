@@ -7,10 +7,14 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <optional>
+#include <span>
 #include <utility>
 #include <variant>
 #include <vector>
 
+#include "fl_assert.h"
 #include "fl_path_flatten.h"
 #include "fl_path_graph_storage.h"
 #include "fl_path_simplify.h"
@@ -40,7 +44,7 @@ struct SplitStore {
     const auto scaled0 = addEndPoint(p0);
     const auto scaled1 = addEndPoint(p1);
     m_segments.push_back(
-        SubSegRef{Segment(scaled0, scaled1), std::move(ref), {}});
+        SubSegRef{Segment(scaled0, scaled1), std::move(ref)});
   }
 
   Point addEndPoint(const Point &p) {
@@ -53,7 +57,7 @@ struct SplitStore {
     if (equals(p0, p2)) {
       return;
     }
-    m_segments.push_back(SubSegRef{Bezier2(p0, p1, p2), std::move(ref), {}});
+    m_segments.push_back(SubSegRef{Bezier2(p0, p1, p2), std::move(ref)});
   }
 
   double m_precision = 1.0;
@@ -61,41 +65,26 @@ struct SplitStore {
   std::vector<SubSegRef> &m_segments;
 };
 
-static SubSegRef *split_seg(std::vector<SubSegRef> &splits, int index) {
-  if (index < 0 || size_t(index) >= splits.size()) {
-    return nullptr;
-  }
-  return &splits[size_t(index)];
-}
-
-static CurveStore *mutableCurveDataAt(int pathId, int segmentIndex,
-                                      PathStoreContainer &originalPathStore) {
-  if (segmentIndex < 0 || pathId < 0 ||
-      size_t(pathId) >= originalPathStore.m_store.size()) {
-    return nullptr;
-  }
-  if (auto &f = originalPathStore.m_store[size_t(pathId)];
-      size_t(segmentIndex) < f.size()) {
-    return &f.m_curves[size_t(segmentIndex)];
-  }
-  return nullptr;
-}
-
 } // namespace priv
 
 void Level1StoreBuilder::simplify_graph_to_store(int pathId,
                                                  const RawGraph &graph,
                                                  double simplifyTolerance,
                                                  double splitQuadTolerance) {
-  PathStore localCache;
-  localCache.m_curves.reserve(graph.mEdges.size());
+  if (pathId < 0 || size_t(pathId) >= kPathCount) {
+    FL_ASSERT(false);
+    return;
+  }
+
+  auto &curves = m_origs.m_curves[size_t(pathId)];
+  curves.reserve(graph.mEdges.size());
 
   double splitTolSq = splitQuadTolerance * splitQuadTolerance;
 
   priv::SplitStore store(m_precision, m_origs.m_pixels, m_splits);
 
   auto processSimplified = [&](std::vector<CoordsWithT> &segments,
-                               CurveStore &segData, int curveId) {
+                               int curveId) {
     if (segments.empty())
       return;
 
@@ -116,11 +105,11 @@ void Level1StoreBuilder::simplify_graph_to_store(int pathId,
       Point quantizedCtrl = coordT.c0() * m_precision;
       Point quantizedEnd = store.addEndPoint(coordT.pn());
 
-      int cookieSubIndex = int(segData.m_time_ranges.size());
+      const int splitIndex = int(m_origs.m_time_ranges.size());
       store.add_quad(quantizedStart, quantizedCtrl, quantizedEnd,
-                     PathCookie{pathId, curveId, {cookieSubIndex}});
+                     PathCookie{pathId, curveId, splitIndex});
 
-      segData.m_time_ranges.push_back(TimeRange{prevCoord.m_t, coordT.m_t});
+      m_origs.m_time_ranges.push_back(TimeRange{prevCoord.m_t, coordT.m_t});
       prevCoord = coordT;
     }
   };
@@ -137,13 +126,13 @@ void Level1StoreBuilder::simplify_graph_to_store(int pathId,
     const auto &edgeData = graph.edgeDataById(edgeId);
     auto fromNode = graph.nodeById(edge.mFrom);
     auto toNode = graph.nodeById(edge.mTo);
-    int curveId = int(localCache.size());
+    int curveId = int(curves.size());
 
     switch (edgeData.mCtrl.type()) {
     case CurveCmd::LINE: {
       store.add_segment(fromNode.pt(), toNode.pt(),
-                        PathCookie{pathId, curveId, {0}});
-      localCache.push_line(fromNode.pt(), toNode.pt());
+                        PathCookie{pathId, curveId});
+      curves.push_back(Curve{Segment{fromNode.pt(), toNode.pt()}});
       break;
     }
     case CurveCmd::QUAD: {
@@ -154,7 +143,7 @@ void Level1StoreBuilder::simplify_graph_to_store(int pathId,
       }
       auto c = Bezier2{fromNode.pt(), *cmds, toNode.pt()};
       auto bb = c.bounds();
-      CurveStore segData(Curve{c}, {});
+      curves.push_back(Curve{c});
       simplified.clear();
 
       auto diagLenSq =
@@ -197,8 +186,7 @@ void Level1StoreBuilder::simplify_graph_to_store(int pathId,
         simplified = simplify_to_monotonic(c);
       }
 
-      processSimplified(simplified, segData, curveId);
-      localCache.m_curves.push_back(std::move(segData));
+      processSimplified(simplified, curveId);
       break;
     }
     case CurveCmd::CUBIC: {
@@ -208,13 +196,12 @@ void Level1StoreBuilder::simplify_graph_to_store(int pathId,
         continue;
       }
       auto c = Bezier3{fromNode.pt(), cmds->m_p0, cmds->m_p1, toNode.pt()};
-      CurveStore segData(Curve{c}, {});
+      curves.push_back(Curve{c});
 
       simplified.clear();
       simplified = simplify_to_monotonic(c, simplifyTolerance);
 
-      processSimplified(simplified, segData, curveId);
-      localCache.m_curves.push_back(std::move(segData));
+      processSimplified(simplified, curveId);
       break;
     }
     default: {
@@ -222,88 +209,80 @@ void Level1StoreBuilder::simplify_graph_to_store(int pathId,
     }
     }
   }
-
-  if (size_t(pathId) >= m_origs.m_store.size()) {
-    // TODO Do we ever need more than two?
-    FL_ASSERT(pathId < 100, "There should be no reason for large ids.");
-    m_origs.m_store.resize(size_t(pathId) + 1);
-  }
-  m_origs.m_store[size_t(pathId)] = std::move(localCache);
 }
 
-const CurveStore *EdgeStore::curve_data_at(int pathId, int segmentIndex) const {
-  if (pathId < 0 || size_t(pathId) >= m_origs.m_store.size() ||
-      segmentIndex < 0) {
+std::span<const SubSegRef> EdgeStore::lines_at(size_t index) const {
+  if (m_lvl1[index].mSegment.is_line()) {
+    return {&m_lvl1[index], 1};
+  }
+  const auto &interval = m_flattened[index];
+  return std::span(m_lvl2).subspan(interval.start(), interval.size());
+}
+
+const Curve *EdgeStore::curve_at(const PathCookie &cookie) const {
+  if (cookie.m_path_id < 0 || size_t(cookie.m_path_id) >= kPathCount) {
     return nullptr;
   }
-  if (const auto &store = m_origs.m_store[size_t(pathId)];
-      size_t(segmentIndex) < store.size()) {
-    return &store.m_curves[size_t(segmentIndex)];
+  const auto &curves = m_origs.m_curves[size_t(cookie.m_path_id)];
+  if (cookie.m_curve_index < 0 ||
+      size_t(cookie.m_curve_index) >= curves.size()) {
+    return nullptr;
   }
-  return nullptr;
+  return &curves[size_t(cookie.m_curve_index)];
 }
 
-const SubSegRef *EdgeStore::split_and_cache_quad_at(int splitStoreIndex,
-                                                    double flattenTolerance) {
-  auto splitSeg = priv::split_seg(m_lvl1, splitStoreIndex);
-
-  if (!splitSeg) {
+std::optional<TimeRange>
+EdgeStore::time_range_at(const PathCookie &cookie) const {
+  if (cookie.m_split_index < 0) {
+    return cookie.m_time_range;
+  }
+  if (size_t(cookie.m_split_index) >= m_origs.m_time_ranges.size()) {
     FL_ASSERT(false);
-    return nullptr;
+    return {};
   }
+  const auto [t0, t1] = m_origs.m_time_ranges[size_t(cookie.m_split_index)];
+  return TimeRange{std::lerp(t0, t1, cookie.m_time_range.t0),
+                   std::lerp(t0, t1, cookie.m_time_range.t1)};
+}
 
-  const auto &loq = splitSeg->mSegment;
+void EdgeStore::flatten_at(size_t index, double flattenTolerance) {
+  const auto &[segment, quadCookie] = m_lvl1[index];
 
-  if (loq.is_line() || !splitSeg->mInterval.is_empty()) {
+  if (segment.is_line() || !m_flattened[index].is_empty()) {
     // Nothing to do
-    return splitSeg;
+    return;
   }
 
-  PathCookie cook = splitSeg->mCookie;
-
-  auto curveData =
-      priv::mutableCurveDataAt(cook.m_path_id, cook.m_curve_index, m_origs);
-
-  if (!curveData || cook.m_split_index.m_index < 0 ||
-      size_t(cook.m_split_index.m_index) >= curveData->m_time_ranges.size()) {
-    FL_ASSERT(false);
-    return nullptr;
+  const auto quadRange = time_range_at(quadCookie);
+  if (!quadRange) {
+    return;
   }
 
-  auto quad = loq.as_monotonic_quad();
+  const auto flattened =
+      flatten_curve_incremental(*segment.as_monotonic_quad(), flattenTolerance);
 
-  auto flattened = flatten_curve_incremental(*quad, flattenTolerance);
-
-  auto indexBefore = m_lvl2.size();
-
-  auto &timeRange =
-      curveData->m_time_ranges[size_t(cook.m_split_index.m_index)];
+  const auto start = m_lvl2.size();
+  PathCookie cookie = quadCookie;
 
   // Already in pixels
   priv::SplitStore store(1.0, m_origs.m_pixels, m_lvl2);
 
   auto from = flattened.front().pt;
-  double t0 = timeRange.t0();
+  double t0 = quadRange->t0;
 
   for (const auto &coord : flattened) {
     if (equals(coord.pt, from)) {
       continue;
     }
-    const double t1 = std::lerp(timeRange.t0(), timeRange.t1(), coord.t);
-    cook.m_split_index.m_sub_index = int(timeRange.m_sub_ranges.size());
-    timeRange.m_sub_ranges.push_back(TimeRange{t0, t1});
-    store.add_segment(from, coord.pt, cook);
+    const double t1 = std::lerp(quadRange->t0, quadRange->t1, coord.t);
+    cookie.m_split_index = int(m_origs.m_time_ranges.size());
+    m_origs.m_time_ranges.push_back(TimeRange{t0, t1});
+    store.add_segment(from, coord.pt, cookie);
     from = coord.pt;
     t0 = t1;
   }
 
-  auto offset = m_lvl1.size();
-
-  // TODO this mutation requires level 1 cache to be mutable. It may be better
-  // to store this in a different location.
-  splitSeg->mInterval =
-      IntegralInterval{offset + indexBefore, offset + m_lvl2.size()};
-  return splitSeg;
+  m_flattened[index] = IntegralInterval{start, m_lvl2.size()};
 }
 
 } // namespace flbool

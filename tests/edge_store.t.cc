@@ -47,16 +47,14 @@ double distance(Point a, Point b) {
 /// that it came from
 void checkCookie(const EdgeStore &store, const SubSegRef &segment) {
   const auto &cookie = segment.mCookie;
-  const auto *curve =
-      store.curve_data_at(cookie.m_path_id, cookie.m_curve_index);
+  const auto *curve = store.curve_at(cookie);
   REQUIRE(curve);
-  const auto range =
-      curve->time_range_at(cookie.m_split_index, cookie.m_time_range);
+  const auto range = store.time_range_at(cookie);
   REQUIRE(range);
   CHECK(range->t0 < range->t1);
 
   // The simplified curve may be off by the tolerance, everywhere but at the ends
-  const auto part = curve->m_curve.split_between(range->t0, range->t1);
+  const auto part = curve->split_between(range->t0, range->t1);
   const auto cubic = part.to_cubic();
   const double maxDistance = kSimplifyTolerance + 1e-9;
   CHECK(distance(cubic.p0(), segment.mSegment.p0() / kPrecision) <=
@@ -83,10 +81,10 @@ TEST_CASE("[edge_store] lines are stored as they are") {
   CHECK(store.pixel_set().m_pins.size() == 8);
   CHECK(store.pixel_set().m_magnets.empty());
 
-  CHECK(store.curve_data_at(0, 3));
-  CHECK(!store.curve_data_at(0, 4));
-  CHECK(!store.curve_data_at(0, -1));
-  CHECK(!store.curve_data_at(2, 0));
+  CHECK(store.curve_at({0, 3}));
+  CHECK(!store.curve_at({0, 4}));
+  CHECK(!store.curve_at({0, -1}));
+  CHECK(!store.curve_at({2, 0}));
 }
 
 TEST_CASE("[edge_store] curves are split, and then flattened on demand") {
@@ -94,44 +92,33 @@ TEST_CASE("[edge_store] curves are split, and then flattened on demand") {
   const size_t count = store.level1_segments().size();
   REQUIRE(count >= 4);
 
-  size_t lineCount = 0;
   for (size_t i = 0; i < count; ++i) {
     CAPTURE(i);
     const auto quad = store.level1_segments()[i];
     REQUIRE(!quad.mSegment.is_line());
-    CHECK(quad.mInterval.is_empty());
+    CHECK(store.lines_at(i).empty());
     checkCookie(store, quad);
 
     // Pieces continue each other, all around the circle
     const auto &next = store.level1_segments()[(i + 1) % count];
     CHECK(distance(quad.mSegment.pn(), next.mSegment.p0()) < 1e-6);
 
-    const auto *flattened =
-        store.split_and_cache_quad_at(int(i), kFlattenTolerance);
-    REQUIRE(flattened);
-    const auto interval = flattened->mInterval;
-    REQUIRE(!interval.is_empty());
-    CHECK(interval.start() == count + lineCount);
-    lineCount += interval.size();
+    store.flatten_at(i, kFlattenTolerance);
+    const auto lines = store.lines_at(i);
+    REQUIRE(!lines.empty());
 
     Point at = quad.mSegment.p0();
-    for (size_t j = interval.start(); j < interval.end(); ++j) {
-      const auto *line = store.get_split_segment_at(int(j));
-      REQUIRE(line);
-      CHECK(line->mSegment.is_line());
-      CHECK(distance(line->mSegment.p0(), at) < 1e-6);
-      checkCookie(store, *line);
-      at = line->mSegment.pn();
+    for (const auto &line : lines) {
+      CHECK(line.mSegment.is_line());
+      CHECK(distance(line.mSegment.p0(), at) < 1e-6);
+      checkCookie(store, line);
+      at = line.mSegment.pn();
     }
     CHECK(distance(at, quad.mSegment.pn()) < 1e-6);
 
     // Only once
-    const auto *again =
-        store.split_and_cache_quad_at(int(i), kFlattenTolerance);
-    REQUIRE(again);
-    CHECK(again->mInterval.start() == interval.start());
-    CHECK(again->mInterval.end() == interval.end());
+    store.flatten_at(i, kFlattenTolerance);
+    CHECK(store.lines_at(i).data() == lines.data());
+    CHECK(store.lines_at(i).size() == lines.size());
   }
-  CHECK(!store.get_split_segment_at(int(count + lineCount)));
-  CHECK(!store.get_split_segment_at(-1));
 }

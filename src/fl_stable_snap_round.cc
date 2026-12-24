@@ -66,21 +66,6 @@ create_intersection_queue(const std::vector<SubSegRef> &lvl1_segments) {
   return events;
 }
 
-/// The segments that a level 1 segment is made of: itself if it is a line, or
-/// the flattened ones if it is a quad (none if it was not flattened)
-static std::span<const SubSegRef> flattened_run(const SubSegRef &seg,
-                                                const EdgeStore &edgeStore) {
-  if (seg.mSegment.is_line()) {
-    return {&seg, 1};
-  }
-  if (seg.mInterval.is_empty()) {
-    return {};
-  }
-  // Segments of a quad are stored consecutively
-  return {edgeStore.get_split_segment_at(int(seg.mInterval.start())),
-          seg.mInterval.size()};
-}
-
 /// Intersects two chains of connected lines that are monotonic in x and y.
 ///
 /// Any part of such a chain is bounded by its first and last point, so parts
@@ -155,16 +140,12 @@ static void check_and_intersect(int a_key, int b_key, double flatten_tolerance,
   // sub-segments (or the chord, if never flattened) make it into the sweep
   // events, so a point on the true curve may miss their pixels.
   else {
-    const auto *infoA =
-        edgeStore.split_and_cache_quad_at(a_key, flatten_tolerance);
-    const auto *infoB =
-        edgeStore.split_and_cache_quad_at(b_key, flatten_tolerance);
-
-    if (infoA && infoB) {
-      intersect_monotonic_runs(flattened_run(*infoA, edgeStore),
-                               flattened_run(*infoB, edgeStore),
-                               outputIntersections);
-    }
+    // Both first, as flattening one invalidates the lines of the other
+    edgeStore.flatten_at(size_t(a_key), flatten_tolerance);
+    edgeStore.flatten_at(size_t(b_key), flatten_tolerance);
+    intersect_monotonic_runs(edgeStore.lines_at(size_t(a_key)),
+                             edgeStore.lines_at(size_t(b_key)),
+                             outputIntersections);
   }
 }
 
@@ -605,21 +586,17 @@ StableSnapRound::create_sweep_event_queue(const EdgeStore &edgeStore,
   // If we want to parallelize this, we need to modify the backstore since a
   // segment may get split at any time.
 
-  for (const auto &segSplit : edgeStore.level1_segments()) {
-    if (segSplit.mInterval.is_empty()) {
-      priv::process_segment(segSplit.mSegment.segment(), segSplit.mCookie,
+  const auto &segments = edgeStore.level1_segments();
+  for (size_t i = 0; i < segments.size(); ++i) {
+    const auto lines = edgeStore.lines_at(i);
+    if (lines.empty()) {
+      // Nothing is close to this quad, so its chord is enough
+      priv::process_segment(segments[i].mSegment.segment(), segments[i].mCookie,
                             precision, magnets, pins, edges);
-    } else {
-      for (auto i = segSplit.mInterval.start(); i < segSplit.mInterval.end();
-           ++i) {
-        auto subSeg = edgeStore.get_split_segment_at(i);
-        if (!subSeg || !subSeg->mSegment.is_line()) {
-          FL_ASSERT(false);
-          continue;
-        }
-        priv::process_segment(*subSeg->mSegment.as_line(), subSeg->mCookie,
-                              precision, magnets, pins, edges);
-      }
+    }
+    for (const auto &line : lines) {
+      priv::process_segment(line.mSegment.segment(), line.mCookie, precision,
+                            magnets, pins, edges);
     }
   }
 
