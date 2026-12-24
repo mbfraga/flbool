@@ -119,25 +119,27 @@ inline void approximate_cubic_to_quads(const Bezier3 &c,
 
 }  // namespace priv
 
-[[nodiscard]] inline std::vector<CoordsWithT> simplify_to_monotonic(
-    const Bezier2 &input) {
-  std::vector<CoordsWithT> out;
-  out.reserve(4);
-  out.push_back(CoordsWithT::move_to(input.p0(), 0.0));
-  priv::simplify_quad_to_monotonic(input, out);
-  return out;
+/// Appends a MOVE_TO and quads that are monotonic in x and y to `output`.
+///
+/// `startT` and `endT` are the times of the quad in the curve it is a part of.
+inline void simplify_to_monotonic(const Bezier2 &input,
+                                  std::vector<CoordsWithT> &output,
+                                  double startT = 0.0,
+                                  double endT = 1.0) {
+  output.push_back(CoordsWithT::move_to(input.p0(), startT));
+  priv::simplify_quad_to_monotonic(input, output, startT, endT);
 }
 
+/// Appends a MOVE_TO and quads that are monotonic in x and y to `output`.
+///
 /// @param[in] tolerance - max distance between cubic and quad approximation,
 ///                        measured at the middle of each quad. The real
 ///                        distance can be up to 19% larger.
-[[nodiscard]] inline std::vector<CoordsWithT> simplify_to_monotonic(
-    const Bezier3 &input,
-    double tolerance) {
-  std::vector<CoordsWithT> out;
-  out.push_back(CoordsWithT::move_to(input.p0(), 0.0));
-  priv::approximate_cubic_to_quads(input, tolerance, out, 0.0, 1.0);
-  return out;
+inline void simplify_to_monotonic(const Bezier3 &input,
+                                  double tolerance,
+                                  std::vector<CoordsWithT> &output) {
+  output.push_back(CoordsWithT::move_to(input.p0(), 0.0));
+  priv::approximate_cubic_to_quads(input, tolerance, output, 0.0, 1.0);
 }
 
 }  // namespace flbool

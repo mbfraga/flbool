@@ -112,6 +112,8 @@ class EdgeStore {
 
   /// Level 2 segments of each level 1 segment. Empty if it was not flattened.
   std::vector<IntegralInterval> m_flattened;
+
+  std::vector<CoordWithT> m_flatten_buffer;  ///< Only used by `flatten_at`
 };
 
 }  // namespace flbool

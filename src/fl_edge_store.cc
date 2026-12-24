@@ -163,28 +163,20 @@ void Level1StoreBuilder::simplify_graph_to_store(int pathId,
           for (int i = 0; i < splitNum; i++) {
             const double tn = double(i + 1) / splitNum;
             if (tn >= 1.0) {
-              auto tmp = simplify_to_monotonic(c);
-              for (auto &coord : tmp) {
-                coord.m_t = std::lerp(t0, tn, coord.m_t);
-                simplified.push_back(coord);
-              }
+              simplify_to_monotonic(c, simplified, t0, tn);
               break;
             }
 
             auto locTn = (tn - t0) / (1.0 - t0);
 
             auto [c1, c2] = c.split_at(locTn);
-            auto tmp = simplify_to_monotonic(c1);
-            for (auto &coord : tmp) {
-              coord.m_t = std::lerp(t0, tn, coord.m_t);
-              simplified.push_back(coord);
-            }
+            simplify_to_monotonic(c1, simplified, t0, tn);
 
             t0 = tn;
             c = c2;
           }
         } else {
-          simplified = simplify_to_monotonic(c);
+          simplify_to_monotonic(c, simplified);
         }
 
         processSimplified(simplified, curveId);
@@ -200,7 +192,7 @@ void Level1StoreBuilder::simplify_graph_to_store(int pathId,
         curves.push_back(Curve{c});
 
         simplified.clear();
-        simplified = simplify_to_monotonic(c, simplifyTolerance);
+        simplify_to_monotonic(c, simplifyTolerance, simplified);
 
         processSimplified(simplified, curveId);
         break;
@@ -259,8 +251,8 @@ void EdgeStore::flatten_at(size_t index, double flattenTolerance) {
     return;
   }
 
-  const auto flattened =
-      flatten_curve_incremental(*segment.as_monotonic_quad(), flattenTolerance);
+  flatten_curve_incremental(*segment.as_monotonic_quad(), flattenTolerance,
+                            m_flatten_buffer);
 
   const auto start = m_lvl2.size();
   PathCookie cookie = quadCookie;
@@ -268,10 +260,10 @@ void EdgeStore::flatten_at(size_t index, double flattenTolerance) {
   // Already in pixels
   priv::SplitStore store(1.0, m_origs.m_pixels, m_lvl2);
 
-  auto from = flattened.front().pt;
+  auto from = m_flatten_buffer.front().pt;
   double t0 = quadRange->t0;
 
-  for (const auto &coord : flattened) {
+  for (const auto &coord : m_flatten_buffer) {
     if (equals(coord.pt, from)) {
       continue;
     }

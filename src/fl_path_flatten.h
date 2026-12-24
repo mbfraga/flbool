@@ -24,16 +24,16 @@ static constexpr int FL_MAX_FLATTEN_STEPS = 1024;
 
 }  // namespace priv
 
-/// Approximates a quad with lines, at uniform time steps. The result includes
-/// both endpoints.
+/// Approximates a quad with lines, at uniform time steps. Replaces the contents
+/// of `result`, which then includes both endpoints.
 ///
 /// @param[in] tolerance - max distance between the quad and the lines. This is
 ///                        guaranteed, unless it takes more than
 ///                        `FL_MAX_FLATTEN_STEPS` lines. Has to be positive, and
 ///                        is at least `FL_EPSILON_FLATNESS`.
-[[nodiscard]] inline std::vector<CoordWithT> flatten_curve_incremental(
-    const Bezier2 &c,
-    double tolerance) {
+inline void flatten_curve_incremental(const Bezier2 &c,
+                                      double tolerance,
+                                      std::vector<CoordWithT> &result) {
   FL_ASSERT(tolerance > 0);
   tolerance = std::max(FL_EPSILON_FLATNESS, tolerance);
 
@@ -53,7 +53,7 @@ static constexpr int FL_MAX_FLATTEN_STEPS = 1024;
 
   const double step = 1.0 / static_cast<double>(num_steps);
 
-  std::vector<CoordWithT> result;
+  result.clear();
   result.reserve(static_cast<size_t>(num_steps) + 1);
   result.push_back({c.m_p0, 0.0});
 
@@ -64,7 +64,6 @@ static constexpr int FL_MAX_FLATTEN_STEPS = 1024;
   }
 
   result.push_back({c.m_p2, 1.0});
-  return result;
 }
 
 }  // namespace flbool
