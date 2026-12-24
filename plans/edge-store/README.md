@@ -12,4 +12,4 @@ results, so each has to make the code simpler or faster to be worth it.
       2 segments and time ranges.
 - [ ] `fl_edge_store.h:75`, nested vectors: every piece of a curve has a vector of
       sub-ranges. Measure how much time the allocations take first, see
-      [benchmarks](../benchmarks/README.md). Remove the TODO if it is little.
+      [benchmarks](../archive/benchmarks/README.md). Remove the TODO if it is little.

@@ -21,13 +21,3 @@ FetchContent_Declare(
 )
 
 FetchContent_MakeAvailable(doctest)
-
-
-FetchContent_Declare(
-    nanobench
-    GIT_REPOSITORY https://github.com/martinus/nanobench.git
-    GIT_TAG        d01770493c9a1df6a3cd7134c6e753ae5b228c68 # v4.7.0
-    FIND_PACKAGE_ARGS NAMES nanobench
-)
-
-FetchContent_MakeAvailable(nanobench)

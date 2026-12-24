@@ -139,6 +139,9 @@ namespace flbool {
 ///         is wrong with the input, and nothing is written to `result`.
 ///         Coordinates are not valid if they are NaN, infinite or over 1e14 times
 ///         the snap round tolerance. Those of a single path are not checked.
+///         Internal failures are not reported: the result is still written, but
+///         may be wrong in places. With `FL_ENABLE_RUNTIME_ASSERTS`, they stop the
+///         program instead.
 ///
 /// There is definitely a better API than this, but for now this works well
 /// enough

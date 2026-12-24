@@ -105,9 +105,17 @@ cmake --build --preset tests
 ctest --preset tests
 ```
 
+Benchmarks are a separate program. Times depend on the machine, so save them before
+a change, and compare after it:
+
+```sh
+build/tests/tests/flbool_bench --save build/before.tsv
+build/tests/tests/flbool_bench --compare build/before.tsv
+```
+
 Presets need CMake 3.21; `CMakePresets.json` lists the options they set. The unit
-tests use Blend2D, doctest and nanobench, which CMake downloads if they
-are not installed. The conformance cases have no dependencies.
+tests use Blend2D and doctest, which CMake downloads if they are not
+installed. The conformance cases have no dependencies.
 
 ## License
 

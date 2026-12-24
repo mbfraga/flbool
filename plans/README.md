@@ -12,9 +12,6 @@ What is left to do, and why. Every plan has its own directory here, with a
 
 ## Active
 
-- [Error handling](error-handling/README.md): say what went wrong, and do not
-   return success after an internal failure
-- [Benchmarks](benchmarks/README.md): more than circles, and a baseline
 - [Stitching within a path](stitching-within-a-path/README.md): outlines of one
    path that almost overlap still come out in pieces
 - [Edge store](edge-store/README.md): the TODOs left in the code

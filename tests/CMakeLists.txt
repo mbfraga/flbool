@@ -3,7 +3,6 @@ include("${PROJECT_SOURCE_DIR}/cmake/FetchDependencies.cmake")
 add_executable(test_flbool
     main.cc
     boolean_op_winding.t.cc
-    boolean_ops_bench.t.cc
     curve_follower.t.cc
     edge_store.t.cc
     path_graph.t.cc
@@ -20,7 +19,14 @@ target_link_libraries(test_flbool
         flbool_tester_common
         blend2d::blend2d
         doctest::doctest
-        nanobench::nanobench
 )
 
 add_test(NAME unit_tests COMMAND test_flbool)
+
+add_executable(flbool_bench bench.cc)
+target_link_libraries(flbool_bench PRIVATE flbool_testing doctest::doctest)
+# Shares its shapes with the tests, but is not one
+target_compile_definitions(flbool_bench PRIVATE DOCTEST_CONFIG_DISABLE)
+
+# Does not check any times
+add_test(NAME bench_runs COMMAND flbool_bench --once)

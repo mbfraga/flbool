@@ -11,7 +11,6 @@
 #include <cmath>
 #include <cstddef>
 #include <iterator>
-#include <optional>
 #include <utility>
 #include <vector>
 
@@ -170,30 +169,22 @@ private:
 
 } // namespace
 
-RawGraph boolean_op(const RawGraph &a, const RawGraph &b,
-                    const BooleanOptions &opts) {
-  // If only one is empty, the operator still decides what is left of the other
-  if (a.mEdges.empty() && b.mEdges.empty()) {
-    return {};
-  }
+EdgeStore create_edge_store(const RawGraph &a, const RawGraph &b,
+                            const BooleanOptions &opts) {
+  PathStoreContainer container;
+  std::vector<SubSegRef> lvl1_segments;
+  Level1StoreBuilder lvl1(1.0 / opts.m_snap_round_tolerance, container,
+                          lvl1_segments);
 
-  const double prec = 1.0 / opts.m_snap_round_tolerance;
-  std::optional<EdgeStore> edgeStore;
+  lvl1.simplify_graph_to_store(0, a, opts.m_simplify_tolerance,
+                               opts.m_split_quad_tolerance);
+  lvl1.simplify_graph_to_store(1, b, opts.m_simplify_tolerance,
+                               opts.m_split_quad_tolerance);
+  return EdgeStore(std::move(container), std::move(lvl1_segments));
+}
 
-  {
-    PathStoreContainer container;
-    std::vector<SubSegRef> lvl1_segments;
-    Level1StoreBuilder lvl1(prec, container, lvl1_segments);
-
-    lvl1.simplify_graph_to_store(0, a, opts.m_simplify_tolerance,
-                                 opts.m_split_quad_tolerance);
-    lvl1.simplify_graph_to_store(1, b, opts.m_simplify_tolerance,
-                                 opts.m_split_quad_tolerance);
-    edgeStore = EdgeStore(std::move(container), std::move(lvl1_segments));
-  }
-  StableSnapRound::run_partial(*edgeStore, opts.m_flatten_tolerance);
-  auto queue = StableSnapRound::create_sweep_event_queue(*edgeStore, prec);
-
+PathGraph sweep(const std::vector<StableSnapRound::SweepEvent> &queue,
+                const BooleanOptions &opts) {
   /// Left event, along with the index of its point
   struct LeftEvent {
     const StableSnapRound::SweepEvent *m_event = nullptr;
@@ -272,10 +263,26 @@ RawGraph boolean_op(const RawGraph &a, const RawGraph &b,
     }
   }
 
+  return graph;
+}
+
+RawGraph boolean_op(const RawGraph &a, const RawGraph &b,
+                    const BooleanOptions &opts) {
+  // If only one is empty, the operator still decides what is left of the other
+  if (a.mEdges.empty() && b.mEdges.empty()) {
+    return {};
+  }
+
+  auto edgeStore = create_edge_store(a, b, opts);
+  StableSnapRound::run_partial(edgeStore, opts.m_flatten_tolerance);
+  auto graph = sweep(StableSnapRound::create_sweep_event_queue(
+                         edgeStore, 1.0 / opts.m_snap_round_tolerance),
+                     opts);
+
   if (opts.m_stitch && opts.m_remove_slivers) {
     graph = remove_slivers(std::move(graph), a, b, opts);
   }
-  return PathGraphCookieUtil::replaceCookies(graph, *edgeStore, opts.m_stitch,
+  return PathGraphCookieUtil::replaceCookies(graph, edgeStore, opts.m_stitch,
                                              opts.m_snap_round_tolerance);
 }
 
