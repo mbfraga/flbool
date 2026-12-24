@@ -10,9 +10,12 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <iterator>
+#include <optional>
 #include <utility>
 #include <vector>
 
+#include "fl_assert.h"
 #include "fl_edge_store.h"
 #include "fl_geometry.h"
 #include "fl_path_graph.h"
@@ -22,102 +25,39 @@
 
 namespace flbool {
 
-namespace priv {
+namespace {
 
-inline std::pair<bool, bool> is_in_winding(int w0, int w1,
-                                           WindingOperator windingOperator) {
-  auto in0 = false;
-  auto in1 = false;
-
+/// Whether a region with this winding number is inside of the path
+bool is_inside(int winding, WindingOperator windingOperator) {
   switch (windingOperator) {
-  case WindingOperator::NonZero: {
-    in0 = w0 != 0;
-    in1 = w1 != 0;
-    break;
+  case WindingOperator::NonZero:
+    return winding != 0;
+  case WindingOperator::EvenOdd:
+    return (winding & 1) != 0;
+  case WindingOperator::Positive:
+    return winding > 0;
+  case WindingOperator::Negative:
+    return winding < 0;
   }
-  case WindingOperator::EvenOdd: {
-    in0 = (w0 & 1) != 0;
-    in1 = (w1 & 1) != 0;
-    break;
-  }
-  case WindingOperator::Positive: {
-    in0 = w0 > 0;
-    in1 = w1 > 0;
-    break;
-  }
-  case WindingOperator::Negative: {
-    in0 = w0 < 0;
-    in1 = w1 < 0;
-    break;
-  }
-  default: {
-    // TODO: no custom winding operator
-    // in0 = windingOperator(w0);
-    // in1 = windingOperator(w1);
-    break;
-  }
-  }
-
-  return {in0, in1};
+  return false;
 }
 
-static std::pair<bool, bool>
-is_inc_out_boolean(bool ina0, bool ina1, bool inb0, bool inb1,
-                   BooleanOperator booleanOperator) {
-  // Incoming & outgoing:
-  //      inca = !ina0 && ina1;
-  //      outa = ina0 && !ina1;
-  //      incb = !inb0 && inb1;
-  //      outb = inb0 && !inb1;
-  // Union:
-  //      inc = (inca && !inb0) || (incb && !ina0);
-  //      out = (outa && !inb1) || (outb && !ina1);
-  // Intersection:
-  //      inc = (inca && inb1) || (incb && ina1);
-  //      out = (outa && inb0) || (outb && ina0);
-  // Exclusion:
-  //      inc = (inca && !inb0 && !inb1) || (outb && ina0 && ina1) ||
-  //          (incb && !ina0 && !ina1) || (outa && inb0 && inb1);
-  //      isOut = (outa && !inb0 && !inb1) || (incb && ina0 && ina1) ||
-  //          (outb && !ina0 && !ina1) || (inca && inb0 && inb1);
-  // AWithoutB:
-  //      inc = (inca && !inb1) || (outb && ina1);
-  //      out = (outa && !inb0) || (incb && ina0);
-  // BWithoutA:
-  //      inc = (incb && !ina1) || (outa && inb1);
-  //      out = (outb && !ina0) || (inca && inb0);
-  auto inc = false;
-  auto out = false;
-
+/// Whether a region is inside of the result, given whether it is inside of
+/// each path
+bool is_in_result(bool inA, bool inB, BooleanOperator booleanOperator) {
   switch (booleanOperator) {
-  case BooleanOperator::Union: {
-    inc = !ina0 && !inb0 && (ina1 || inb1);
-    out = !ina1 && !inb1 && (ina0 || inb0);
-    break;
+  case BooleanOperator::Union:
+    return inA || inB;
+  case BooleanOperator::Intersection:
+    return inA && inB;
+  case BooleanOperator::Exclusion:
+    return inA != inB;
+  case BooleanOperator::AWithoutB:
+    return inA && !inB;
+  case BooleanOperator::BWithoutA:
+    return inB && !inA;
   }
-  case BooleanOperator::Intersection: {
-    inc = ina1 && inb1 && (!ina0 || !inb0);
-    out = ina0 && inb0 && (!ina1 || !inb1);
-    break;
-  }
-  case BooleanOperator::Exclusion: {
-    inc = ina0 == inb0 && ina1 != inb1;
-    out = ina0 != inb0 && ina1 == inb1;
-    break;
-  }
-  case BooleanOperator::AWithoutB: {
-    inc = ina1 && !inb1 && (!ina0 || inb0);
-    out = ina0 && !inb0 && (!ina1 || inb1);
-    break;
-  }
-  case BooleanOperator::BWithoutA: {
-    inc = !ina1 && inb1 && (ina0 || !inb0);
-    out = !ina0 && inb0 && (ina1 || !inb1);
-    break;
-  }
-  }
-
-  return {inc, out};
+  return false;
 }
 
 /// Segments that cross the sweep line, sorted along it.
@@ -204,10 +144,15 @@ public:
       wb0 -= std::exchange(m_windings_b[i], 0);
     }
 
-    const auto [ina0, ina1] = is_in_winding(wa0, wa1, opts.m_winding_opA);
-    const auto [inb0, inb1] = is_in_winding(wb0, wb1, opts.m_winding_opB);
+    // The result has an edge if only one side of the segments is inside of it
+    const bool in0 = is_in_result(is_inside(wa0, opts.m_winding_opA),
+                                  is_inside(wb0, opts.m_winding_opB),
+                                  opts.m_operator);
+    const bool in1 = is_in_result(is_inside(wa1, opts.m_winding_opA),
+                                  is_inside(wb1, opts.m_winding_opB),
+                                  opts.m_operator);
 
-    return is_inc_out_boolean(ina0, ina1, inb0, inb1, opts.m_operator);
+    return {!in0 && in1, in0 && !in1};
   }
 
 private:
@@ -220,7 +165,7 @@ private:
   std::vector<int> m_windings_b; ///< 0 for segments of path A
 };
 
-} // namespace priv
+} // namespace
 
 RawGraph boolean_op(const RawGraph &a, const RawGraph &b,
                     const BooleanOptions &opts) {
@@ -229,7 +174,7 @@ RawGraph boolean_op(const RawGraph &a, const RawGraph &b,
     return {};
   }
 
-  auto prec = 1.0 / opts.m_snap_round_tolerance;
+  const double prec = 1.0 / opts.m_snap_round_tolerance;
   std::optional<EdgeStore> edgeStore;
 
   {
@@ -254,7 +199,7 @@ RawGraph boolean_op(const RawGraph &a, const RawGraph &b,
 
   // By key, which both events of a segment share. Keys start at 1.
   std::vector<LeftEvent> leftEvents(queue.size() / 2 + 1);
-  priv::SweepStatus status;
+  SweepStatus status;
   PathGraph graph;
 
   // Events are sorted by point and on the snap rounding grid, so events at the
@@ -271,58 +216,56 @@ RawGraph boolean_op(const RawGraph &a, const RawGraph &b,
     return nodeId;
   };
 
-  {
-    for (const auto &qev : queue) {
-      const auto point = qev.event_p0();
-      if (pointNodes.empty() || point.x != currentPoint.x ||
-          point.y != currentPoint.y) {
-        pointNodes.push_back(-1);
-        currentPoint = point;
+  for (const auto &qev : queue) {
+    const auto point = qev.event_p0();
+    if (pointNodes.empty() || point.x != currentPoint.x ||
+        point.y != currentPoint.y) {
+      pointNodes.push_back(-1);
+      currentPoint = point;
+    }
+    const int pointIndex = int(pointNodes.size()) - 1;
+
+    if (qev.m_left) {
+      leftEvents[size_t(qev.key())] = {&qev, pointIndex};
+      status.insert(qev);
+    } else {
+      const auto *left = leftEvents[size_t(qev.key())].m_event;
+      const auto statusIndex = left ? status.find(*left) : -1;
+
+      if (statusIndex < 0) {
+        FL_ASSERT(false);
+        continue;
       }
-      const int pointIndex = int(pointNodes.size()) - 1;
 
-      if (qev.m_left) {
-        leftEvents[size_t(qev.key())] = {&qev, pointIndex};
-        status.insert(qev);
-      } else {
-        const auto *left = leftEvents[size_t(qev.key())].m_event;
-        const auto statusIndex = left ? status.find(*left) : -1;
+      const auto &segment = status.event_at(statusIndex);
 
-        if (statusIndex < 0) {
-          FL_ASSERT(false);
-          continue;
+      // Add region according to winding rule
+
+      const auto [inc, out] = status.take_inc_out(statusIndex, opts);
+
+      if (inc || out) {
+        const int fromIndex = leftEvents[size_t(segment.key())].m_point_index;
+        const NodeId fromId = nodeAt(fromIndex, segment.event_p0());
+        const NodeId toId = nodeAt(pointIndex, segment.event_p1());
+
+        FL_ASSERT(fromId >= 0);
+        FL_ASSERT(toId >= 0);
+
+        auto cookie = segment.m_data.m_cookie;
+        cookie.m_reverse = segment.m_original_is_reverse;
+
+        if (inc) {
+          graph.connectNodes(
+              fromId, toId, CurveCtrl::make_cookie(std::move(cookie)));
+        } else {
+          cookie.m_reverse = !cookie.m_reverse;
+          graph.connectNodes(
+              toId, fromId, CurveCtrl::make_cookie(std::move(cookie)));
         }
-
-        const auto &index = status.event_at(statusIndex);
-
-        // Add region according to winding rule
-
-        const auto [inc, out] = status.take_inc_out(statusIndex, opts);
-
-        if (inc || out) {
-          const int fromIndex = leftEvents[size_t(index.key())].m_point_index;
-          const NodeId fromId = nodeAt(fromIndex, index.event_p0());
-          const NodeId toId = nodeAt(pointIndex, index.event_p1());
-
-          FL_ASSERT(fromId >= 0);
-          FL_ASSERT(toId >= 0);
-
-          auto cookie = index.m_data.m_cookie;
-          cookie.m_reverse = index.m_original_is_reverse;
-
-          if (inc) {
-            graph.connectNodes(
-                fromId, toId, CurveCtrl::make_cookie(std::move(cookie)));
-          } else if (out) {
-            cookie.m_reverse = !cookie.m_reverse;
-            graph.connectNodes(
-                toId, fromId, CurveCtrl::make_cookie(std::move(cookie)));
-          }
-        }
-
-        // Finally remove the event
-        status.erase(statusIndex);
       }
+
+      // Finally remove the event
+      status.erase(statusIndex);
     }
   }
 
@@ -336,9 +279,11 @@ int boolean_op(std::vector<const IPathSource *> paths, BooleanOptions opts,
     return -1;
   }
 
-  // Written so that NaN is rejected too
+  // Written so that NaN is rejected too. The inverse of the snap round tolerance
+  // is infinite if it is too small.
   if (!(opts.m_snap_round_tolerance > 0) ||
       !std::isfinite(opts.m_snap_round_tolerance) ||
+      !std::isfinite(1.0 / opts.m_snap_round_tolerance) ||
       !(opts.m_flatten_tolerance > 0)) {
     return -1;
   }

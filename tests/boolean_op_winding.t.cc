@@ -689,7 +689,8 @@ TEST_CASE("[winding][fixed] invalid tolerances are rejected") {
   constexpr double kInf = std::numeric_limits<double>::infinity();
   TestPath result;
 
-  for (double tolerance : {0.0, -1.0, kNaN, kInf}) {
+  // The inverse of 1e-310 is infinite
+  for (double tolerance : {0.0, -1.0, kNaN, kInf, 1e-310}) {
     CAPTURE(tolerance);
     BooleanOptions opts;
     opts.m_snap_round_tolerance = tolerance;

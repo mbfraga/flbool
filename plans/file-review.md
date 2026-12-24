@@ -310,8 +310,21 @@ cleanup. Listed so that a file mostly comes after the ones it depends on.
         output for 30k random ops.
   - [ ] decide: `Bezier3::closestForwardT` is now only used by its test. Keep it
         for partial matching ("Better stitching" in `CMakeLists.txt`), or remove?
-- [ ] `src/fl_boolean_op_priv.h` (17)
-- [ ] `src/fl_boolean_op.cc` (316)
+- [x] `src/fl_boolean_op_priv.h` (17)
+  - note: nothing found. Only `fl_boolean_op.cc` and two tests use it.
+- [x] `src/fl_boolean_op.cc` (316)
+  - note: no wrong points in 40k random polygon ops with every operator and winding
+    operator, half of them with three paths.
+  - [x] bug: :340 a snap round tolerance below about 5.6e-309 was accepted, but its
+        inverse is infinite. Aborts with asserts on, gives an empty result and
+        returns 0 with them off. Now returns -1. Has a test.
+  - [x] cleanup: :64 `is_inc_out_boolean` had separate formulas for each operator,
+        and others in a comment. All were right, but it is simpler to check if
+        each side is inside of the result. Same output for 20k random ops.
+  - [x] cleanup: :53 disabled code for a custom winding operator. `<iterator>`,
+        `<optional>` and `fl_assert.h` are not included directly. :27, :128
+        helpers are now in an anonymous namespace. :274 needless scope, and :296
+        an event was called `index`.
 
 ## 7. Tests
 
