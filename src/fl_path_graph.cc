@@ -6,6 +6,10 @@
 #include "fl_path_graph.h"
 
 #include <algorithm>
+#include <cmath>
+#include <optional>
+#include <utility>
+#include <variant>
 
 namespace flbool {
 
@@ -51,27 +55,9 @@ PathGraph::PathGraph(RawGraph &&coreData) : mStorage{std::move(coreData)} {
   regenerateAdjacencyLists();
 }
 
-bool PathGraph::empty() const {
-  // Since we soft delete edges, this may not be true. We can figure that out
-  // later
-  if (mStorage.mEdges.empty()) {
-    return true;
-  }
-  return !std::any_of(mStorage.mEdges.begin(), mStorage.mEdges.end(),
-                      [](const Edge &edge) { return edge.active(); });
-}
-
 size_t PathGraph::numberOfEdges() const {
   return std::count_if(mStorage.mEdges.begin(), mStorage.mEdges.end(),
                        [](const Edge &edge) { return edge.active(); });
-}
-
-size_t PathGraph::numOfIncomingEdges(NodeId nodeId) const {
-  return mAdjacyList.incomingEdges(nodeId).size();
-}
-
-size_t PathGraph::numOfOutgoingEdges(NodeId nodeId) const {
-  return mAdjacyList.outgoingEdges(nodeId).size();
 }
 
 std::vector<EdgeId> PathGraph::edgesBetweenNodes(NodeId fromNodeId,
@@ -81,12 +67,12 @@ std::vector<EdgeId> PathGraph::edgesBetweenNodes(NodeId fromNodeId,
   }
 
   std::vector<EdgeId> result;
-  for (const auto &adj : mAdjacyList.incomingEdges(fromNodeId)) {
+  for (const auto &adj : mAdjacencyLists.incomingEdges(fromNodeId)) {
     if (auto edge = edgeById(adj.mEdgeId); edge && edge.mFrom == toNodeId) {
       result.push_back(adj.mEdgeId);
     }
   }
-  for (const auto &adj : mAdjacyList.outgoingEdges(fromNodeId)) {
+  for (const auto &adj : mAdjacencyLists.outgoingEdges(fromNodeId)) {
     if (auto edge = edgeById(adj.mEdgeId); edge && edge.mTo == toNodeId) {
       result.push_back(adj.mEdgeId);
     }
@@ -98,13 +84,13 @@ std::vector<EdgeId> PathGraph::edgesBetweenNodes(NodeId fromNodeId,
 NodeId PathGraph::addNode(Point pt) {
   auto res = mStorage.add_node(pt);
   if (res >= 0) {
-    mAdjacyList.pushList();
+    mAdjacencyLists.pushList();
   }
   return res;
 }
 
 int PathGraph::removeNode(NodeId nodeId) {
-  if (!mStorage.mayHaveNode(nodeId) || !mAdjacyList.hasList(nodeId)) {
+  if (!mStorage.mayHaveNode(nodeId) || !mAdjacencyLists.hasList(nodeId)) {
     return FL_MISS;
   }
 
@@ -113,8 +99,8 @@ int PathGraph::removeNode(NodeId nodeId) {
   // edges.
   mStorage.mNodes[nodeId].deactivate();
 
-  auto inc = mAdjacyList.takeIncomingFor(nodeId);
-  auto out = mAdjacyList.takeOutgoingFor(nodeId);
+  auto inc = mAdjacencyLists.takeIncomingFor(nodeId);
+  auto out = mAdjacencyLists.takeOutgoingFor(nodeId);
 
   // Remove all connected edges first
   for (const auto &adj : inc) {
@@ -128,14 +114,12 @@ int PathGraph::removeNode(NodeId nodeId) {
 }
 
 EdgeId PathGraph::connectNodes(NodeId fromNodeId, NodeId toNodeId,
-                               CurveCtrl &&ctrl, bool rectify) {
+                               CurveCtrl &&ctrl) {
   if (fromNodeId == toNodeId && (ctrl.is_noop() || ctrl.is_line())) {
     return -1;
   }
 
-  const auto *fromNode = &nodeById(fromNodeId);
-  const auto *toNode = &nodeById(toNodeId);
-  if (!*fromNode || !*toNode) {
+  if (!nodeById(fromNodeId) || !nodeById(toNodeId)) {
     return -1;
   }
 
@@ -148,20 +132,6 @@ EdgeId PathGraph::connectNodes(NodeId fromNodeId, NodeId toNodeId,
     }
   }
 
-  // I think this rectification isn't working super well. Should probably also
-  // add a regularization method
-  if (rectify && numOfIncomingEdges(toNodeId) > 0 &&
-      numOfOutgoingEdges(toNodeId) == 0 &&
-      numOfOutgoingEdges(fromNodeId) >= 0) {
-    if (auto *pts = std::get_if<Bezier3::Cmds>(&ctrl.m_details)) {
-      std::swap(pts->m_p0, pts->m_p1);
-    }
-
-    // rectify edge to go with current.
-    std::swap(fromNodeId, toNodeId);
-    std::swap(fromNode, toNode);
-  }
-
   auto newId = mStorage.add_edge(fromNodeId, toNodeId, std::move(ctrl));
 
   addEdgeToAdjacencyLists(newId, fromNodeId, toNodeId);
@@ -171,43 +141,12 @@ EdgeId PathGraph::connectNodes(NodeId fromNodeId, NodeId toNodeId,
 
 int PathGraph::removeEdge(EdgeId edgeId) { return innerRemoveEdge(edgeId); }
 
-int PathGraph::replaceEdgeCtrl(EdgeId edgeId, CurveCtrl &&ctrl) {
-  if (!mStorage.mayHaveEdge(edgeId)) {
-    return FL_MISS;
-  }
-
-  mStorage.mEdgeData[edgeId] = {std::move(ctrl)};
-  updateAdjacencyAnglesForEdge(edgeId);
-
-  return FL_SUCCESS;
-}
-
 bool PathGraph::isNodeConnected(NodeId nodeId) const {
-  return !mAdjacyList.outgoingEdges(nodeId).empty() ||
-         !mAdjacyList.incomingEdges(nodeId).empty();
+  return !mAdjacencyLists.outgoingEdges(nodeId).empty() ||
+         !mAdjacencyLists.incomingEdges(nodeId).empty();
 }
 
-std::optional<Curve> PathGraph::curveFor(EdgeId id) const {
-  const auto &edge = edgeById(id);
-  if (!edge) {
-    return std::nullopt;
-  }
-
-  const auto &edgeData = mStorage.edgeDataById(id);
-
-  return mStorage.curve_for(edge, edgeData);
-}
-
-bool PathGraph::simpleValidate() const {
-  if (mStorage.mNodes.size() != mAdjacyList.mIncomingEdges.size() ||
-      mStorage.mNodes.size() != mAdjacyList.mOutgoingEdges.size()) {
-    return false;
-  }
-
-  return mStorage.mEdges.size() == mStorage.mEdgeData.size();
-}
-
-void PathGraph::write_to_sink(IPathSink &sink) {
+void PathGraph::write_to_sink(IPathSink &sink) const {
   auto edgePaths = findAllPaths();
 
   for (const auto &edgePath : edgePaths) {
@@ -242,8 +181,6 @@ void PathGraph::write_to_sink(IPathSink &sink) {
         case CurveCmd::CUBIC: {
           if (auto cmds =
                   std::get_if<Bezier3::Cmds>(&edgeData.mCtrl.m_details)) {
-            auto c0 = cmds->m_p0;
-            auto c1 = cmds->m_p1;
             sink.cubic_to(cmds->m_p0.x, cmds->m_p0.y, cmds->m_p1.x, cmds->m_p1.y,
                          toPt.x, toPt.y);
           } else {
@@ -269,7 +206,9 @@ void PathGraph::write_to_sink(IPathSink &sink) {
   }
 }
 
-// Represents a simple, unbranching path of edges found during decomposition.
+namespace {
+
+/// Path of edges without branches, in the direction of the edges
 struct DecomposedSegment {
   std::vector<EdgeId> edgeIds;
   NodeId startNode;
@@ -277,22 +216,25 @@ struct DecomposedSegment {
   bool isClosed = false;
 };
 
-// Represents an endpoint of a DecomposedSegment at a junction.
+/// End of a segment at a junction
 struct SegmentEndpoint {
-  NodeId nodeId;    // The junction
-  int segmentIndex; // Index into the main segments vector
-  bool isDeparture; // True if the segment "departs" from the junction
-  double angle;     // Angle of the edge connecting to the junction
+  NodeId nodeId;     ///< The junction
+  size_t segment;    ///< Index into the segments
+  bool isDeparture;  ///< Whether the segment starts here, or ends
+  double angle;      ///< Tangent of the segment at the junction
 };
 
-struct Junction {
-  NodeId mId;
-  const std::vector<Adjacency> &mIncoming;
-  const std::vector<Adjacency> &mOutgoing;
-};
+double angleOf(const std::vector<Adjacency> &adjacencies, EdgeId edgeId) {
+  const auto it =
+      std::find_if(adjacencies.begin(), adjacencies.end(),
+                   [edgeId](const auto &adj) { return adj.mEdgeId == edgeId; });
+  FL_ASSERT(it != adjacencies.end());
+  return it != adjacencies.end() ? it->mAngle : 0.0;
+}
+
+} // namespace
 
 std::vector<PathGraph::EdgePath> PathGraph::findAllPaths() const {
-  std::vector<EdgePath> allPaths;
   std::vector<bool> visitedEdges(mStorage.mEdges.size(), false);
 
   // === PHASE 1: PRE-COMPUTATION - CALCULATE NODE DEGREES ===
@@ -320,7 +262,7 @@ std::vector<PathGraph::EdgePath> PathGraph::findAllPaths() const {
     forwardPath.push_back(currentEdgeId);
 
     while (nodeDegrees[currentNodeId] == 2) {
-      const auto &outgoing = mAdjacyList.outgoingEdges(currentNodeId);
+      const auto &outgoing = mAdjacencyLists.outgoingEdges(currentNodeId);
       // At a degree-2 node, there's one incoming and one outgoing edge.
       // Find the one that isn't the reverse of the one we came in on.
       // This is a simple but effective way to find the continuation.
@@ -352,7 +294,7 @@ std::vector<PathGraph::EdgePath> PathGraph::findAllPaths() const {
     currentEdgeId = i;
 
     while (nodeDegrees[currentNodeId] == 2) {
-      const auto &incoming = mAdjacyList.incomingEdges(currentNodeId);
+      const auto &incoming = mAdjacencyLists.incomingEdges(currentNodeId);
       const Edge &prevEdge = edgeById(currentEdgeId);
       EdgeId nextEdgeId = -1;
       for (const auto &adj : incoming) {
@@ -382,7 +324,7 @@ std::vector<PathGraph::EdgePath> PathGraph::findAllPaths() const {
     seg.edgeIds.insert(seg.edgeIds.end(), forwardPath.begin(),
                        forwardPath.end());
     seg.isClosed = (startNode == endNode);
-    segments.push_back(seg);
+    segments.push_back(std::move(seg));
   }
 
   // Collect the segment endpoints at junction nodes. Grouped by junction, these
@@ -390,65 +332,21 @@ std::vector<PathGraph::EdgePath> PathGraph::findAllPaths() const {
   std::vector<SegmentEndpoint> endpoints;
   for (size_t i = 0; i < segments.size(); ++i) {
     const auto &seg = segments[i];
-    if (seg.isClosed || seg.edgeIds.empty()) {
+    if (seg.isClosed) {
       continue;
     }
-
-    // --- Handle startNode endpoint ---
-    {
-      auto firstEdgeId = seg.edgeIds.front();
-      auto firstEdge = edgeById(firstEdgeId);
-      bool isDeparture = (firstEdge.mFrom == seg.startNode);
-
-      if (isDeparture) {
-        const auto &outgoing = mAdjacyList.outgoingEdges(seg.startNode);
-        auto it = std::find_if(
-            outgoing.begin(), outgoing.end(),
-            [&](const Adjacency &a) { return a.mEdgeId == firstEdgeId; });
-        if (it != outgoing.end()) {
-          endpoints.push_back({seg.startNode, int(i), true, it->mAngle});
-        }
-      } else { // Is an arrival
-        const auto &incoming = mAdjacyList.incomingEdges(seg.startNode);
-        auto it = std::find_if(
-            incoming.begin(), incoming.end(),
-            [&](const Adjacency &a) { return a.mEdgeId == firstEdgeId; });
-        if (it != incoming.end()) {
-          endpoints.push_back({seg.startNode, int(i), false, it->mAngle});
-        }
-      }
-    }
-
-    // --- Handle endNode endpoint ---
-    if (seg.startNode != seg.endNode) {
-      auto lastEdgeId = seg.edgeIds.back();
-      const auto &lastEdge = mStorage.edgeById(lastEdgeId);
-      bool isDeparture = (lastEdge.mFrom == seg.endNode);
-
-      if (isDeparture) {
-        const auto &outgoing = mAdjacyList.outgoingEdges(seg.endNode);
-        auto it = std::find_if(
-            outgoing.begin(), outgoing.end(),
-            [&](const Adjacency &a) { return a.mEdgeId == lastEdgeId; });
-        if (it != outgoing.end()) {
-          endpoints.push_back({seg.endNode, int(i), true, it->mAngle});
-        }
-      } else { // Is an arrival
-        const auto &incoming = mAdjacyList.incomingEdges(seg.endNode);
-        auto it = std::find_if(
-            incoming.begin(), incoming.end(),
-            [&](const Adjacency &a) { return a.mEdgeId == lastEdgeId; });
-        if (it != incoming.end()) {
-          endpoints.push_back({seg.endNode, int(i), false, it->mAngle});
-        }
-      }
-    }
+    endpoints.push_back({seg.startNode, i, true,
+                         angleOf(mAdjacencyLists.outgoingEdges(seg.startNode),
+                                 seg.edgeIds.front())});
+    endpoints.push_back({seg.endNode, i, false,
+                         angleOf(mAdjacencyLists.incomingEdges(seg.endNode),
+                                 seg.edgeIds.back())});
   }
 
   std::sort(endpoints.begin(), endpoints.end(),
             [](const SegmentEndpoint &a, const SegmentEndpoint &b) {
               return a.nodeId != b.nodeId ? a.nodeId < b.nodeId
-                                          : a.segmentIndex < b.segmentIndex;
+                                          : a.segment < b.segment;
             });
 
   // Index of the connected segment for each segment, -1 if there is none
@@ -482,14 +380,14 @@ std::vector<PathGraph::EdgePath> PathGraph::findAllPaths() const {
         // If the difference is negative, add 2*PI to wrap it around
         // into a positive value (e.g., going from 350deg to 10deg).
         if (ccw_diff < 0) {
-          ccw_diff += 2 * M_PI;
+          ccw_diff += FL_PI2;
         }
 
         // We are looking for the smallest positive angle, which corresponds
         // to the first available departure in the CCW direction.
         if (ccw_diff < best_ccw_angle) {
           best_ccw_angle = ccw_diff;
-          best_match_idx = i;
+          best_match_idx = int(i);
         }
       }
 
@@ -497,10 +395,10 @@ std::vector<PathGraph::EdgePath> PathGraph::findAllPaths() const {
       // The angle tolerance check here would act as a maximum 'turn' angle.
       if (best_match_idx != -1) {
         departuresUsed[best_match_idx] = true;
-        forwardConnections[in_ep.segmentIndex] =
-            departures[best_match_idx].segmentIndex;
-        backwardConnections[departures[best_match_idx].segmentIndex] =
-            in_ep.segmentIndex;
+        forwardConnections[in_ep.segment] =
+            int(departures[best_match_idx].segment);
+        backwardConnections[departures[best_match_idx].segment] =
+            int(in_ep.segment);
       }
     }
   }
@@ -513,69 +411,33 @@ std::vector<PathGraph::EdgePath> PathGraph::findAllPaths() const {
     if (segmentBuilt[i]) {
       continue;
     }
-
     segmentBuilt[i] = true;
-    EdgePath path;
 
     // Trace backward to find the start of the full path
-    std::vector<int> backwardChain;
-    int current_seg_idx = i;
-    while (backwardConnections[current_seg_idx] >= 0) {
-      current_seg_idx = backwardConnections[current_seg_idx];
-      if (segmentBuilt[current_seg_idx]) { // Path collision
-        current_seg_idx = -1;
-        break;
-      }
-      segmentBuilt[current_seg_idx] = true;
-      backwardChain.push_back(current_seg_idx);
+    std::vector<size_t> chain{i};
+    for (int prev = backwardConnections[i]; prev >= 0 && !segmentBuilt[prev];
+         prev = backwardConnections[prev]) {
+      segmentBuilt[prev] = true;
+      chain.push_back(size_t(prev));
     }
-    std::reverse(backwardChain.begin(), backwardChain.end());
-    for (int idx : backwardChain) {
-      path.mEdgeIds.insert(path.mEdgeIds.end(), segments[idx].edgeIds.begin(),
-                           segments[idx].edgeIds.end());
-    }
-
-    // Add the starting segment
-    path.mEdgeIds.insert(path.mEdgeIds.end(), segments[i].edgeIds.begin(),
-                         segments[i].edgeIds.end());
+    std::reverse(chain.begin(), chain.end());
 
     // Trace forward to find the rest of the path
-    current_seg_idx = i;
-    while (forwardConnections[current_seg_idx] >= 0) {
-      current_seg_idx = forwardConnections[current_seg_idx];
-      if (segmentBuilt[current_seg_idx]) { // Path collision
-        current_seg_idx = -1;
-        break;
-      }
-      segmentBuilt[current_seg_idx] = true;
-      path.mEdgeIds.insert(path.mEdgeIds.end(),
-                           segments[current_seg_idx].edgeIds.begin(),
-                           segments[current_seg_idx].edgeIds.end());
+    int next = forwardConnections[i];
+    for (; next >= 0 && !segmentBuilt[next]; next = forwardConnections[next]) {
+      segmentBuilt[next] = true;
+      chain.push_back(size_t(next));
     }
 
-    bool isSingleSegment = backwardChain.empty() && (current_seg_idx == int(i));
-
-    // Check for closure
-    const auto &first_seg =
-        segments[backwardChain.empty() ? i : backwardChain.front()];
-    const auto &last_seg =
-        segments[current_seg_idx == -1
-                     ? (forwardConnections[i] >= 0 ? forwardConnections[i] : i)
-                     : current_seg_idx];
-
-    bool segmentMatch = (&first_seg == &last_seg);
-
-    // Closed if:
-    // 1. Original segmentw as already a closed loop
-    // 2. Not a single segment AND first and last segments match
-    // 3. Forward traced collided (current_seg_idx == -1),  indicating a loop
-    path.mIsClosed = segments[i].isClosed ||
-                     (!isSingleSegment && segmentMatch) ||
-                     current_seg_idx == -1;
-
-    if (!path.isEmpty()) {
-      finalPaths.push_back(std::move(path));
+    EdgePath path;
+    for (const auto index : chain) {
+      const auto &edgeIds = segments[index].edgeIds;
+      path.mEdgeIds.insert(path.mEdgeIds.end(), edgeIds.begin(), edgeIds.end());
     }
+
+    // Otherwise, tracing forward only stops early if it is back at the start
+    path.mIsClosed = segments[i].isClosed || next >= 0;
+    finalPaths.push_back(std::move(path));
   }
 
   return finalPaths;
@@ -602,36 +464,9 @@ int PathGraph::innerRemoveEdge(EdgeId edgeId, NodeId originId) {
   return FL_SUCCESS;
 }
 
-void PathGraph::updateAdjacencyAnglesForEdge(EdgeId edgeId) {
-  const auto &edge = edgeById(edgeId);
-  if (!edge) {
-    FL_ASSERT(false);
-    return;
-  }
-
-  auto angles = priv::calculateAngles(*this, edgeId, edge);
-  if (!angles) {
-    FL_ASSERT(false);
-    return;
-  }
-
-  for (auto &adj : mAdjacyList.mOutgoingEdges[edge.mFrom]) {
-    if (adj.mEdgeId == edgeId) {
-      adj.mAngle = angles->first;
-      break;
-    }
-  }
-  for (auto &adj : mAdjacyList.mIncomingEdges[edge.mTo]) {
-    if (adj.mEdgeId == edgeId) {
-      adj.mAngle = angles->second;
-      break;
-    }
-  }
-}
-
 void PathGraph::addEdgeToAdjacencyLists(EdgeId edgeId, NodeId fromNodeId,
                                         NodeId toNodeId) {
-  if (!mAdjacyList.hasList(fromNodeId) || !mAdjacyList.hasList(toNodeId)) {
+  if (!mAdjacencyLists.hasList(fromNodeId) || !mAdjacencyLists.hasList(toNodeId)) {
     FL_ASSERT(false, "Nodes not in adjacency list");
     return;
   }
@@ -648,16 +483,16 @@ void PathGraph::addEdgeToAdjacencyLists(EdgeId edgeId, NodeId fromNodeId,
     return;
   }
 
-  mAdjacyList.mOutgoingEdges[fromNodeId].push_back(
+  mAdjacencyLists.mOutgoingEdges[fromNodeId].push_back(
       Adjacency{edgeId, angles->first});
-  mAdjacyList.mIncomingEdges[toNodeId].push_back(
+  mAdjacencyLists.mIncomingEdges[toNodeId].push_back(
       Adjacency{edgeId, angles->second});
 }
 
 void PathGraph::removeEdgeFromAdjacencyLists(EdgeId edgeId, NodeId fromNodeId,
                                              NodeId toNodeId) {
-  if (mAdjacyList.hasList(fromNodeId)) {
-    auto &outgoing = mAdjacyList.mOutgoingEdges[fromNodeId];
+  if (mAdjacencyLists.hasList(fromNodeId)) {
+    auto &outgoing = mAdjacencyLists.mOutgoingEdges[fromNodeId];
     outgoing.erase(std::remove_if(outgoing.begin(), outgoing.end(),
                                   [edgeId](const Adjacency &adj) {
                                     return adj.mEdgeId == edgeId;
@@ -665,8 +500,8 @@ void PathGraph::removeEdgeFromAdjacencyLists(EdgeId edgeId, NodeId fromNodeId,
                    outgoing.end());
   }
 
-  if (mAdjacyList.hasList(toNodeId)) {
-    auto &incoming = mAdjacyList.mIncomingEdges[toNodeId];
+  if (mAdjacencyLists.hasList(toNodeId)) {
+    auto &incoming = mAdjacencyLists.mIncomingEdges[toNodeId];
     incoming.erase(std::remove_if(incoming.begin(), incoming.end(),
                                   [edgeId](const Adjacency &adj) {
                                     return adj.mEdgeId == edgeId;
@@ -679,7 +514,7 @@ void PathGraph::regenerateAdjacencyLists() {
   AdjacencyLists newList;
   newList.mIncomingEdges.resize(mStorage.mNodes.size());
   newList.mOutgoingEdges.resize(mStorage.mNodes.size());
-  std::swap(mAdjacyList, newList);
+  std::swap(mAdjacencyLists, newList);
 
   auto edgeId = 0;
   for (const auto &edge : mStorage.mEdges) {

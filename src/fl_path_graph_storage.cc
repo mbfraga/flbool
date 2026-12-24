@@ -5,18 +5,25 @@
 
 #include "fl_path_graph_storage.h"
 
+#include <cmath>
+#include <utility>
+#include <variant>
+
 #include "fl_curve.h"
 
 namespace flbool {
 
 namespace priv {
 
-// A private helper that implements the public Sink interface
+/// Adds the commands of a path to a graph.
+///
+/// Drawing without a move_to starts at (0, 0), or at the start of the last
+/// figure if there is one.
 class GraphBuilder : public IPathSink {
 public:
-  GraphBuilder(RawGraph &g) : m_graph(g) {}
+  explicit GraphBuilder(RawGraph &g) : m_graph(g) {}
 
-  void move_to(double x, double y) {
+  void move_to(double x, double y) override {
     // Only areas are operated on, so open figures are implicitly closed
     close();
     m_last_pt = {x, y};
@@ -25,27 +32,27 @@ public:
     m_current_node_id = m_last_move_node_id;
   }
 
-  void line_to(double x, double y) {
+  void line_to(double x, double y) override {
     auto newPt = Point(x, y);
     connect_command(m_last_pt, newPt, CurveCtrl::make_line());
     m_last_pt = newPt;
   }
 
-  void quad_to(double c0x, double c0y, double x, double y) {
+  void quad_to(double c0x, double c0y, double x, double y) override {
     auto newPt = Point(x, y);
     connect_command(m_last_pt, newPt, CurveCtrl::make_quad(Point(c0x, c0y)));
     m_last_pt = newPt;
   }
 
   void cubic_to(double c0x, double c0y, double c1x, double c1y, double x,
-               double y) {
+               double y) override {
     auto newPt = Point(x, y);
     connect_command(m_last_pt, newPt,
                     CurveCtrl::make_cubic(Point(c0x, c0y), Point(c1x, c1y)));
     m_last_pt = newPt;
   }
 
-  void close() {
+  void close() override {
     // Connect current position back to last move position
     if (m_current_node_id != -1 && m_last_move_node_id != -1 &&
         m_current_node_id != m_last_move_node_id) {
@@ -99,30 +106,30 @@ RawGraph RawGraph::build_from_source(const IPathSource &source) {
   return result;
 }
 
-std::optional<Curve> RawGraph::curve_for(const Node &n1, const Node &n2,
-                                        const EdgeData &data) const {
-  if (!n1 || !n2) {
-    return {};
-  }
-  switch (data.mCtrl.type()) {
-  case CurveCmd::QUAD: {
-    if (auto pt = std::get_if<Point>(&data.mCtrl.m_details)) {
-      return Curve::make_quad(n1.pt(), *pt, n2.pt());
+bool RawGraph::is_within(double limit) const {
+  // False for NaN
+  auto isWithin = [limit](const Point &pt) {
+    return std::abs(pt.x) <= limit && std::abs(pt.y) <= limit;
+  };
+
+  for (const auto &node : mNodes) {
+    if (!isWithin(node.pt())) {
+      return false;
     }
-    FL_ASSERT(false);
-    return Curve::make_line(n1.pt(), n2.pt());
   }
-  case CurveCmd::CUBIC: {
-    if (auto pts = std::get_if<Bezier3::Cmds>(&data.mCtrl.m_details)) {
-      return Curve::make_cubic(n1.pt(), pts->m_p0, pts->m_p1, n2.pt());
+  for (const auto &data : mEdgeData) {
+    if (const auto *quad = std::get_if<Bezier2::Cmds>(&data.mCtrl.m_details)) {
+      if (!isWithin(*quad)) {
+        return false;
+      }
+    } else if (const auto *cubic =
+                   std::get_if<Bezier3::Cmds>(&data.mCtrl.m_details)) {
+      if (!isWithin(cubic->m_p0) || !isWithin(cubic->m_p1)) {
+        return false;
+      }
     }
-    return Curve::make_line(n1.pt(), n2.pt());
   }
-  default: {
-    return Curve::make_line(n1.pt(), n2.pt());
-  }
-  }
-  return {};
+  return true;
 }
 
 } // namespace flbool

@@ -17,8 +17,6 @@ class PathGraph {
   PathGraph() = default;
   PathGraph(RawGraph &&coreData);
 
-  [[nodiscard]] bool empty() const;
-
   [[nodiscard]] size_t numberOfEdges() const;
 
   [[nodiscard]] inline const Node &nodeById(NodeId id) const {
@@ -31,18 +29,17 @@ class PathGraph {
     return mStorage.edgeDataById(id);
   }
 
-  [[nodiscard]] size_t numOfIncomingEdges(NodeId nodeId) const;
-  [[nodiscard]] size_t numOfOutgoingEdges(NodeId nodeId) const;
+  /// Edges in either direction
   [[nodiscard]] std::vector<EdgeId> edgesBetweenNodes(NodeId fromNodeId,
                                                       NodeId toNodeId) const;
 
   NodeId addNode(Point pt);
   int removeNode(NodeId nodeId);
 
-  EdgeId connectNodes(NodeId fromNodeId, NodeId toNodeId, CurveCtrl &&ctrl,
-                      bool rectify = true);
+  /// Returns -1 if a node does not exist, or if the edge would be a line that
+  /// has no length or already exists (in either direction)
+  EdgeId connectNodes(NodeId fromNodeId, NodeId toNodeId, CurveCtrl &&ctrl);
   int removeEdge(EdgeId edgeId);
-  int replaceEdgeCtrl(EdgeId edgeId, CurveCtrl &&ctrl);
 
   [[nodiscard]] bool isNodeConnected(NodeId nodeId) const;
 
@@ -58,35 +55,25 @@ class PathGraph {
     }
   }
 
-  [[nodiscard]] std::optional<Curve> curveFor(EdgeId id) const;
-
   [[nodiscard]] inline const RawGraph &rawGraph() const { return mStorage; }
   [[nodiscard]] inline const AdjacencyLists &adjacencyLists() const {
-    return mAdjacyList;
+    return mAdjacencyLists;
   }
-
-  /// Validates that storage and adjacency graphs are all synchronized in terms
-  /// of sizes (all refernces will point to something
-  bool simpleValidate() const;
 
   /// Path consisting of contiguous edges.
   struct EdgePath {
-    [[nodiscard]] inline bool isEmpty() const { return mEdgeIds.empty(); }
-    [[nodiscard]] inline size_t size() const { return mEdgeIds.size(); }
-
     std::vector<EdgeId> mEdgeIds;
     bool mIsClosed = false;
   };
 
+  /// Splits the graph into paths that together have every edge once. They are all
+  /// closed if every node has as many incoming as outgoing edges.
   [[nodiscard]] std::vector<EdgePath> findAllPaths() const;
 
-  void write_to_sink(IPathSink& sink);
+  void write_to_sink(IPathSink &sink) const;
 
  private:
   int innerRemoveEdge(EdgeId edgeId, NodeId originId = -1);
-
-  void updateAdjacencyAnglesForEdge(EdgeId edgeId);
-  void updateAdjacencyAnglesForNode(NodeId nodeId);
 
   void addEdgeToAdjacencyLists(EdgeId edgeId, NodeId fromNodeId,
                                NodeId toNodeId);
@@ -97,7 +84,7 @@ class PathGraph {
 
  private:
   RawGraph mStorage;
-  AdjacencyLists mAdjacyList;
+  AdjacencyLists mAdjacencyLists;
 };
 
 }  // namespace flbool

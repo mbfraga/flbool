@@ -5,8 +5,6 @@
 
 #pragma once
 
-#include <cstddef>
-
 namespace flbool {
 
 /// Defines a path sink, allowing internal algorithms to write to external
@@ -28,9 +26,6 @@ public:
 class IPathSource {
 public:
   virtual ~IPathSource() = default;
-
-  /// Number of commands in source, if 0, source is considered empty
-  virtual size_t number_of_commands() const = 0;
 
   /// Override to define how source writes to a sink
   virtual void stream_to(IPathSink &sink) const = 0;

@@ -5,12 +5,12 @@
 
 #pragma once
 
-#include <fl_types.h>
-
+#include <utility>
 #include <vector>
 
 #include "fl_curve.h"
 #include "fl_geometry.h"
+#include "fl_types.h"
 
 #include "../include/flbool/fl_path_source.h"
 
@@ -24,7 +24,6 @@ struct Node {
   Node() = default;
   Node(Point pt) : mPt(pt), mActive(true) {}
 
-  void activate() { mActive = true; }
   void deactivate() { mActive = false; }
 
   inline explicit operator bool() const { return active(); }
@@ -60,6 +59,9 @@ struct RawGraph {
 
   [[nodiscard]] static RawGraph build_from_source(const IPathSource &source);
 
+  /// Whether no coordinate is NaN or further than `limit` from 0
+  [[nodiscard]] bool is_within(double limit) const;
+
   [[nodiscard]] bool mayHaveNode(NodeId id) const {
     return id >= 0 && size_t(id) < mNodes.size();
   }
@@ -91,16 +93,6 @@ struct RawGraph {
     return mEdgeData[id];
   }
 
-  [[nodiscard]] std::optional<Curve> curve_for(const Node &n1, const Node &n2,
-                                               const EdgeData &data) const;
-  [[nodiscard]] std::optional<Curve> curve_for(const Edge &edge,
-                                               const EdgeData &data) const {
-    if (!edge) {
-      return {};
-    }
-    return curve_for(nodeById(edge.mFrom), nodeById(edge.mTo), data);
-  }
-
   NodeId add_node(Point pt) {
     mNodes.push_back({pt});
     return int(mNodes.size()) - 1;
@@ -112,39 +104,12 @@ struct RawGraph {
     return int(mEdges.size()) - 1;
   }
 
-  int activateNode(NodeId id) {
-    if (id < 0 || size_t(id) >= mNodes.size()) {
-      return FL_MISS;
-    }
-    mNodes[size_t(id)].activate();
-    return FL_SUCCESS;
-  }
-
-  int activateEdge(EdgeId edgeId, NodeId from, NodeId to) {
-    if (edgeId < 0 || size_t(edgeId) >= mEdges.size()) {
-      return FL_MISS;
-    }
-    if (activateNode(from) < FL_SUCCESS || activateNode(to) < FL_SUCCESS) {
-      return FL_MISS;
-    }
-
-    mEdges[edgeId] = Edge{from, to};
-    return FL_SUCCESS;
-  }
-
-  int activateEdge(EdgeId edgeId, NodeId from, NodeId to, CurveCtrl newCtrl) {
-    if (activateEdge(edgeId, from, to) < FL_SUCCESS) {
-      return FL_MISS;
-    }
-    mEdgeData[edgeId] = {newCtrl};
-    return FL_SUCCESS;
-  }
-
   std::vector<Node> mNodes;
   std::vector<Edge> mEdges;
   std::vector<EdgeData> mEdgeData;
 };
 
+/// Edge at a node, with the angle of its tangent there
 struct Adjacency {
   EdgeId mEdgeId = -1;
   double mAngle = 0.0;
@@ -192,15 +157,6 @@ struct AdjacencyLists {
     std::vector<Adjacency> out;
     std::swap(out, mOutgoingEdges[id]);
     return out;
-  }
-
-  int clearAt(NodeId id) {
-    if (id < 0 || size_t(id) >= mIncomingEdges.size()) {
-      return FL_MISS;
-    }
-    mIncomingEdges[id].clear();
-    mOutgoingEdges[id].clear();
-    return FL_SUCCESS;
   }
 
   std::vector<std::vector<Adjacency>> mIncomingEdges;

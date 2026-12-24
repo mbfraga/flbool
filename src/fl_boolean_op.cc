@@ -312,11 +312,11 @@ RawGraph boolean_op(const RawGraph &a, const RawGraph &b,
 
           if (inc) {
             graph.connectNodes(
-                fromId, toId, CurveCtrl::make_cookie(std::move(cookie)), false);
+                fromId, toId, CurveCtrl::make_cookie(std::move(cookie)));
           } else if (out) {
             cookie.m_reverse = !cookie.m_reverse;
             graph.connectNodes(
-                toId, fromId, CurveCtrl::make_cookie(std::move(cookie)), false);
+                toId, fromId, CurveCtrl::make_cookie(std::move(cookie)));
           }
         }
 
@@ -354,12 +354,22 @@ int boolean_op(std::vector<const IPathSource *> paths, BooleanOptions opts,
     return 0;
   }
 
+  // Cross products of coordinates in pixels must not overflow
+  const double maxCoord = 1e150 * std::min(opts.m_snap_round_tolerance, 1.0);
+
   auto current = RawGraph::build_from_source(*paths.front());
+  if (!current.is_within(maxCoord)) {
+    return -1;
+  }
 
   // TODO I think certain ops could be made more efficient than this.
 
   for (auto it = std::next(paths.begin()); it != paths.end(); ++it) {
-    current = boolean_op(current, RawGraph::build_from_source(**it), opts);
+    const auto next = RawGraph::build_from_source(**it);
+    if (!next.is_within(maxCoord)) {
+      return -1;
+    }
+    current = boolean_op(current, next, opts);
 
     // The direction of the result says nothing about the winding of the inputs
     opts.m_winding_opA = WindingOperator::NonZero;

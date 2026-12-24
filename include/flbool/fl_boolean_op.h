@@ -136,8 +136,10 @@ namespace flbool {
 /// @param[out] result - Main output of function. User is expected to define
 ///                      their own sink and pass it here.
 ///
-/// @return 0 on success (also if it is a no-op), -1 if `result` is null or a
-///         tolerance is not valid. Nothing is written in that case.
+/// @return 0 on success (also if it is a no-op), -1 if `result` is null, a
+///         tolerance is not valid, or a coordinate is NaN, infinite or absurdly
+///         large (about 1e150). Nothing is written in that case. A single path
+///         is not checked.
 ///
 /// There is definitely a better API than this, but for now this works well
 /// enough

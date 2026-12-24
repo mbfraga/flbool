@@ -52,7 +52,6 @@ struct TestPath : IPathSource, IPathSink {
   }
   void close() override { cmds.push_back({'Z', {}, {}, {}}); }
 
-  size_t number_of_commands() const override { return cmds.size(); }
   void stream_to(IPathSink &sink) const override {
     for (const auto &c : cmds) {
       switch (c.type) {
@@ -518,6 +517,29 @@ TEST_CASE("[winding][fixed] invalid tolerances are rejected") {
     BooleanOptions opts;
     opts.m_flatten_tolerance = tolerance;
     CHECK(boolean_op({&a, &b}, opts, &result) == -1);
+  }
+  CHECK(result.cmds.empty());
+}
+
+TEST_CASE("[winding][fixed] invalid coordinates are rejected") {
+  const auto good = rect(0, 0, 10, 10);
+  constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
+  constexpr double kInf = std::numeric_limits<double>::infinity();
+  TestPath result;
+
+  // The last one overflows when converted to pixels
+  for (double value : {kNaN, kInf, -kInf, 1e307}) {
+    CAPTURE(value);
+    TestPath line = rect(0, 0, value, 10);
+    TestPath quad = good;
+    quad.quad_to(5, value, 10, 10);
+    TestPath cubic = good;
+    cubic.cubic_to(5, 5, value, 5, 10, 10);
+    for (const auto *bad : {&line, &quad, &cubic}) {
+      CHECK(boolean_op({&good, bad}, {}, &result) == -1);
+      CHECK(boolean_op({bad, &good}, {}, &result) == -1);
+      CHECK(boolean_op({&good, &good, bad}, {}, &result) == -1);
+    }
   }
   CHECK(result.cmds.empty());
 }

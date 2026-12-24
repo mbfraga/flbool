@@ -31,7 +31,6 @@ struct Figure : IPathSource {
   Figure(std::vector<Point> points, bool useQuads = false)
       : pts(std::move(points)), quads(useQuads) {}
 
-  size_t number_of_commands() const override { return pts.size() + 1; }
   void stream_to(IPathSink &sink) const override {
     sink.move_to(pts[0].x, pts[0].y);
     if (quads) {

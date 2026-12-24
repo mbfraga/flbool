@@ -20,8 +20,6 @@ public:
 
   BLPath path() const { return m_path; }
 
-  size_t number_of_commands() const override { return m_path.size(); }
-
   void stream_to(flbool::IPathSink &sink) const override {
     testutil::PathTraverser::traversePath(
         m_path.view(), [&sink](const testutil::PathTraverser::State &state) {

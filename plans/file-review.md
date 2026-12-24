@@ -187,8 +187,8 @@ cleanup. Listed so that a file mostly comes after the ones it depends on.
   - [x] cleanup: :57-65 units and meaning of most tolerances were not documented.
 - [x] `include/flbool/fl_path_source.h` (39) **V**
   - [x] cleanup: :12 the comment had sink and algorithm the wrong way around.
-  - [ ] decide: :33 the library never calls `number_of_commands`, but every source
-        has to implement it. Suggested removing it, which changes the API.
+  - [x] cleanup: :33 the library never called `number_of_commands`, but every
+        source had to implement it. Removed, which changes the API.
 - [x] `include/flbool/fl_boolean_op.h` (147) **V**
   - [x] bug: :113 with more than two paths, `m_winding_opA` was also applied to the
         previous result, which has its own direction. With `Negative`, a union of
@@ -196,20 +196,39 @@ cleanup. Listed so that a file mostly comes after the ones it depends on.
         test.
   - [x] cleanup: typos, and :70, :93 said that there are no benchmarks or tests.
         :133 did not say that a single path is written without applying winding.
-  - [ ] bug: NaN or infinite coordinates abort with asserts on, and give garbage
-        with them off. Could return -1. Look at it with `GraphBuilder` in
-        `fl_path_graph_storage.cc`.
-  - [ ] decide: :99-103 says where AI was used and that 95% of the code is not.
-        Check whether that is still true.
+  - [x] bug: NaN or infinite coordinates aborted with asserts on, and gave garbage
+        with them off. So did finite ones that overflow in pixels (1e307).
+        `boolean_op` now returns -1 if any is over 1e150, in units or in pixels.
+        Has a test. A single path is copied as is, so it is not checked.
+  - [x] decide: :99-103 the note on AI use was out of date. Updated.
 
 ## 4. Path graph
 
-- [ ] `src/fl_path_graph_storage.h` (215)
-- [ ] `src/fl_path_graph_storage.cc` (124)
-- [ ] `src/fl_path_graph.h` (95)
-  - [ ] cleanup: :61 `curveFor` is never used. It is the only user of
-        `RawGraph::curve_for` (`fl_path_graph_storage.h:94-101`).
-- [ ] `src/fl_path_graph.cc` (699)
+- [x] `src/fl_path_graph_storage.h` (215)
+  - [x] cleanup: :27, :94-102, :115-141, :197 `activate`, `curve_for`,
+        `activateNode`, `activateEdge` and `clearAt` are never used.
+  - [x] cleanup: `<utility>` is not included directly.
+- [x] `src/fl_path_graph_storage.cc` (124)
+  - [x] cleanup: `GraphBuilder` did not mark its functions `override`, and did not
+        say where drawing without a `move_to` starts.
+- [x] `src/fl_path_graph.h` (95)
+  - [x] cleanup: :61 `curveFor`, `empty`, `simpleValidate`, `replaceEdgeCtrl` and
+        two functions of `EdgePath` are never used.
+        `updateAdjacencyAnglesForNode` was not even defined.
+  - [x] cleanup: `rectify` of `connectNodes` was always false, and its comment said
+        that it does not work well. Removed.
+  - [x] cleanup: `write_to_sink` was not const. `mAdjacyList` typo.
+  - [ ] decide: only tests use `removeNode`, `removeEdge`, `edgesBetweenNodes`,
+        `numberOfEdges` and `forEachNode` (the only user of `VisitRes`). Remove
+        them, or keep them for later?
+- [x] `src/fl_path_graph.cc` (699)
+  - note: `findAllPaths` is right on 200k random graphs: every edge is in one path,
+    paths are contiguous, and all are closed if the input is.
+  - [x] cleanup: `findAllPaths` handled segments that run against their edges, and
+        ways of closing a path, that cannot happen. Same output on those graphs.
+  - [x] cleanup: `Junction` and some variables were never used. `M_PI` is not
+        standard. `<cmath>`, `<optional>`, `<utility>` and `<variant>` are not
+        included directly. Local structs are now in an anonymous namespace.
 
 ## 5. Edge store and snap rounding
 
@@ -269,6 +288,8 @@ cleanup. Listed so that a file mostly comes after the ones it depends on.
 - [ ] `tools/common/src/testutil_path_traverser.cc` (189)
 - [ ] `tools/common/include/testutil_path_graph_utils.h` (28)
 - [ ] `tools/common/src/testutil_path_graph_utils.cc` (172)
+  - [ ] bug: in `graph_to_path` the `QUAD` case falls through to `CUBIC`, which
+        adds an extra line. The library had the same bug, fixed there.
 - [ ] `tools/common/include/testutil_image_context.h` (60)
 - [ ] `tools/common/src/testutil_image_context.cc` (152)
 - [ ] `tools/common/include/testutil_svg_parser.h` (17)

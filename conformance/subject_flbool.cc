@@ -16,7 +16,6 @@ namespace {
 struct Source : flbool::IPathSource {
   explicit Source(const Path &p) : path(p) {}
 
-  size_t number_of_commands() const override { return path.size(); }
   void stream_to(flbool::IPathSink &sink) const override {
     for (const auto &c : path) {
       switch (c.type) {

@@ -104,22 +104,22 @@ TEST_CASE("[path_graph] edgesBetweenNodes finds both directions") {
   const auto a = graph.addNode({0, 0});
   const auto b = graph.addNode({10, 0});
   const auto c = graph.addNode({10, 10});
-  const auto edge = graph.connectNodes(a, b, CurveCtrl::make_line(), false);
-  graph.connectNodes(b, c, CurveCtrl::make_line(), false);
+  const auto edge = graph.connectNodes(a, b, CurveCtrl::make_line());
+  graph.connectNodes(b, c, CurveCtrl::make_line());
 
   CHECK(graph.edgesBetweenNodes(a, b) == std::vector<EdgeId>{edge});
   CHECK(graph.edgesBetweenNodes(b, a) == std::vector<EdgeId>{edge});
   CHECK(graph.edgesBetweenNodes(a, c).empty());
 
   // Duplicate lines are rejected
-  CHECK(graph.connectNodes(a, b, CurveCtrl::make_line(), false) == -1);
+  CHECK(graph.connectNodes(a, b, CurveCtrl::make_line()) == -1);
   CHECK(graph.numberOfEdges() == 2);
 }
 
 TEST_CASE("[path_graph] connecting a missing node fails") {
   PathGraph graph;
   const auto a = graph.addNode({0, 0});
-  CHECK(graph.connectNodes(a, 7, CurveCtrl::make_line(), false) == -1);
+  CHECK(graph.connectNodes(a, 7, CurveCtrl::make_line()) == -1);
 }
 
 TEST_CASE("[path_graph] removing an edge removes orphan nodes") {
@@ -127,8 +127,8 @@ TEST_CASE("[path_graph] removing an edge removes orphan nodes") {
   const auto a = graph.addNode({0, 0});
   const auto b = graph.addNode({10, 0});
   const auto c = graph.addNode({10, 10});
-  const auto edge = graph.connectNodes(a, b, CurveCtrl::make_line(), false);
-  graph.connectNodes(b, c, CurveCtrl::make_line(), false);
+  const auto edge = graph.connectNodes(a, b, CurveCtrl::make_line());
+  graph.connectNodes(b, c, CurveCtrl::make_line());
 
   CHECK(graph.removeEdge(edge) == FL_SUCCESS);
   CHECK_FALSE(graph.nodeById(a).active());
@@ -153,9 +153,9 @@ TEST_CASE("[path_graph] quads are written once") {
   const auto a = graph.addNode({0, 0});
   const auto b = graph.addNode({10, 0});
   const auto c = graph.addNode({5, 10});
-  graph.connectNodes(a, b, CurveCtrl::make_quad({5, -5}), false);
-  graph.connectNodes(b, c, CurveCtrl::make_line(), false);
-  graph.connectNodes(c, a, CurveCtrl::make_line(), false);
+  graph.connectNodes(a, b, CurveCtrl::make_quad({5, -5}));
+  graph.connectNodes(b, c, CurveCtrl::make_line());
+  graph.connectNodes(c, a, CurveCtrl::make_line());
 
   CommandSink sink;
   graph.write_to_sink(sink);
