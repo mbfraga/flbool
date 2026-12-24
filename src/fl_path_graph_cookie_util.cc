@@ -336,6 +336,12 @@ static bool areContiguous(const CookiedEdge2 &frontLink,
     return true;
   }
 
+  // Going back in time is not a gap. In curves of a few pixels, this could
+  // otherwise connect the end of a curve to its start.
+  if (rangeB->t0 < rangeA->t1) {
+    return false;
+  }
+
   const auto oriented =
       frontLink.mCookie->m_reverse ? curveA.reversed() : curveA;
   return isSmallerThan(oriented.split_between(rangeA->t1, rangeB->t0), maxGap);
@@ -415,18 +421,16 @@ bool maybeMergeBack(const ChainLink &link, Chain &chain, double maxGap) {
 static void pushEdge(const RawGraph &graph, NodeId from, NodeId to,
                      const CurveCtrl &newCtrl, RawGraph &result,
                      std::vector<NodeId> &nodeMap) {
-  auto newN1 = nodeMap[from];
-  auto newN2 = nodeMap[to];
-  if (newN1 < 0) {
-    const auto &fromNode = graph.nodeById(from);
-    newN1 = result.add_node(fromNode.pt());
-    nodeMap[from] = newN1;
-  }
-  if (newN2 < 0) {
-    const auto &toNode = graph.nodeById(to);
-    newN2 = result.add_node(toNode.pt());
-    nodeMap[to] = newN2;
-  }
+  // One at a time, since a stitched loop starts and ends at the same node
+  auto mapNode = [&](NodeId id) {
+    auto &newId = nodeMap[id];
+    if (newId < 0) {
+      newId = result.add_node(graph.nodeById(id).pt());
+    }
+    return newId;
+  };
+  const auto newN1 = mapNode(from);
+  const auto newN2 = mapNode(to);
   result.add_edge(newN1, newN2, newCtrl);
 }
 
@@ -447,7 +451,7 @@ static void replaceSingle(const RawGraph &graph, CookiedEdge2 edgeAndOrig,
                        : std::optional<TimeRange>{};
 
   if (!timeRange || !fromNode || !toNode) {
-    FL_ASSERT(true);
+    FL_ASSERT(false);
     newCurve = Curve::make_line(fromNode.pt(), toNode.pt());
   } else {
     newCurve = segmentData->m_curve.split_between(timeRange->t0, timeRange->t1);

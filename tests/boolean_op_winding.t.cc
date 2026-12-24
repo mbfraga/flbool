@@ -448,6 +448,72 @@ TEST_CASE("[winding][fixed] zero and negative zero are the same point") {
   }
 }
 
+/// Whether every figure ends with a close, which is only written if it ends
+/// where it started
+bool allClosed(const TestPath &path) {
+  for (size_t i = 0; i < path.cmds.size(); ++i) {
+    const bool isLast =
+        i + 1 == path.cmds.size() || path.cmds[i + 1].type == 'M';
+    if (isLast && path.cmds[i].type != 'Z') {
+      return false;
+    }
+  }
+  return true;
+}
+
+TEST_CASE("[winding][fixed] stitching cubics of a few pixels") {
+  TestPath a;
+  a.move_to(2.5, 1.6);
+  a.cubic_to(1.5, 0.9, 1.5, 4.8, 3.4, 2);
+  a.cubic_to(1.9, 0.6, 4.1, 4.2, 2.8, 2.3);
+  a.cubic_to(0.7, 2.6, 3.8, 4.6, 0.5, 3.9);
+  a.cubic_to(4.3, 2.7, 0.8, 0.5, 2.5, 1.6);
+  a.close();
+  TestPath b;
+  b.move_to(1.3, 2.8);
+  b.cubic_to(3, 3.1, 1, 0, 3.9, 4.7);
+  b.cubic_to(3.7, 0.3, 4.9, 1.7, 4.4, 3.2);
+  b.cubic_to(0.2, 4, 4.6, 3.3, 4.6, 4.9);
+  b.cubic_to(1.5, 2.3, 4.8, 4.5, 1.3, 2.8);
+  b.close();
+
+  BooleanOptions opts;
+  opts.m_snap_round_tolerance = 1;
+  opts.m_simplify_tolerance = 1;
+  opts.m_split_quad_tolerance = 1e4;
+
+  for (auto op : kOperators) {
+    CAPTURE(int(op));
+    opts.m_operator = op;
+    TestPath result;
+    REQUIRE(boolean_op({&a, &b}, opts, &result) == 0);
+    // A stitched loop used to get two nodes at its start
+    CHECK(allClosed(result));
+
+    // The first curve of `a` used to be stitched from its end to its start,
+    // which removed this region
+    if (op == BooleanOperator::Union || op == BooleanOperator::Intersection) {
+      CHECK(isInside(flatten(result), {2.4, 2.4}));
+    }
+  }
+}
+
+TEST_CASE("[winding][random] stitched cubics are closed") {
+  for (unsigned seed = 1; seed <= 60; ++seed) {
+    CAPTURE(seed);
+    Random random(seed);
+    const auto a = random.curves(4, true);
+    const auto b = random.curves(4, true);
+    for (auto op : kOperators) {
+      BooleanOptions opts;
+      opts.m_operator = op;
+      TestPath result;
+      REQUIRE(boolean_op({&a, &b}, opts, &result) == 0);
+      CHECK(allClosed(result));
+    }
+  }
+}
+
 TEST_CASE("[winding][fixed] winding operators only apply to the inputs") {
   // The direction of the result does not follow that of the inputs
   for (bool reverse : {false, true}) {

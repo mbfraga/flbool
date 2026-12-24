@@ -257,16 +257,18 @@ cleanup. Listed so that a file mostly comes after the ones it depends on.
 
 - [ ] `src/fl_path_graph_cookie_util.h` (25)
 - [ ] `src/fl_path_graph_cookie_util.cc` (645): commented-out partial-match stitching
-  - [ ] bug: stitching can leave figures open, in curves only a few pixels wide.
-        1 of 1000 random cubic pairs of 5x5 px, for union and exclusion; closed
-        with `m_stitch = false`. Repro, with a snap round and simplify tolerance
-        of 1 and a split tolerance of 1e4:
-        `M2.5 1.6 C1.5 0.9 1.5 4.8 3.4 2 C1.9 0.6 4.1 4.2 2.8 2.3
-        C0.7 2.6 3.8 4.6 0.5 3.9 C4.3 2.7 0.8 0.5 2.5 1.6 Z` and
-        `M1.3 2.8 C3 3.1 1 0 3.9 4.7 C3.7 0.3 4.9 1.7 4.4 3.2
-        C0.2 4 4.6 3.3 4.6 4.9 C1.5 2.3 4.8 4.5 1.3 2.8 Z`.
-  - [ ] bug?: :450 `FL_ASSERT(true)` never fires, probably meant `false`. Check
-        whether the branch is reachable first.
+  - [x] bug: stitching could leave figures open. `pushEdge` added the node of a
+        stitched loop twice, as it starts and ends there. Also happened with
+        the default options: 3 of 2000 ops on cubics of 200 units.
+  - [x] bug: in curves only a few pixels wide, the end of a curve could be stitched
+        to its start, as the 4 pixel gap was also allowed back in time. That
+        removed whole regions. Both have tests in `boolean_op_winding.t.cc`.
+  - [x] cleanup: :450 `FL_ASSERT(true)` never fires, now `false`. Not reached by
+        any test.
+  - note: the gap of 4 pixels can still skip a dropped loop of that size. With 1
+        pixel, the largest area difference with unstitched output goes from 12%
+        to 7% of a 5x5 px box, for about 1% more commands. No difference at
+        normal sizes.
 - [ ] `src/fl_boolean_op_priv.h` (17)
 - [ ] `src/fl_boolean_op.cc` (316)
 

@@ -138,6 +138,12 @@ by switching back to the old all-active-pairs loop.
   slivers thinner than the tolerance. The conformance README accepts those as
   rounding, and they only fail with `--strict`.
 
+## Found while reviewing files
+
+- [x] Stitched loops could leave figures open, and curves of a few pixels could lose
+      regions. See `fl_path_graph_cookie_util.cc` in `file-review.md`, which has
+      the remaining open findings.
+
 ## Performance
 
 Union of two random paths, in ms:
