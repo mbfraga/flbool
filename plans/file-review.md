@@ -198,7 +198,8 @@ cleanup. Listed so that a file mostly comes after the ones it depends on.
         :133 did not say that a single path is written without applying winding.
   - [x] bug: NaN or infinite coordinates aborted with asserts on, and gave garbage
         with them off. So did finite ones that overflow in pixels (1e307).
-        `boolean_op` now returns -1 if any is over 1e150, in units or in pixels.
+        `boolean_op` now returns -1 if any is over 1e14 pixels, see
+        `fl_stable_snap_round.cc`.
         Has a test. A single path is copied as is, so it is not checked.
   - [x] decide: :99-103 the note on AI use was out of date. Updated.
 
@@ -218,9 +219,9 @@ cleanup. Listed so that a file mostly comes after the ones it depends on.
   - [x] cleanup: `rectify` of `connectNodes` was always false, and its comment said
         that it does not work well. Removed.
   - [x] cleanup: `write_to_sink` was not const. `mAdjacyList` typo.
-  - [ ] decide: only tests use `removeNode`, `removeEdge`, `edgesBetweenNodes`,
-        `numberOfEdges` and `forEachNode` (the only user of `VisitRes`). Remove
-        them, or keep them for later?
+  - [x] cleanup: only tests used `removeNode`, `removeEdge`, `edgesBetweenNodes`,
+        `numberOfEdges` and `forEachNode`. Removed, along with `VisitRes` and the
+        check for duplicate lines in `connectNodes`.
 - [x] `src/fl_path_graph.cc` (699)
   - note: `findAllPaths` is right on 200k random graphs: every edge is in one path,
     paths are contiguous, and all are closed if the input is.
@@ -232,26 +233,54 @@ cleanup. Listed so that a file mostly comes after the ones it depends on.
 
 ## 5. Edge store and snap rounding
 
-- [ ] `src/fl_snap_round_pixels.h` (82) **V**
-- [ ] `src/fl_edge_store.h` (171) **V**
-- [ ] `src/fl_edge_store.cc` (350) **V**
-  - [ ] cleanup: :16-21 `kClampCoord` is never used, nothing is clamped. Not
-        needed either, see `fl_line_or_mono_quad.h`. Remove it.
-  - [ ] check: :335 compares `lastT` with 1.0, but it ends at `timeRange.t1()`.
-        Looks harmless, the extra segment normally has no length and is dropped.
-        If it is ever kept, :336 gives it sub-range 0 (`ct` never changes).
-- [ ] `src/fl_edge_sweep_event.h` (205): TODO doubts its epsilon compare
+- [x] `src/fl_snap_round_pixels.h` (82) **V**
+  - [x] bug: :30 `isPin` had an epsilon in units, so with a snap round tolerance of
+        1e-10 every point within a pixel was a pin. Now 1e-8 pixels, which is what
+        it was for the default tolerance.
+  - [x] cleanup: :45, :63 functions defined in a header without `inline`.
+        `<cstdint>`, `<iterator>` and `<utility>` are not included directly.
+- [x] `src/fl_edge_store.h` (171) **V**
+  - [x] cleanup: :109 the default tolerances were never used.
+- [x] `src/fl_edge_store.cc` (350) **V**
+  - [x] bug: :32, :49, :64, :125 dropped segments shorter than 1e-10. If their ends
+        round to different pixels, that leaves an open figure, also with the
+        default options. 400 of 2000 shapes made for this had one, now 0. Only
+        segments without any length are dropped now. Has a test.
+  - [x] bug: :181 the number of pieces of a huge quad had no limit. 1e10 units wide
+        ran out of memory, 1e12 did not fit in an `int`. Now at most 1024 pieces.
+        Has a test.
+  - [x] cleanup: :16-21 `kClampCoord` is never used.
+  - [x] check: :335 the extra segment is not needed, flattened quads always end at
+        the end of the quad. Removed.
+  - [x] cleanup: :57 `add_prescaled_segment` is `add_segment` with a precision of 1.
+        :184 removed the disabled way of splitting quads: pieces would not share
+        their endpoints exactly.
+- [x] `src/fl_edge_sweep_event.h` (205): TODO doubts its epsilon compare
   - [x] bug: :138, :149 the TODO is right: `epsilon_equals` on an area in user
         units is wrong for a fine grid. With a snap round tolerance of 1e-6 and
         shapes of 0.01 units (the default setup scaled by 1e-4), 189 of 1500 quad
         ops and 340 of 1500 cubic ops are wrong, with many open figures. `sa == 0`
         gives 0 for both, also at 1e-4 units, and identical output for 60k normal
         ops. Now has a test in `boolean_op_winding.t.cc`.
-  - [ ] bug: :34 aborts on `is_point()` with a snap round tolerance of 1e-10 (or
-        makes a point event with asserts off), as `is_point` has an epsilon of
-        1e-10 units. Seen with shapes of 1e-6 units.
-- [ ] `src/fl_stable_snap_round.h` (69) **V**
-- [ ] `src/fl_stable_snap_round.cc` (775) **V**: disabled Bentley-Ottmann sweep
+  - [x] bug: :34 aborted on `is_point()` with a snap round tolerance of 1e-10. Now
+        an exact compare. Together with `isPin` and the dropped segments, that
+        makes grids down to 1e-12 give the same results as the default one (49 of
+        300 pairs were wrong). Has a test.
+  - [x] cleanup: :56 `orig_segment_equals` is never used. :74-121 commented-out code.
+- [x] `src/fl_stable_snap_round.h` (69) **V**
+  - [x] cleanup: :37-40 unused functions. `run_partial` had an unused parameter, and
+        nothing used the intersections that it returned.
+- [x] `src/fl_stable_snap_round.cc` (775) **V**
+  - [x] bug: the margin of 1e-6 in `intersect_monotonic_runs` is lost to rounding
+        for huge coordinates. Quads then missed axis-aligned lines: 56 of 300 wrong
+        around 1e14 pixels, now 0. Past 2.5e14 a few are still wrong, as doubles
+        are too coarse there, so `boolean_op` rejects anything over 1e14 pixels
+        (1e12 units by default).
+  - [x] cleanup: removed the old versions behind `kNewProcessAlgo` and
+        `kNewPixelIntersectionAlgo`, which were never compiled in.
+  - [ ] decide: remove the disabled Bentley-Ottmann sweep
+        (`kNewCreateIntersectionsAlgo`) too? It is incomplete, and is the only user
+        of `<set>`, `RobustStatusComparator` and `Segment::y_at_x`.
 
 ## 6. Boolean op
 

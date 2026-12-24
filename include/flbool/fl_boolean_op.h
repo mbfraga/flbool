@@ -137,8 +137,8 @@ namespace flbool {
 ///                      their own sink and pass it here.
 ///
 /// @return 0 on success (also if it is a no-op), -1 if `result` is null, a
-///         tolerance is not valid, or a coordinate is NaN, infinite or absurdly
-///         large (about 1e150). Nothing is written in that case. A single path
+///         tolerance is not valid, or a coordinate is NaN, infinite or over 1e14
+///         times the snap round tolerance. Nothing is written in that case. A single path
 ///         is not checked.
 ///
 /// There is definitely a better API than this, but for now this works well

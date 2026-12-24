@@ -9,9 +9,8 @@
 
 #include "fl_bezier.h"
 #include "fl_curve_base_types.h"
+#include "fl_edge_store.h"
 #include "fl_edge_sweep_event.h"
-#include "fl_geometry.h"
-#include <fl_edge_store.h>
 
 namespace flbool {
 
@@ -31,34 +30,19 @@ struct SweepEventInfo {
     /// trivially cheap
     PathCookie m_cookie;
   };
-
-  using EdgeType = Segment;
-
-  // unused
-  static const Segment &segment(const EdgeType &original) { return original; }
-  static EdgeData data(const EdgeType &original) { return {}; }
-  static int winding(const EdgeType &original) { return 1; }
 };
 
 // TODO this templatization may be unnecessary. Keeping this till I get the
 // general idea working
 using SweepEvent = EdgeSweepEvent<SweepEventInfo>;
 
-/// Run partial snap round. Stops after calculating intersections, does not
-/// generate output segments. Results are written to edgeStore.
+/// Run partial snap round. Finds the intersections and adds their pixels to
+/// `edgeStore`, but does not generate output segments. That is done by
+/// `create_sweep_event_queue`, which avoids generating intermediate lines.
 ///
-/// Returns intersections.
-///
-/// This second step needs to be ran manually. This is useful if you want to
-/// avoid generating intermediate output lines.
-///
-/// For now we pass a mutable backStore. This is because we want to only
-/// generate flattened quad edges if necessary and we do that through
-/// the backStore to simplify Cookie generation. There is still a way
-/// to do this that doesn't require mutation but for now this is just
-/// more flexible until I get the right results.
-std::vector<Point> run_partial(EdgeStore &edgeStore, double precision,
-                               double flatten_tolerance);
+/// `edgeStore` is mutable because quads are only flattened if necessary, and the
+/// results are stored there to simplify cookie generation.
+void run_partial(EdgeStore &edgeStore, double flatten_tolerance);
 
 /// Combines intersection calculations with the generation of sweep
 /// events that can be used during the boolean operation.

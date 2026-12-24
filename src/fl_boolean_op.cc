@@ -243,7 +243,7 @@ RawGraph boolean_op(const RawGraph &a, const RawGraph &b,
                                  opts.m_split_quad_tolerance);
     edgeStore = EdgeStore(std::move(container), std::move(lvl1_segments));
   }
-  StableSnapRound::run_partial(*edgeStore, prec, opts.m_flatten_tolerance);
+  StableSnapRound::run_partial(*edgeStore, opts.m_flatten_tolerance);
   auto queue = StableSnapRound::create_sweep_event_queue(*edgeStore, prec);
 
   /// Left event, along with the index of its point
@@ -354,8 +354,9 @@ int boolean_op(std::vector<const IPathSource *> paths, BooleanOptions opts,
     return 0;
   }
 
-  // Cross products of coordinates in pixels must not overflow
-  const double maxCoord = 1e150 * std::min(opts.m_snap_round_tolerance, 1.0);
+  // Further out, doubles are too coarse for the pixels and results get wrong.
+  // Cross products must not overflow either.
+  const double maxCoord = std::min(1e14 * opts.m_snap_round_tolerance, 1e150);
 
   auto current = RawGraph::build_from_source(*paths.front());
   if (!current.is_within(maxCoord)) {

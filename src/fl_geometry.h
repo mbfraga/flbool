@@ -186,10 +186,6 @@ static inline Point& operator/=(Point& a, const Point& b) noexcept { a.reset(a.x
 }
 
 /// Use this to compare points known to have been rounded to nearest integer
-[[nodiscard]] inline bool int_equals(const Point &a, const Point &b) {
-  return int64_t(a.x) == int64_t(b.x) && int64_t(a.y) == int64_t(b.y);
-}
-
 /// Epsilon equality
 [[nodiscard]] inline bool epsilon_equals(const Point &a, const Point &b,
                                          double eps = FL_EPSILON) {

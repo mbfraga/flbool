@@ -94,7 +94,7 @@ std::vector<Segment> roundedSegments(const Figure &a, const Figure &b) {
                                   opts.m_simplify_tolerance,
                                   opts.m_split_quad_tolerance);
   EdgeStore store(std::move(container), std::move(lvl1));
-  StableSnapRound::run_partial(store, 1.0, opts.m_flatten_tolerance);
+  StableSnapRound::run_partial(store, opts.m_flatten_tolerance);
 
   std::vector<Segment> out;
   for (const auto &ev : StableSnapRound::create_sweep_event_queue(store, 1.0)) {

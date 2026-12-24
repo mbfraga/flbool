@@ -6,6 +6,9 @@
 #pragma once
 
 #include <algorithm>
+#include <cstdint>
+#include <iterator>
+#include <utility>
 #include <vector>
 
 #include "fl_geometry.h"
@@ -25,16 +28,20 @@ struct SimpleCompI {
   }
 };
 
-[[nodiscard]] inline bool isPin(Point snapped, Point scaled, double precision) {
-  // Check if the input point `p` would be transformed to a pin in the output
-  return epsilon_equals(snapped, scaled, FL_EPSILON * precision);
+/// How far a scaled point can be from the center of a pixel to be a pin, in
+/// pixels. Only has to allow for rounding errors.
+static constexpr double kPinEpsilon = 1e-8;
+
+/// Check if the input point would be transformed to a pin in the output
+[[nodiscard]] inline bool isPin(Point snapped, Point scaled) {
+  return epsilon_equals(snapped, scaled, kPinEpsilon);
 }
 
 } // namespace priv
 
 /// Datastructure and algorithms to manage pixels in SnapRound algorithm
 ///
-/// Magnets may overwrite pints, never the other way
+/// Magnets may overwrite pins, never the other way
 namespace SnapRoundPixels {
 
 struct PixelSet {
@@ -42,14 +49,15 @@ struct PixelSet {
   std::vector<PointI> m_magnets;
 };
 
-static Point addEndpoint(Point p, double precision, bool snap, PixelSet &set) {
+/// Returns `p` in pixels. Its pixel has to fit in 64 bits.
+inline Point addEndpoint(Point p, double precision, bool snap, PixelSet &set) {
   // Note: `snap` demotes `p` to a magnet (useful when lines should perfectly
   // overlap but actually do not because of floating point precision)
   const auto scaled = p * precision;
   const auto snappedF = round(scaled);
   const auto snapped = PointI{int64_t(snappedF.x), int64_t(snappedF.y)};
 
-  if (!snap && priv::isPin(snappedF, scaled, precision)) {
+  if (!snap && priv::isPin(snappedF, scaled)) {
     // Snap pin to grid and return snapped
     set.m_pins.push_back(snapped);
     return snappedF;
@@ -60,7 +68,7 @@ static Point addEndpoint(Point p, double precision, bool snap, PixelSet &set) {
   return scaled;
 }
 
-static void sortAndPrune(PixelSet &set) {
+inline void sortAndPrune(PixelSet &set) {
   std::sort(set.m_magnets.begin(), set.m_magnets.end(), priv::SimpleCompI{});
 
   set.m_magnets.erase(std::unique(set.m_magnets.begin(), set.m_magnets.end()),

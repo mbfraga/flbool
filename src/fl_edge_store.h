@@ -7,6 +7,8 @@
 
 #include <cmath>
 #include <optional>
+#include <utility>
+#include <vector>
 
 #include "fl_assert.h"
 #include "fl_bezier.h"
@@ -104,10 +106,9 @@ public:
                      std::vector<SubSegRef> &splits)
       : m_precision(precision), m_origs(origs), m_splits(splits) {}
 
-  // TODO pass opts rather than individual values that don't entirely get used
   void simplify_graph_to_store(int pathId, const RawGraph &graph,
-                               double simplifyTolerance = 0.01,
-                               double splitQuadTolerance = 100);
+                               double simplifyTolerance,
+                               double splitQuadTolerance);
 
 private:
   double m_precision;
@@ -130,6 +131,7 @@ public:
     SnapRoundPixels::sortAndPrune(m_origs.m_pixels);
   }
 
+  /// Flattens a level 1 quad, unless it already was. Does nothing for lines.
   const SubSegRef *split_and_cache_quad_at(int splitStoreIndex,
                                            double flattenTolerance);
 

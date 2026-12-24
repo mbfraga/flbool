@@ -17,15 +17,6 @@ namespace flbool {
 enum Error : std::int32_t {
   FL_SUCCESS = 0,
   FL_ERROR = -1,
-
-  /// Special failure cases
-  FL_MISS = -2,
-};
-
-/// Returned by a visitor callback to tell the visit whether to go on.
-enum VisitRes {
-  e_FL_CONTINUE = 0,    ///< Go on to the next item
-  e_FL_KILL_VISIT = 1,  ///< Stop, no further items are visited
 };
 
 }  // namespace flbool

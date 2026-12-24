@@ -5,10 +5,11 @@
 
 #pragma once
 
+#include <vector>
+
+#include "fl_assert.h"
 #include "fl_bezier.h"
 #include "fl_geometry.h"
-
-#include <vector>
 
 namespace flbool {
 
@@ -30,7 +31,7 @@ public:
   [[nodiscard]] static EdgeSweepEvent create_event(const Segment &seg,
                                                    const Data &data, int key,
                                                    bool reverse) {
-    FL_ASSERT(!seg.is_point());
+    FL_ASSERT(!equals(seg.p0(), seg.pn()));
     auto ptLT = lexicographically_less(seg.p0(), seg.pn());
     int wind = 0;
     if constexpr (kUseWinding) {
@@ -53,15 +54,6 @@ public:
            equals(m_segment.m_p1, b.m_segment.m_p1);
   }
 
-  [[nodiscard]] inline bool orig_segment_equals(const EdgeSweepEvent &b) const {
-    if (m_original_is_reverse != b.m_original_is_reverse) {
-      return equals(m_segment.m_p0, b.m_segment.m_p1) &&
-             equals(m_segment.m_p1, b.m_segment.m_p0);
-    }
-
-    return event_segment_equals(b);
-  }
-
   [[nodiscard]] inline Point event_p0() const { return m_segment.p0(); }
   [[nodiscard]] inline Point event_p1() const { return m_segment.pn(); }
 
@@ -70,58 +62,6 @@ public:
   struct QueueCompare {
     bool operator()(const EdgeSweepEvent &lhs,
                     const EdgeSweepEvent &rhs) const {
-
-      // const Point lp = lhs.m_left ? lhs.event_p0() : lhs.event_p1();
-      // const Point rp = rhs.m_left ? rhs.event_p0() : rhs.event_p1();
-
-      // if (lp.x != rp.x) {
-      //   return lp.x < rp.x;
-      // }
-
-      // if (lp.y != rp.y) {
-      //   return lp.y < rp.y;
-      // }
-
-      // if (lhs.m_left != rhs.m_left) {
-      //   return !lhs.m_left;
-      // }
-
-      // if (lhs.m_left) {
-      //     // Same left point
-      //     auto sa = signed_area(lhs.m_segment.m_p1, lhs.m_segment.m_p0,
-      //                           rhs.m_segment.m_p1);
-      //     if (epsilon_equals(sa, 0.0)) {
-      //         // Same right point -- let's prioritize the source of the curve
-      //         // todo
-      //         return lhs.m_key <
-      //                rhs.m_key; //< We can do better than this. Lets get path
-      //                id
-      //     }
-      //     return sa < 0;
-      // } else {
-      //     // Same right point
-      //     auto sa = signed_area(lhs.m_segment.m_p0, lhs.m_segment.m_p1,
-      //                           rhs.m_segment.m_p1);
-      //     if (epsilon_equals(sa, 0.0)) {
-      //         // Same right point -- let's prioritize the source of the curve
-      //         return lhs.m_key <
-      //                rhs.m_key; //< We can do better than this. Lets get path
-      //                id
-      //     }
-      //     return sa < 0;
-      // }
-
-      // // // Segments start at same point, sort by slope
-      // // auto sa = signed_area(lhs.m_segment.p0(), lhs.m_segment.pn(),
-      // //                       rhs.m_segment.pn());
-      // // if (sa != 0) {
-      // //   return sa > 0;
-      // // }
-
-      // return lhs.m_key < rhs.m_key;
-
-      // old
-
       // Areas are compared with 0 exactly. An epsilon would have to scale with the
       // snap rounding grid, or segments on a fine grid end up in the wrong order.
 
@@ -140,30 +80,14 @@ public:
         return !lhs.m_left;
       }
 
-      if (lhs.m_left) {
-        // Same left point
-        auto sa = signed_area(lhs.m_segment.m_p1, lhs.m_segment.m_p0,
-                              rhs.m_segment.m_p1);
-        if (sa == 0.0) {
-          // Same right point -- let's prioritize the source of the curve
-          // todo
-          return lhs.m_key <
-                 rhs.m_key; //< We can do better than this. Lets get path id
-        }
-        return sa < 0;
-      } else {
-        // Same right point
-        auto sa = signed_area(lhs.m_segment.m_p0, lhs.m_segment.m_p1,
-                              rhs.m_segment.m_p1);
-        if (sa == 0.0) {
-          // Same right point -- let's prioritize the source of the curve
-          return lhs.m_key <
-                 rhs.m_key; //< We can do better than this. Lets get path id
-        }
-        return sa < 0;
-      }
-
-      return false;
+      // Same point, sort by angle. Areas are 0 for equal segments, which are
+      // sorted by the source of the curve.
+      const auto sa =
+          lhs.m_left ? signed_area(lhs.m_segment.m_p1, lhs.m_segment.m_p0,
+                                   rhs.m_segment.m_p1)
+                     : signed_area(lhs.m_segment.m_p0, lhs.m_segment.m_p1,
+                                   rhs.m_segment.m_p1);
+      return sa == 0.0 ? lhs.m_key < rhs.m_key : sa < 0;
     }
   };
 

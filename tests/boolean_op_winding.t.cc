@@ -593,8 +593,8 @@ TEST_CASE("[winding][fixed] invalid coordinates are rejected") {
   constexpr double kInf = std::numeric_limits<double>::infinity();
   TestPath result;
 
-  // The last one overflows when converted to pixels
-  for (double value : {kNaN, kInf, -kInf, 1e307}) {
+  // The last two are too large for the snap rounding grid
+  for (double value : {kNaN, kInf, -kInf, 1e307, 2e12}) {
     CAPTURE(value);
     TestPath line = rect(0, 0, value, 10);
     TestPath quad = good;
@@ -608,6 +608,65 @@ TEST_CASE("[winding][fixed] invalid coordinates are rejected") {
     }
   }
   CHECK(result.cmds.empty());
+}
+
+TEST_CASE("[winding][fixed] very short edges do not leave gaps") {
+  // They end in different pixels, so they can not be dropped
+  constexpr double kHalf = 4e-11;
+  const auto other = rect(50, 50, 1, 1);
+  const double shift = 1e-8; // Pixels are offset by a bit, see kPixelShift
+  for (bool quad : {false, true}) {
+    for (int i = 0; i < 100; ++i) {
+      const double x = 0.105 + 0.01 * i - shift;
+      TestPath path;
+      path.move_to(0, 0);
+      path.line_to(x - kHalf, 0);
+      if (quad) {
+        path.quad_to(x, 0, x + kHalf, 0);
+      } else {
+        path.line_to(x + kHalf, 0);
+      }
+      path.line_to(x + 3, 5);
+      path.close();
+
+      TestPath result;
+      REQUIRE(boolean_op({&path, &other}, {}, &result) == 0);
+      const auto count = [&result](char type) {
+        return std::ranges::count(result.cmds, type, &TestPath::Cmd::type);
+      };
+      CHECK(count('M') == 2);
+      CHECK(count('Z') == 2);
+    }
+  }
+}
+
+TEST_CASE("[winding][fixed] very fine grid") {
+  // A snap round tolerance of 1e-10 and shapes of 1e-6 units
+  const auto star = polygon({{50, 0}, {80, 95}, {2, 35}, {98, 35}, {20, 95}});
+  CHECK(worstError(star, rect(30, 30, 40, 40), {}, 0.5, 1e-8) <= 1.0);
+  CHECK(worstError(circle(50, 50, 40), star, {}, 0.5, 1e-10) <= 1.0);
+}
+
+TEST_CASE("[winding][fixed] huge quads") {
+  // The last ones are close to the largest coordinates that are allowed
+  for (double size : {1e8, 1e10, 1.7e11, 2.3e11, 3.1e11}) {
+    CAPTURE(size);
+    TestPath arch;
+    arch.move_to(0, 0);
+    arch.quad_to(size, size, 2 * size, 0);
+    arch.close();
+    const auto half = rect(0.5 * size, -size, 2 * size, 3 * size);
+
+    BooleanOptions opts;
+    opts.m_operator = BooleanOperator::Intersection;
+    TestPath result;
+    REQUIRE(boolean_op({&arch, &half}, opts, &result) == 0);
+    const auto lines = flatten(result);
+    CHECK(isInside(lines, {1.1 * size, 0.4 * size}));
+    CHECK(!isInside(lines, {1.1 * size, 0.6 * size}));
+    CHECK(isInside(lines, {0.6 * size, 0.3 * size}));
+    CHECK(!isInside(lines, {0.4 * size, 0.2 * size}));
+  }
 }
 
 TEST_CASE("[winding][fixed] null paths are ignored") {

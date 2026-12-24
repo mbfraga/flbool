@@ -13,6 +13,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <numeric>
+#include <optional>
 #include <set> // Only for the disabled kNewCreateIntersectionsAlgo
 #include <span>
 #include <utility>
@@ -22,25 +23,9 @@ namespace flbool {
 
 namespace priv {
 
-struct PixelIntersection {
-  Point mPoint;
-  double mMin = 0;
-  double mMax = 0;
-};
-
-struct IndexedSegment {
-  Segment mSegment;
-  int mIndex = -1;
-};
-
 struct IndexedSweepInfo {
   static constexpr bool kUseWinding = false;
   using EdgeData = int;
-  using EdgeType = IndexedSegment;
-
-  static const Segment &segment(const EdgeType &original) {
-    return original.mSegment;
-  }
 };
 
 using IndexedSweepEvent = EdgeSweepEvent<IndexedSweepInfo>;
@@ -85,8 +70,6 @@ struct RobustStatusComparator {
 /// stale after a crossing and new neighbours are not tested. It also orders
 /// quads by their chord. Do not enable until that is resolved.
 static constexpr bool kNewCreateIntersectionsAlgo = false;
-static constexpr bool kNewProcessAlgo = true;
-static constexpr bool kNewPixelIntersectionAlgo = true;
 
 struct SimpleQueueCompare {
   bool operator()(const IndexedSweepEvent &lhs,
@@ -153,11 +136,16 @@ static void intersect_monotonic_runs(std::span<const SubSegRef> a,
 
   // The margin allows for endpoints that were moved to a pin. It is also needed
   // because an empty Rect, so that of an axis-aligned line, intersects nothing.
+  //
+  // It has a part that scales, or it would be lost to rounding far from 0.
   auto bounds = [](std::span<const SubSegRef> run) {
-    static constexpr double kMargin = 1e-6;
-    return Rect::make_from_corners(run.front().mSegment.p0(),
-                                   run.back().mSegment.pn())
-        .adjusted(-kMargin, -kMargin, kMargin, kMargin);
+    const Point p0 = run.front().mSegment.p0();
+    const Point p1 = run.back().mSegment.pn();
+    const double size = std::max({std::abs(p0.x), std::abs(p0.y),
+                                  std::abs(p1.x), std::abs(p1.y)});
+    const double margin = 1e-6 + 1e-15 * size;
+    return Rect::make_from_corners(p0, p1).adjusted(-margin, -margin, margin,
+                                                    margin);
   };
   if (!bounds(a).intersects(bounds(b))) {
     return;
@@ -181,8 +169,9 @@ static void intersect_monotonic_runs(std::span<const SubSegRef> a,
 }
 
 /// Keys are indices of level 1 segments
-void check_and_intersect(int a_key, int b_key, double flatten_tolerance, EdgeStore &edgeStore,
-                         std::vector<Point> &outputIntersections) {
+static void check_and_intersect(int a_key, int b_key, double flatten_tolerance,
+                                EdgeStore &edgeStore,
+                                std::vector<Point> &outputIntersections) {
 
   // 1. Avoid self-intersection and redundant checks
   if (a_key == b_key) {
@@ -423,123 +412,6 @@ intersect_segment_with_pixel(const Point &p0, const Point &p1, const Point &p) {
   return std::make_pair(tmin, tmax);
 }
 
-// TODO Can just turn to a single double if new code works
-inline static std::vector<PixelIntersection>
-pixel_intersections(Point p0, Point p1, const std::vector<PointI> &pixel,
-                    double k) {
-  if constexpr (kNewPixelIntersectionAlgo) {
-    std::vector<PixelIntersection> result;
-
-    [[maybe_unused]] auto bb =
-        Rect::make_from_corners(p0, p1).adjusted(-k, -k, k, k);
-
-    auto it =
-        std::lower_bound(pixel.begin(), pixel.end(), bb.left(),
-                         [](const PointI &p, double c) { return p.x < c; });
-
-    for (; it != pixel.end(); ++it) {
-      if (it->x > bb.right()) {
-        break;
-      }
-
-      if (it->y < bb.top() || it->y > bb.bottom()) {
-        // magnets are NOT y-sorted
-        continue;
-      }
-
-      auto p = Point{double(it->x), double(it->y)};
-      if (epsilon_equals(p0, p) || epsilon_equals(p1, p)) {
-        // Skip if pixel is an endpoint
-        continue;
-      }
-
-      if (const auto parameter =
-              priv::intersect_segment_with_pixel(p0, p1, p)) {
-        result.push_back({p, parameter->first, parameter->second});
-      }
-    }
-
-    return result;
-  }
-
-  std::vector<PixelIntersection> result;
-
-  [[maybe_unused]] auto bb =
-      Rect::make_from_corners(p0, p1).adjusted(-k, -k, k, k);
-
-  for (const auto &pI : pixel) {
-    auto p = Point(pI.x, pI.y);
-    if (epsilon_equals(p0, p) || epsilon_equals(p1, p)) {
-      // Skip if pixel is an endpoint
-      continue;
-    }
-    if (!bb.containsPoint(p)) {
-      continue;
-    }
-
-    if (const auto parameter = priv::intersect_segment_with_pixel(p0, p1, p)) {
-      result.push_back({p, parameter->first, parameter->second});
-    }
-  }
-
-  return result;
-}
-
-inline void sort_by_parameter(std::vector<PixelIntersection> &intersections) {
-  std::sort(intersections.begin(), intersections.end(),
-            [](const PixelIntersection &lhs, const PixelIntersection &rhs) {
-              if (lhs.mMin != rhs.mMin) {
-                return lhs.mMin < rhs.mMin;
-              } else {
-                if (lhs.mMax == rhs.mMax) {
-                  // TODO LOG "Max parameter values are equal";
-                }
-                return lhs.mMax < rhs.mMax;
-              }
-            });
-}
-
-inline void add_edge(const Point &p0, const Point &p1, const PathCookie &cookie,
-                     double precision,
-                     std::vector<StableSnapRound::CookiedEdge> &output) {
-  if (auto seg = Segment(p0 / precision, p1 / precision); !seg.is_point()) {
-    output.push_back({seg, cookie});
-  }
-}
-
-static void
-add_segment_candidate(const Segment &urSeg, const PathCookie &cookie,
-                      const Point &p0, const Point &p1,
-                      const std::vector<PointI> &pins, double precision,
-                      std::vector<StableSnapRound::CookiedEdge> &output) {
-  if (equals(p0, p1)) {
-    return;
-  }
-
-  auto pinIntersections = priv::pixel_intersections(p0, p1, pins, precision);
-  priv::sort_by_parameter(pinIntersections);
-
-  auto p = p0;
-
-  for (const auto &pi : pinIntersections) {
-    // Check if the ursegment is on the same side as the rounded segment
-    // note: with monotonic quads does this condition hold?
-    const auto a1 = signed_area(urSeg.p0(), urSeg.pn(), pi.mPoint);
-    const auto a2 = signed_area(p0, p1, pi.mPoint);
-
-    if (a1 * a2 <= 0) {
-      if (!equals(p, pi.mPoint)) {
-        add_edge(p, pi.mPoint, cookie, precision, output);
-      }
-      p = pi.mPoint;
-    }
-  }
-
-  if (!int_equals(p, p1)) {
-    add_edge(p, p1, cookie, precision, output);
-  }
-}
-
 /// Finds the pixels near a segment.
 ///
 /// Pixels are put in columns, and sorted by y in each column. In every column
@@ -642,8 +514,8 @@ private:
 /// sides becomes a vertex. Always taking the furthest one first leaves the
 /// others on the side they were on. Pins on the rounded segment are split at as
 /// well, so that segments only touch at endpoints.
-void add_segment_candidate2(const Segment &urSeg, const Point &r0,
-                            const Point &r1, double t0, double t1,
+static void add_segment_candidate(const Segment &urSeg, const Point &r0,
+                                  const Point &r1, double t0, double t1,
                             PathCookie cookie, double precision,
                             const PixelIndex &pins,
                             std::vector<StableSnapRound::CookiedEdge> &output,
@@ -691,91 +563,61 @@ void add_segment_candidate2(const Segment &urSeg, const Point &r0,
     });
 
     if (split) {
-      add_segment_candidate2(urSeg, r0, *split, t0, splitT, cookie, precision,
+      add_segment_candidate(urSeg, r0, *split, t0, splitT, cookie, precision,
                              pins, output, depth + 1);
-      add_segment_candidate2(urSeg, *split, r1, splitT, t1, cookie, precision,
+      add_segment_candidate(urSeg, *split, r1, splitT, t1, cookie, precision,
                              pins, output, depth + 1);
       return;
     }
   }
 
   cookie.m_time_range = {t0, t1};
-  output.push_back({Segment(r0 / precision, r1 / precision), cookie});
+  // Pixels far from the origin can be the same point after scaling back
+  if (const Segment seg(r0 / precision, r1 / precision);
+      !equals(seg.p0(), seg.pn())) {
+    output.push_back({seg, cookie});
+  }
 }
 
 /// Rounds `urSeg`, and splits it at the magnets and pins it has to go through.
 static void process_segment(const Segment &urSeg, PathCookie cookie,
                             double precision,
-                            const SnapRoundPixels::PixelSet &pixelSet,
                             const PixelIndex &magnets, const PixelIndex &pins,
                             std::vector<StableSnapRound::CookiedEdge> &output) {
+  const Point r0 = round(urSeg.p0());
+  const Point r1 = round(urSeg.pn());
+  std::vector<std::pair<double, Point>> splits;
 
-  if constexpr (kNewProcessAlgo) {
-    const Point r0 = round(urSeg.p0());
-    const Point r1 = round(urSeg.pn());
-    std::vector<std::pair<double, Point>> splits;
-
-    // 1. Optimized Search for existing Magnets
-    auto bb = urSeg.bounds().adjusted(-kPixelReach, -kPixelReach, kPixelReach,
-                                      kPixelReach);
-    magnets.visit_near(urSeg, bb, [&](const Point &p) {
-      if (auto t =
-              priv::intersect_segment_with_pixel(urSeg.p0(), urSeg.pn(), p)) {
-        if (!epsilon_equals(p, r0) && !epsilon_equals(p, r1)) {
-          splits.push_back({(t->first + t->second) / 2.0, p});
-        }
+  // 1. Optimized Search for existing Magnets
+  auto bb = urSeg.bounds().adjusted(-kPixelReach, -kPixelReach, kPixelReach,
+                                    kPixelReach);
+  magnets.visit_near(urSeg, bb, [&](const Point &p) {
+    if (auto t =
+            priv::intersect_segment_with_pixel(urSeg.p0(), urSeg.pn(), p)) {
+      if (!epsilon_equals(p, r0) && !epsilon_equals(p, r1)) {
+        splits.push_back({(t->first + t->second) / 2.0, p});
       }
-    });
-
-    // 2. Sort along the segment. Magnets are used as they are: the segment may
-    // only graze the pixel, and then its own point can round to a neighbour
-    std::sort(splits.begin(), splits.end(),
-              [](const auto &a, const auto &b) {
-                return a.first != b.first
-                           ? a.first < b.first
-                           : lexicographically_less(a.second, b.second);
-              });
-    splits.insert(splits.begin(), {0.0, r0});
-    splits.push_back({1.0, r1});
-
-    // 3. Process each interval
-    for (size_t i = 0; i + 1 < splits.size(); ++i) {
-      const auto &[t0, from] = splits[i];
-      const auto &[t1, to] = splits[i + 1];
-      add_segment_candidate2(urSeg, from, to, t0, t1, cookie, precision, pins,
-                             output);
     }
-    return;
+  });
+
+  // 2. Sort along the segment. Magnets are used as they are: the segment may
+  // only graze the pixel, and then its own point can round to a neighbour
+  std::sort(splits.begin(), splits.end(),
+            [](const auto &a, const auto &b) {
+              return a.first != b.first
+                         ? a.first < b.first
+                         : lexicographically_less(a.second, b.second);
+            });
+  splits.insert(splits.begin(), {0.0, r0});
+  splits.push_back({1.0, r1});
+
+  // 3. Process each interval
+  for (size_t i = 0; i + 1 < splits.size(); ++i) {
+    const auto &[t0, from] = splits[i];
+    const auto &[t1, to] = splits[i + 1];
+    add_segment_candidate(urSeg, from, to, t0, t1, cookie, precision, pins,
+                           output);
   }
-
-  const auto &p0 = round(urSeg.p0());
-  const auto &p1 = round(urSeg.pn());
-
-  if (int_equals(p0, p1)) {
-    // we don't care about empty pins
-    return;
-  }
-
-  auto p = p0;
-  auto candidateIntersections = priv::pixel_intersections(
-      urSeg.p0(), urSeg.pn(), pixelSet.m_magnets, precision);
-  priv::sort_by_parameter(candidateIntersections);
-
-  for (const auto &mi : candidateIntersections) {
-    cookie.m_time_range.t1 = (mi.mMin + mi.mMax) / 2.0;
-    add_segment_candidate(urSeg, cookie, p, mi.mPoint, pixelSet.m_pins,
-                          precision, output);
-
-    std::swap(cookie.m_time_range.t0, cookie.m_time_range.t1);
-    // Advance to next magnet
-    p = mi.mPoint;
-  }
-
-  cookie.m_time_range.t1 = 1.0;
-
-  // Final segment
-  add_segment_candidate(urSeg, cookie, p, p1, pixelSet.m_pins, precision,
-                        output);
 }
 
 /// Creates both events of every edge, sorted by `QueueCompare`.
@@ -890,9 +732,8 @@ sorted_queue(const std::vector<StableSnapRound::CookiedEdge> &edges,
 
 } // namespace priv
 
-std::vector<Point> StableSnapRound::run_partial(EdgeStore &edgeStore,
-                                                double precision,
-                                                double flatten_tolerance) {
+void StableSnapRound::run_partial(EdgeStore &edgeStore,
+                                  double flatten_tolerance) {
   auto intersections = priv::create_intersections(flatten_tolerance, edgeStore);
 
   for (const auto &intersection : intersections) {
@@ -901,7 +742,6 @@ std::vector<Point> StableSnapRound::run_partial(EdgeStore &edgeStore,
   }
 
   edgeStore.sort_and_prune_pixels();
-  return intersections;
 }
 
 std::vector<StableSnapRound::SweepEvent>
@@ -924,7 +764,7 @@ StableSnapRound::create_sweep_event_queue(const EdgeStore &edgeStore,
   for (const auto &segSplit : edgeStore.level1_segments()) {
     if (segSplit.mInterval.is_empty()) {
       priv::process_segment(segSplit.mSegment.segment(), segSplit.mCookie,
-                            precision, pixels, magnets, pins, edges);
+                            precision, magnets, pins, edges);
     } else {
       for (auto i = segSplit.mInterval.start(); i < segSplit.mInterval.end();
            ++i) {
@@ -934,7 +774,7 @@ StableSnapRound::create_sweep_event_queue(const EdgeStore &edgeStore,
           continue;
         }
         priv::process_segment(*subSeg->mSegment.as_line(), subSeg->mCookie,
-                              precision, pixels, magnets, pins, edges);
+                              precision, magnets, pins, edges);
       }
     }
   }

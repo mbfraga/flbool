@@ -55,62 +55,12 @@ PathGraph::PathGraph(RawGraph &&coreData) : mStorage{std::move(coreData)} {
   regenerateAdjacencyLists();
 }
 
-size_t PathGraph::numberOfEdges() const {
-  return std::count_if(mStorage.mEdges.begin(), mStorage.mEdges.end(),
-                       [](const Edge &edge) { return edge.active(); });
-}
-
-std::vector<EdgeId> PathGraph::edgesBetweenNodes(NodeId fromNodeId,
-                                                 NodeId toNodeId) const {
-  if (!mStorage.nodeById(fromNodeId) || !mStorage.nodeById(toNodeId)) {
-    return {};
-  }
-
-  std::vector<EdgeId> result;
-  for (const auto &adj : mAdjacencyLists.incomingEdges(fromNodeId)) {
-    if (auto edge = edgeById(adj.mEdgeId); edge && edge.mFrom == toNodeId) {
-      result.push_back(adj.mEdgeId);
-    }
-  }
-  for (const auto &adj : mAdjacencyLists.outgoingEdges(fromNodeId)) {
-    if (auto edge = edgeById(adj.mEdgeId); edge && edge.mTo == toNodeId) {
-      result.push_back(adj.mEdgeId);
-    }
-  }
-
-  return result;
-}
-
 NodeId PathGraph::addNode(Point pt) {
   auto res = mStorage.add_node(pt);
   if (res >= 0) {
     mAdjacencyLists.pushList();
   }
   return res;
-}
-
-int PathGraph::removeNode(NodeId nodeId) {
-  if (!mStorage.mayHaveNode(nodeId) || !mAdjacencyLists.hasList(nodeId)) {
-    return FL_MISS;
-  }
-
-  // Remove node and its adjacency list -- we do this first because we take
-  // advantage of soft deletion, and to save some work from deleting connected
-  // edges.
-  mStorage.mNodes[nodeId].deactivate();
-
-  auto inc = mAdjacencyLists.takeIncomingFor(nodeId);
-  auto out = mAdjacencyLists.takeOutgoingFor(nodeId);
-
-  // Remove all connected edges first
-  for (const auto &adj : inc) {
-    innerRemoveEdge(adj.mEdgeId, nodeId);
-  }
-  for (const auto &adj : out) {
-    innerRemoveEdge(adj.mEdgeId, nodeId);
-  }
-
-  return FL_SUCCESS;
 }
 
 EdgeId PathGraph::connectNodes(NodeId fromNodeId, NodeId toNodeId,
@@ -123,27 +73,11 @@ EdgeId PathGraph::connectNodes(NodeId fromNodeId, NodeId toNodeId,
     return -1;
   }
 
-  if (ctrl.is_line()) {
-    for (auto edgeId : edgesBetweenNodes(fromNodeId, toNodeId)) {
-      auto edgeData = mStorage.edgeDataById(edgeId);
-      if (edgeById(edgeId).active() && edgeData.mCtrl.is_line()) {
-        return -1;
-      }
-    }
-  }
-
   auto newId = mStorage.add_edge(fromNodeId, toNodeId, std::move(ctrl));
 
   addEdgeToAdjacencyLists(newId, fromNodeId, toNodeId);
 
   return newId;
-}
-
-int PathGraph::removeEdge(EdgeId edgeId) { return innerRemoveEdge(edgeId); }
-
-bool PathGraph::isNodeConnected(NodeId nodeId) const {
-  return !mAdjacencyLists.outgoingEdges(nodeId).empty() ||
-         !mAdjacencyLists.incomingEdges(nodeId).empty();
 }
 
 void PathGraph::write_to_sink(IPathSink &sink) const {
@@ -443,27 +377,6 @@ std::vector<PathGraph::EdgePath> PathGraph::findAllPaths() const {
   return finalPaths;
 }
 
-int PathGraph::innerRemoveEdge(EdgeId edgeId, NodeId originId) {
-  if (!mStorage.mayHaveEdge(edgeId)) {
-    return FL_MISS;
-  }
-
-  // Copy, since deactivating the edge resets its nodes
-  const auto edge = mStorage.mEdges[edgeId];
-
-  removeEdgeFromAdjacencyLists(edgeId, edge.mFrom, edge.mTo);
-  mStorage.mEdges[edgeId].deactivate();
-
-  if (edge.mFrom != originId && !isNodeConnected(edge.mFrom)) {
-    removeNode(edge.mFrom);
-  }
-  if (edge.mTo != originId && !isNodeConnected(edge.mTo)) {
-    removeNode(edge.mTo);
-  }
-
-  return FL_SUCCESS;
-}
-
 void PathGraph::addEdgeToAdjacencyLists(EdgeId edgeId, NodeId fromNodeId,
                                         NodeId toNodeId) {
   if (!mAdjacencyLists.hasList(fromNodeId) || !mAdjacencyLists.hasList(toNodeId)) {
@@ -487,27 +400,6 @@ void PathGraph::addEdgeToAdjacencyLists(EdgeId edgeId, NodeId fromNodeId,
       Adjacency{edgeId, angles->first});
   mAdjacencyLists.mIncomingEdges[toNodeId].push_back(
       Adjacency{edgeId, angles->second});
-}
-
-void PathGraph::removeEdgeFromAdjacencyLists(EdgeId edgeId, NodeId fromNodeId,
-                                             NodeId toNodeId) {
-  if (mAdjacencyLists.hasList(fromNodeId)) {
-    auto &outgoing = mAdjacencyLists.mOutgoingEdges[fromNodeId];
-    outgoing.erase(std::remove_if(outgoing.begin(), outgoing.end(),
-                                  [edgeId](const Adjacency &adj) {
-                                    return adj.mEdgeId == edgeId;
-                                  }),
-                   outgoing.end());
-  }
-
-  if (mAdjacencyLists.hasList(toNodeId)) {
-    auto &incoming = mAdjacencyLists.mIncomingEdges[toNodeId];
-    incoming.erase(std::remove_if(incoming.begin(), incoming.end(),
-                                  [edgeId](const Adjacency &adj) {
-                                    return adj.mEdgeId == edgeId;
-                                  }),
-                   incoming.end());
-  }
 }
 
 void PathGraph::regenerateAdjacencyLists() {

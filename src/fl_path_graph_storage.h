@@ -24,8 +24,6 @@ struct Node {
   Node() = default;
   Node(Point pt) : mPt(pt), mActive(true) {}
 
-  void deactivate() { mActive = false; }
-
   inline explicit operator bool() const { return active(); }
   [[nodiscard]] inline bool active() const { return mActive; }
   [[nodiscard]] inline const Point &pt() const { return mPt; }
@@ -38,11 +36,6 @@ struct Edge {
   // Null constructor
   Edge() = default;
   Edge(NodeId from, NodeId to) : mFrom(from), mTo(to) {}
-
-  void deactivate() {
-    mFrom = -1;
-    mTo = -1;
-  }
 
   inline explicit operator bool() const { return active(); }
   [[nodiscard]] inline bool active() const { return mFrom >= 0 && mTo >= 0; }
@@ -139,24 +132,6 @@ struct AdjacencyLists {
     mIncomingEdges.emplace_back();
     mOutgoingEdges.emplace_back();
     return FL_SUCCESS;
-  }
-
-  std::vector<Adjacency> takeIncomingFor(NodeId id) {
-    if (id < 0 || size_t(id) >= mIncomingEdges.size()) {
-      return {};
-    }
-    std::vector<Adjacency> out;
-    std::swap(out, mIncomingEdges[id]);
-    return out;
-  }
-
-  std::vector<Adjacency> takeOutgoingFor(NodeId id) {
-    if (id < 0 || size_t(id) >= mOutgoingEdges.size()) {
-      return {};
-    }
-    std::vector<Adjacency> out;
-    std::swap(out, mOutgoingEdges[id]);
-    return out;
   }
 
   std::vector<std::vector<Adjacency>> mIncomingEdges;
