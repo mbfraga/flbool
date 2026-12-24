@@ -352,6 +352,19 @@ TEST_CASE("[winding][fixed] winding operators only apply to the inputs") {
   }
 }
 
+TEST_CASE("[winding][fixed] defaults are those of a pixel size of 1") {
+  const BooleanOptions defaults;
+  // Not from the defaults, to check that everything is set
+  BooleanOptions opts;
+  opts.m_flatten_tolerance = opts.m_simplify_tolerance = 7;
+  opts.m_snap_round_tolerance = opts.m_split_quad_tolerance = 7;
+  opts = opts.with_pixel_tolerance(1.0);
+  CHECK(opts.m_flatten_tolerance == defaults.m_flatten_tolerance);
+  CHECK(opts.m_simplify_tolerance == defaults.m_simplify_tolerance);
+  CHECK(opts.m_snap_round_tolerance == defaults.m_snap_round_tolerance);
+  CHECK(opts.m_split_quad_tolerance == defaults.m_split_quad_tolerance);
+}
+
 TEST_CASE("[winding][fixed] pixel tolerance does not depend on the scale") {
   const auto a = circle(300, 300, 250);
   // Not symmetric, that hides errors in the intersections

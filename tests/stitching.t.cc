@@ -358,10 +358,10 @@ TEST_CASE("[stitching] thin shapes are kept") {
       const double farArea = op == BooleanOperator::AWithoutB ? 0 : 100;
       // Rounding moves both sides by up to half a pixel
       CHECK(std::abs(area(lines) - farArea - expectedArea) < 1.0);
-      // The tips of the hairpin are less than half a pixel wide, so rounding
-      // closes the first few units
-      CHECK(isNear(lines, {0, 0}, 5));
-      CHECK(isNear(lines, {100, 0}, 5));
+      // The first 10 units of the hairpin are up to a pixel wide. Rounding and
+      // flattening may close a part of that.
+      CHECK(isNear(lines, {0, 0}, 10));
+      CHECK(isNear(lines, {100, 0}, 10));
     }
   }
 }

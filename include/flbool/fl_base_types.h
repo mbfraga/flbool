@@ -46,13 +46,15 @@ struct BooleanOptions {
 
   /// Returns this with tolerances adjusted to a pixel size. This pixel size
   /// is not the snap-round size, but rather a space heuristic. A reasonable
-  /// quantization unit of space.
+  /// quantization unit of space. The defaults are those of a pixel size of 1.
   BooleanOptions with_pixel_tolerance(double pixel_size = 1.0) const {
+    const BooleanOptions defaults;
     auto newOpts = *this;
-    newOpts.m_snap_round_tolerance = pixel_size * 0.01;
-    newOpts.m_simplify_tolerance = pixel_size * 0.005;
-    newOpts.m_flatten_tolerance = 2.0; // Already relative to the snap rounding
-    newOpts.m_split_quad_tolerance = pixel_size * 100;
+    newOpts.m_snap_round_tolerance = pixel_size * defaults.m_snap_round_tolerance;
+    newOpts.m_simplify_tolerance = pixel_size * defaults.m_simplify_tolerance;
+    newOpts.m_split_quad_tolerance = pixel_size * defaults.m_split_quad_tolerance;
+    // Already relative to the snap rounding
+    newOpts.m_flatten_tolerance = defaults.m_flatten_tolerance;
     return newOpts;
   }
 
@@ -64,13 +66,13 @@ struct BooleanOptions {
   // Tolerances, in the units of the paths unless noted otherwise
 
   /// Quad -> lines, only used to find intersections. Unlike the others, this is
-  /// relative to `m_snap_round_tolerance`. Much smaller values are slower, but
-  /// not more accurate, as rounding moves points by up to 0.5. Has to be
-  /// positive.
-  double m_flatten_tolerance = 0.1;
+  /// relative to `m_snap_round_tolerance`. Smaller values are slower, but hardly
+  /// more accurate, as rounding moves points by up to 0.5 per axis. Larger ones
+  /// quickly get less accurate. Has to be positive.
+  double m_flatten_tolerance = 0.5;
 
   /// Cubic -> quads
-  double m_simplify_tolerance = 0.01;
+  double m_simplify_tolerance = 0.005;
 
   /// Size of the grid that points are rounded to. Has to be positive and finite.
   double m_snap_round_tolerance = 0.01;

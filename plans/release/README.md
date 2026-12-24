@@ -4,7 +4,7 @@ What to do before the first release, in no particular order.
 
 - [x] Finish step 1 of [error handling](../error-handling/README.md), as it changes
       the API.
-- [ ] Settle the [tolerance defaults](../tolerance-defaults/README.md), as changing
+- [x] Settle the [tolerance defaults](../archive/tolerance-defaults/README.md), as changing
       them later changes results.
 - [ ] Turn `FL_ENABLE_RUNTIME_ASSERTS` off by default. Already decided in
       [the file review](../archive/file-review.md): until then, a failed assert stops

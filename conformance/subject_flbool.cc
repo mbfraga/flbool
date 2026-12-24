@@ -94,10 +94,7 @@ std::optional<Path> run(const Case &c, Op op) {
   options.m_winding_opB = convert(c.fill_b);
   // These are the defaults of flbool at the default tolerance of a case (0.1).
   // The sum of all steps should stay well within what the case allows.
-  // Flattening is relative to the snap rounding already, so it keeps its default.
-  options.m_simplify_tolerance = c.tolerance / 10;
-  options.m_snap_round_tolerance = c.tolerance / 10;
-  options.m_split_quad_tolerance = c.tolerance * 1000;
+  options = options.with_pixel_tolerance(c.tolerance * 10);
 
   const Source a(c.a);
   const Source b(c.b);

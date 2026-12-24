@@ -14,8 +14,6 @@ What is left to do, and why. Every plan has its own directory here, with a
 
 - [Error handling](error-handling/README.md): say what went wrong, and do not
    return success after an internal failure
-- [Tolerance defaults](tolerance-defaults/README.md): the defaults and
-   `with_pixel_tolerance(1)` disagree
 - [Benchmarks](benchmarks/README.md): more than circles, and a baseline
 - [Stitching within a path](stitching-within-a-path/README.md): outlines of one
    path that almost overlap still come out in pieces
