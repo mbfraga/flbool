@@ -106,13 +106,15 @@ cmake --build --preset tests
 ctest --preset tests
 ```
 
-Benchmarks are a separate program. Times depend on the machine, so save them before
-a change, and compare after it:
+Benchmarks are a separate program. They count CPU cycles if possible, which still
+depend on the machine, so save them before a change, and compare after it:
 
 ```sh
 build/tests/tests/flbool_bench --save build/before.tsv
 build/tests/tests/flbool_bench --compare build/before.tsv
 ```
+
+Comparing also shows which benchmarks have another result than before.
 
 Presets need CMake 3.21; `CMakePresets.json` lists the options they set. The unit
 tests use Blend2D and doctest, which CMake downloads if they are not

@@ -13,6 +13,10 @@ What is left to do, and why. Every plan has its own directory here, with a
 ## Active
 
 - [Performance](performance/README.md): where the time goes, and what to do about it
+- [Simpler data](simpler-data/README.md): structures that are more complicated than
+  what they are used for
+- [Blend2D upstream](blend2d-upstream/README.md): what only a contribution to Blend2D
+  would need
 
 ## Not planned
 

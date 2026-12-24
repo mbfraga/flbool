@@ -1,8 +1,8 @@
 # Performance
 
-Where the time goes, measured at `3a7a9c6`, and what to do about it. Nothing in
-`src/` has changed yet. The first fixes were tried in a copy, see
-[the prototype](prototype.patch).
+Where the time goes, measured at `3a7a9c6`, and what to do about it. Steps 1 and 2
+are done, see [the results](#results). The measurements and weak points below are
+from before that.
 
 ## Summary
 
@@ -116,24 +116,22 @@ help. Steps 2, 3 and 5 must not change any result. If step 4 or 6 does, look at 
 
 ### 1. Measure reliably
 
-- [ ] Let `flbool_bench` count cycles with `perf_event_open` where that is allowed,
+- [x] Let `flbool_bench` count cycles with `perf_event_open` where that is allowed,
       and fall back to time. Unprivileged programs can count their own by default.
-- [ ] Add the bars, as `active/1000` and `active/4000`.
-- [ ] Add an option that prints a hash of every result, to check that a change keeps
+- [x] Add the bars, as `active/1000` and `active/4000`.
+- [x] Save a hash of every result, so that `--compare` shows if a change does not keep
       them the same.
 
 ### 2. The four small fixes
 
-All in the prototype, which applies with `git apply`. About 7% on average.
-
-- [ ] Active list: keep top, bottom and key together, only compare y, and remove by
+- [x] Active list: keep top, bottom and key together, only compare y, and remove by
       swapping with the last one. The order does not matter, as pixels are sorted
       later. Coordinates so large that the margin is lost to rounding may compare a
       few more pairs, which is harmless.
-- [ ] Small events for the intersection queue.
-- [ ] Skip a pixel if it is the same as the last one that was added.
-- [ ] Reuse the vector of splits. The prototype has a `thread_local` one to keep it
-      short, pass it as an argument instead.
+- [x] Small events for the intersection queue. No measurable difference, but kept
+      because it is less code: `EdgeSweepEvent` only has one use now.
+- [x] Skip a pixel if it is the same as the last one that was added.
+- [x] Reuse the vector of splits.
 
 ### 3. Fewer allocations
 
@@ -142,8 +140,8 @@ All in the prototype, which applies with `git apply`. About 7% on average.
 - [ ] `findAllPaths`: keep the edges of all segments in one vector, and refer to parts
       of it. Expected to help the comb most, up to 34% is spent there.
 - [ ] Flatten and simplify into a vector that is reused.
-- [ ] Flat time ranges in the edge store. This answers the third item of
-      [the edge store plan](../edge-store/README.md), so remove it there.
+- [x] Flat time ranges in the edge store. Already done in `71f4dff`, see
+      [the edge store plan](../archive/edge-store/README.md).
 
 ### 4. Pixel lookups
 
@@ -170,6 +168,27 @@ quadratic, but about 4 times faster.
 - [ ] `boolean_op` combines paths one by one, so the first is processed again for each
       of the others. For union, combining them in pairs should help. Not measured,
       and it can change results, as points are rounded in another order.
+
+## Results
+
+Change of the total in cycles after step 2, compared with `4a46c5e`. All 34 results
+have the same bits as before. Running the unchanged build again differs by 0.3% on
+average, and by up to 2%.
+
+| Case | Change |
+|------|-------:|
+| Average of the 32 older cases |  -5.8% |
+| `base/polygon/many/overlap`   |  -6.7% |
+| `base/cubics/many/overlap`    |  -1.8% |
+| `glyphs/union_shifted`        |  -8.4% |
+| `circles/equal`               | -11.2% |
+| `comb/50`                     |  +1.6% |
+| `small_in_large/2500`         | -20.0% |
+| `active/1000`                 | -31.3% |
+| `active/4000`                 | -46.5% |
+
+The comb spends its time in steps that did not change, so its difference is
+probably noise.
 
 ## Not worth it
 

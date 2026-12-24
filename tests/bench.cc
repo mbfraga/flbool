@@ -13,8 +13,10 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <chrono>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <format>
 #include <fstream>
@@ -31,6 +33,12 @@
 #include <malloc.h>
 #endif
 
+#if defined(__linux__)
+#include <linux/perf_event.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+#endif
+
 using namespace flbool;
 using namespace flbool::test;
 
@@ -42,12 +50,17 @@ constexpr std::string_view kUsage =
 Only runs benchmarks with one of the filters in their name, or all without any.
 
   --save FILE     Write the results to FILE
-  --compare FILE  Show the difference with results that were saved before
+  --compare FILE  Show the difference with results that were saved before, and
+                  whether the paths that come out are still the same
+  --time          Measure time, even if CPU cycles can be counted
   --once          Run everything once, to check that it works
   --help          Show this
 
-Times depend on the machine and on what else it does. Only compare results of
-the same machine and build options.
+Counts the CPU cycles of the program if the system allows it (only on Linux), as
+they do not depend on the clock speed. Otherwise it measures time, which can be
+very different from one run to the next.
+
+Only compare results of the same machine and build options.
 )";
 
 // == Shapes ==
@@ -324,6 +337,16 @@ std::vector<Case> all_cases() {
                      BooleanOperator::AWithoutB});
   }
 
+  // All bars cross the sweep line at the same time
+  for (const int count : {1000, 4000}) {
+    TestPath bars;
+    for (int i = 0; i < count; ++i) {
+      append(bars, rect(i % 7, i * 4, 1000, 2));
+    }
+    cases.push_back({std::format("active/{}", count),
+                     {bars, rect(500, -10, 20, count * 4 + 20)}});
+  }
+
   // About the size of the grid, so outlines cross many times. Leaves slivers.
   cases.push_back(
       {"almost_equal/circles", {circle(0, 0, 300), circle(0.01, 0, 300)}});
@@ -338,11 +361,71 @@ std::vector<Case> all_cases() {
 
 using Clock = std::chrono::steady_clock;
 
+/// Counts the CPU cycles of this program, or nanoseconds if that is not
+/// possible
+class Counter {
+ public:
+  Counter() = default;
+  Counter(const Counter &) = delete;
+  Counter &operator=(const Counter &) = delete;
+
+  ~Counter() {
+#if defined(__linux__)
+    if (m_file >= 0) {
+      close(m_file);
+    }
+#endif
+  }
+
+  /// Keeps measuring time if the system does not allow it
+  void try_count_cycles() {
+#if defined(__linux__)
+    perf_event_attr attr{};
+    attr.type = PERF_TYPE_HARDWARE;
+    attr.size = sizeof(attr);
+    attr.config = PERF_COUNT_HW_CPU_CYCLES;
+    // Counting the kernel as well usually needs more permissions
+    attr.exclude_kernel = 1;
+    attr.exclude_hv = 1;
+    m_file = int(syscall(SYS_perf_event_open, &attr, 0, -1, -1, 0));
+    if (m_file >= 0 && read_cycles() == 0) {
+      // Some virtual machines have the counter, but it never counts
+      close(m_file);
+      m_file = -1;
+    }
+#endif
+  }
+
+  [[nodiscard]] bool is_cycles() const { return m_file >= 0; }
+
+  [[nodiscard]] double now() const {
+    return is_cycles() ? double(read_cycles())
+                       : std::chrono::duration<double, std::nano>(
+                             Clock::now().time_since_epoch())
+                             .count();
+  }
+
+ private:
+  [[nodiscard]] uint64_t read_cycles() const {
+    uint64_t cycles = 0;
+#if defined(__linux__)
+    if (read(m_file, &cycles, sizeof(cycles)) != sizeof(cycles)) {
+      return 0;
+    }
+#endif
+    return cycles;
+  }
+
+  int m_file = -1;
+};
+
+Counter counter;
+
 constexpr std::array<std::string_view, 8> kSteps = {
     "read",  "split",   "intersect", "queue",
     "sweep", "slivers", "stitch",    "write"};
 
-/// In nanoseconds
+/// In the unit of `counter`
 struct Times {
   double total = 0;
   std::array<double, kSteps.size()> steps{};
@@ -354,12 +437,11 @@ void timed_boolean_op(const std::vector<const IPathSource *> &paths,
                       const BooleanOptions &opts,
                       IPathSink &sink,
                       Times &times) {
-  auto last = Clock::now();
+  auto last = counter.now();
   size_t step = 0;
   auto finish = [&](size_t index) {
-    const auto now = Clock::now();
-    times.steps[index] +=
-        std::chrono::duration<double, std::nano>(now - last).count();
+    const auto now = counter.now();
+    times.steps[index] += now - last;
     last = now;
   };
 
@@ -401,6 +483,23 @@ bool is_equal(const TestPath &a, const TestPath &b) {
       });
 }
 
+/// Differs if any bit of a path does, except by accident
+uint64_t hash_of(const TestPath &path) {
+  uint64_t hash = 0xcbf29ce484222325;  // FNV-1a, but for 64 bits at a time
+  auto add = [&hash](uint64_t value) {
+    hash = (hash ^ value) * 0x100000001b3;
+    hash ^= hash >> 32;
+  };
+  for (const auto &cmd : path.cmds) {
+    add(uint64_t(cmd.type));
+    for (const Pt &pt : {cmd.c0, cmd.c1, cmd.p}) {
+      add(std::bit_cast<uint64_t>(pt.x));
+      add(std::bit_cast<uint64_t>(pt.y));
+    }
+  }
+  return hash;
+}
+
 double median(std::vector<double> values) {
   const auto mid = values.begin() + std::ptrdiff_t(values.size() / 2);
   std::nth_element(values.begin(), mid, values.end());
@@ -412,6 +511,8 @@ struct Result {
   Times times;
   /// Median deviation from the median total, relative to it
   double spread = 0;
+  /// Of the path that comes out
+  uint64_t hash = 0;
 };
 
 /// Returns false if the operation fails
@@ -441,6 +542,8 @@ bool run_case(const Case &benchCase, bool isOnce, Result &result) {
     return false;
   }
 
+  result.hash = hash_of(expected);
+
   constexpr auto kDuration = std::chrono::milliseconds(300);
   constexpr size_t kMinSamples = 11;
   std::vector<double> totals;
@@ -449,10 +552,9 @@ bool run_case(const Case &benchCase, bool isOnce, Result &result) {
   const auto start = Clock::now();
   do {
     TestPath out;
-    const auto from = Clock::now();
+    const auto from = counter.now();
     boolean_op(paths, opts, &out);
-    totals.push_back(
-        std::chrono::duration<double, std::nano>(Clock::now() - from).count());
+    totals.push_back(counter.now() - from);
 
     Times times;
     TestPath stepsOut;
@@ -478,11 +580,14 @@ bool run_case(const Case &benchCase, bool isOnce, Result &result) {
 
 using Results = std::map<std::string, Result>;
 
-/// First line of a file, so that others are not read by accident
+/// First line of a file, so that others are not read by accident. Neither are
+/// those with another unit.
 std::string header() {
-  std::string line = "flbool_bench_1\tspread\ttotal_ns";
+  const std::string_view unit = counter.is_cycles() ? "cycles" : "ns";
+  std::string line =
+      std::format("flbool_bench_2\thash\tspread\ttotal_{}", unit);
   for (const auto step : kSteps) {
-    line += std::format("\t{}_ns", step);
+    line += std::format("\t{}_{}", step, unit);
   }
   return line;
 }
@@ -491,7 +596,7 @@ bool save(const std::string &fileName, const Results &results) {
   std::ofstream file(fileName);
   file << header() << '\n';
   for (const auto &[name, result] : results) {
-    file << name << '\t' << result.spread << '\t'
+    file << name << '\t' << result.hash << '\t' << result.spread << '\t'
          << std::format("{:.0f}", result.times.total);
     for (const double step : result.times.steps) {
       file << std::format("\t{:.0f}", step);
@@ -512,7 +617,7 @@ bool load(const std::string &fileName, Results &results) {
     std::istringstream fields(line);
     std::string name;
     Result result;
-    fields >> name >> result.spread >> result.times.total;
+    fields >> name >> result.hash >> result.spread >> result.times.total;
     for (auto &step : result.times.steps) {
       fields >> step;
     }
@@ -524,11 +629,12 @@ bool load(const std::string &fileName, Results &results) {
   return true;
 }
 
-std::string format_time(double ns) {
-  if (ns < 1e6) {
-    return std::format("{:.1f} us", ns / 1e3);
+std::string format_time(double time) {
+  const bool isCycles = counter.is_cycles();
+  if (time < 1e6) {
+    return std::format("{:.1f} {}", time / 1e3, isCycles ? "kc" : "us");
   }
-  return std::format("{:.2f} ms", ns / 1e6);
+  return std::format("{:.2f} {}", time / 1e6, isCycles ? "Mc" : "ms");
 }
 
 void print_header(bool isComparing) {
@@ -570,6 +676,9 @@ void print_change(const Result &before, const Result &after) {
         "{:>+9.1f}%", 100 * (after.times.steps[i] - before.times.steps[i]) /
                           before.times.total);
   }
+  if (after.hash != before.hash) {
+    std::cout << "  other result";
+  }
 }
 
 }  // namespace
@@ -585,6 +694,7 @@ int main(int argc, char **argv) {
   std::string saveFile, compareFile;
   std::vector<std::string_view> filters;
   bool isOnce = false;
+  bool isTime = false;
 
   for (int i = 1; i < argc; ++i) {
     const std::string_view arg = argv[i];
@@ -594,6 +704,8 @@ int main(int argc, char **argv) {
     }
     if (arg == "--once") {
       isOnce = true;
+    } else if (arg == "--time") {
+      isTime = true;
     } else if ((arg == "--save" || arg == "--compare") && i + 1 < argc) {
       (arg == "--save" ? saveFile : compareFile) = argv[++i];
     } else if (arg.starts_with("-")) {
@@ -604,9 +716,17 @@ int main(int argc, char **argv) {
     }
   }
 
+  if (!isTime) {
+    counter.try_count_cycles();
+    if (!counter.is_cycles()) {
+      std::cerr << "Cannot count CPU cycles, measuring time instead\n";
+    }
+  }
+
   Results before;
   if (!compareFile.empty() && !load(compareFile, before)) {
-    std::cerr << "Cannot read results from " << compareFile << '\n';
+    std::cerr << "Cannot read results from " << compareFile
+              << ", or they are in another unit\n";
     return 2;
   }
 

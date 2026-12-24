@@ -35,13 +35,6 @@ inline constexpr bool epsilon_equals(double v1,
   return std::abs(v1 - v2) <= epsilon;
 }
 
-/// Make sure min and max are min and max
-inline void rectify_min_max(double &min, double &max) {
-  if (max < min) {
-    std::swap(min, max);
-  }
-}
-
 /// Solves `a * x + b = 0` for `x`.
 ///
 /// Does not check for zero a.

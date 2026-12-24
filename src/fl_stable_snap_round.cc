@@ -22,22 +22,22 @@ namespace flbool {
 
 namespace priv {
 
-struct IndexedSweepInfo {
-  static constexpr bool kUseWinding = false;
-  using EdgeData = int;
+/// Start or end of a level 1 segment. As small as possible, to sort them fast.
+struct IndexedSweepEvent {
+  Point m_point;
+  int m_key;    ///< Index of the segment
+  bool m_left;  ///< Whether this is the left end
 };
-
-using IndexedSweepEvent = EdgeSweepEvent<IndexedSweepInfo>;
 
 struct SimpleQueueCompare {
   bool operator()(const IndexedSweepEvent &lhs,
                   const IndexedSweepEvent &rhs) const {
-    if (lhs.event_p0().x != rhs.event_p0().x) {
-      return lhs.event_p0().x < rhs.event_p0().x;
+    if (lhs.m_point.x != rhs.m_point.x) {
+      return lhs.m_point.x < rhs.m_point.x;
     }
 
-    if (lhs.event_p0().y != rhs.event_p0().y) {
-      return lhs.event_p0().y < rhs.event_p0().y;
+    if (lhs.m_point.y != rhs.m_point.y) {
+      return lhs.m_point.y < rhs.m_point.y;
     }
 
     if (lhs.m_left != rhs.m_left) {
@@ -53,11 +53,14 @@ struct SimpleQueueCompare {
 static std::vector<IndexedSweepEvent> create_intersection_queue(
     const std::vector<SubSegRef> &lvl1_segments) {
   std::vector<IndexedSweepEvent> events;
+  events.reserve(2 * lvl1_segments.size());
 
   int ct = 0;
   for (const auto &s : lvl1_segments) {
     if (const auto &seg = s.mSegment.segment(); !seg.is_point()) {
-      IndexedSweepEvent::create_event_pair(seg, ct, ct, events);
+      const bool isForward = lexicographically_less(seg.p0(), seg.pn());
+      events.push_back({seg.p0(), ct, isForward});
+      events.push_back({seg.pn(), ct, !isForward});
     }
     ++ct;
   }
@@ -156,39 +159,47 @@ static std::vector<Point> create_intersections(double flatten_tolerance,
 
   auto queue = create_intersection_queue(edgeStore.level1_segments());
 
-  // Sorted keys of the active segments
-  std::vector<int> status;
+  /// Segment that crosses the sweep line, with its vertical bounds
+  struct ActiveSegment {
+    double top;
+    double bottom;
+    int key;
+  };
+  // In no particular order, so that adding and removing is fast
+  std::vector<ActiveSegment> status;
+  // Index into `status` by key, -1 if not active
+  std::vector<int> statusIndices(edgeStore.level1_segments().size(), -1);
 
-  // Coordinates are in pixels. The margin makes sure that a quad is flattened
-  // if anything may snap to one of its pixels, since otherwise its chord would
-  // be the one getting split.
-  std::vector<Rect> bounds;
-  bounds.reserve(edgeStore.level1_segments().size());
-  for (const auto &s : edgeStore.level1_segments()) {
-    bounds.push_back(s.mSegment.bounds().adjusted(-kPixelReach, -kPixelReach,
-                                                  kPixelReach, kPixelReach));
-  }
-
-  // Super inefficient. There should be a smarter way to not go over all
-  // actives every single time
+  // Coordinates are in pixels. The bounds have a margin, so that a quad is
+  // flattened if anything may snap to one of its pixels, since otherwise its
+  // chord would be the one getting split.
+  //
+  // Still goes over all active segments every single time, which is slow if
+  // there are thousands
   for (const auto &qe : queue) {
     if (qe.m_left) {
-      const auto &qeBounds = bounds[size_t(qe.m_key)];
-      for (const int key : status) {
-        if (qeBounds.intersects(bounds[size_t(key)])) {
-          check_and_intersect(qe.m_key, key, flatten_tolerance, edgeStore,
-                              intersections);
+      const auto bounds =
+          edgeStore.level1_segments()[size_t(qe.m_key)].mSegment.bounds();
+      const double top = bounds.top() - kPixelReach;
+      const double bottom = bounds.bottom() + kPixelReach;
+      for (const auto &active : status) {
+        // Both cross the sweep line, so they always overlap in x
+        if (top < active.bottom && active.top < bottom) {
+          check_and_intersect(qe.m_key, active.key, flatten_tolerance,
+                              edgeStore, intersections);
         }
       }
 
       // Add to sweepline
-      status.insert(std::lower_bound(status.begin(), status.end(), qe.m_key),
-                    qe.m_key);
+      statusIndices[size_t(qe.m_key)] = int(status.size());
+      status.push_back({top, bottom, qe.m_key});
     } else {
-      // Remove from sweepline
-      if (auto f = std::lower_bound(status.begin(), status.end(), qe.m_key);
-          f != status.end() && *f == qe.m_key) {
-        status.erase(f);
+      // Remove from sweepline, by moving the last one to its place
+      if (const int index = statusIndices[size_t(qe.m_key)]; index >= 0) {
+        status[size_t(index)] = status.back();
+        statusIndices[size_t(status.back().key)] = index;
+        status.pop_back();
+        statusIndices[size_t(qe.m_key)] = -1;
       } else {
         // "SnapRound2: Status event not found";
         FL_ASSERT(false,
@@ -410,16 +421,22 @@ static void add_segment_candidate(
   }
 }
 
+/// Time and pixel at which a segment is split
+using Split = std::pair<double, Point>;
+
 /// Rounds `urSeg`, and splits it at the magnets and pins it has to go through.
+///
+/// `splits` is only an argument to reuse its memory for the next segment.
 static void process_segment(const Segment &urSeg,
                             PathCookie cookie,
                             double precision,
                             const PixelIndex &magnets,
                             const PixelIndex &pins,
+                            std::vector<Split> &splits,
                             std::vector<StableSnapRound::CookiedEdge> &output) {
   const Point r0 = round(urSeg.p0());
   const Point r1 = round(urSeg.pn());
-  std::vector<std::pair<double, Point>> splits;
+  splits.clear();
 
   // 1. Optimized Search for existing Magnets
   auto bb = urSeg.bounds().adjusted(-kPixelReach, -kPixelReach, kPixelReach,
@@ -473,7 +490,7 @@ static std::vector<StableSnapRound::SweepEvent> sorted_queue(
   const size_t eventCount = 2 * edges.size();
   auto createEvent = [&edges](size_t i) {
     const auto &edge = edges[i / 2];
-    return SweepEvent::create_event(edge.m_segment, {edge.m_cookie},
+    return SweepEvent::create_event(edge.m_segment, edge.m_cookie,
                                     int(i / 2) + 1, i % 2 != 0);
   };
 
@@ -590,17 +607,18 @@ StableSnapRound::create_sweep_event_queue(const EdgeStore &edgeStore,
   // If we want to parallelize this, we need to modify the backstore since a
   // segment may get split at any time.
 
+  std::vector<priv::Split> splits;
   const auto &segments = edgeStore.level1_segments();
   for (size_t i = 0; i < segments.size(); ++i) {
     const auto lines = edgeStore.lines_at(i);
     if (lines.empty()) {
       // Nothing is close to this quad, so its chord is enough
       priv::process_segment(segments[i].mSegment.segment(), segments[i].mCookie,
-                            precision, magnets, pins, edges);
+                            precision, magnets, pins, splits, edges);
     }
     for (const auto &line : lines) {
       priv::process_segment(line.mSegment.segment(), line.mCookie, precision,
-                            magnets, pins, edges);
+                            magnets, pins, splits, edges);
     }
   }
 

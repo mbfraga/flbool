@@ -74,7 +74,7 @@ class SweepStatus {
     const auto it =
         std::upper_bound(m_events.begin(), m_events.end(), &left, is_before);
     const auto offset = it - m_events.begin();
-    const bool isA = left.m_data.m_cookie.m_path_id == 0;
+    const bool isA = left.m_cookie.m_path_id == 0;
 
     m_events.insert(it, &left);
     m_windings_a.insert(m_windings_a.begin() + offset,
@@ -246,7 +246,7 @@ PathGraph sweep(const std::vector<StableSnapRound::SweepEvent> &queue,
         FL_ASSERT(fromId >= 0);
         FL_ASSERT(toId >= 0);
 
-        auto cookie = segment.m_data.m_cookie;
+        auto cookie = segment.m_cookie;
         cookie.m_reverse = segment.m_original_is_reverse;
 
         if (inc) {

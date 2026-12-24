@@ -124,16 +124,6 @@ struct Rect {
   [[nodiscard]] inline constexpr double width() const { return w; }
   [[nodiscard]] inline constexpr double height() const { return h; }
 
-  /// Returns true if this contains point, inclusive.
-  [[nodiscard]] inline bool containsPoint(const Point &p) const noexcept {
-    return containsPoint(p.x, p.y);
-  }
-
-  /// Returns true if this contains point, inclusive.
-  [[nodiscard]] inline bool containsPoint(double x, double y) const noexcept {
-    return x >= left() && y >= top() && x <= right() && y <= bottom();
-  }
-
   /// Returns true if this intersects with other, perfect adjacency returns
   /// false. Also false if either is flat (no width or height), so pad the
   /// bounds of anything that may be a horizontal or vertical line.

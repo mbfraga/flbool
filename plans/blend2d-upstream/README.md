@@ -1,0 +1,114 @@
+# Blend2D upstream
+
+What it would take to contribute the algorithm to [Blend2D](https://blend2d.com), as an
+operation on `BLPath`. Compared with v0.21.3 (`58ca946`). Nothing has been ported.
+
+flbool stays its own library. The port is an adapted copy in a branch of Blend2D, and
+nothing here changes this repository. Improvements that flbool should have anyway are
+in [simpler data](../simpler-data/README.md) and [performance](../performance/README.md).
+Do those first, or they have to be done twice.
+
+## Summary
+
+- The algorithm can stay as it is, and most geometry types have an equivalent.
+- The containers are the work. Blend2D has no general growable array, does not link to
+  the C++ standard library by default if built as a shared library, and reports
+  running out of memory.
+- `src/` compiles with `-fno-exceptions -fno-rtti`. With `-O2` and asserts off, what is
+  left of the C++ runtime is `new`, `delete`, `std::__throw_length_error`,
+  `__cxa_atexit` and `__cxa_guard_*`: vectors, and static local variables.
+
+## Steps
+
+### 1. Before writing code
+
+- [ ] Ask in [their chat](https://app.element.io/#/room/#blend2d:matrix.org), where
+      `CONTRIBUTING.md` sends feature suggestions. Is it wanted at all, at about 4000
+      lines? Which API? Should slivers be removed by default? Say that AI was used, see
+      [background](../../docs/background.md#use-of-ai). Stop here if the answer is no.
+- [ ] License: Blend2D is Zlib, flbool is LGPLv3. Offer the ported code under Zlib,
+      which only its author can do. `fl_bezier.*` is partly from redgeometry (MIT). Use
+      the functions of Blend2D instead, or keep the notice for what is left.
+
+### 2. Foundations
+
+- [ ] `bl::ArenaVector<T>` in `support/arenavector_p.h`, with a test: growable, on top of
+      `ArenaAllocator`, only for trivially copyable types, `append` returns `BLResult`.
+      Growing leaves the old memory in the arena, so reserve where the size is known.
+- [ ] `split_between` for cubics in `geometry/bezier_p.h`. Only quads have it.
+
+These could be a first, small pull request, if upstream wants them separately.
+
+### 3. Port
+
+- [ ] Replace containers and geometry, see the tables below.
+- [ ] Return `BLResult` from everything that allocates, and check it with
+      `BL_PROPAGATE`.
+- [ ] Follow their style: `noexcept`, `BL_INLINE`, `//!` comments, `snake_case`, and
+      `api-build_p.h` first in every source file.
+
+| Where | What |
+|-------|------|
+| `core/path.h`, `core/path.cpp` | C function and `BLPath` method, next to `bl_path_add_stroked_path` |
+| `core/pathboolean.cpp`, `core/pathboolean_p.h` | The algorithm, like `pathstroke` |
+| `core/pathboolean_test.cpp` | Tests |
+| `CMakeLists.txt` | The new files |
+
+### 4. API and behaviour
+
+- [ ] Operators: `BLBooleanOp` already exists. `AND`, `OR`, `XOR`, `AND_NOT` and `NOT_AND`
+      are our five. Decide what `COPY` (the result is B) does.
+- [ ] Winding: `BLFillRule` is non-zero or even-odd. Leave out positive and negative.
+- [ ] Two paths per call, instead of a list.
+- [ ] Options: decide which tolerances to expose. `BLApproximationOptions` has flatten
+      and simplify tolerances, but its flatten tolerance is not relative to a grid like
+      ours.
+- [ ] The result may be one of the inputs. Write to a temporary path and assign it at
+      the end, which also leaves the result alone if memory runs out.
+- [ ] Conics: a `BLPath` can have them, and flbool does not support them. Convert them to
+      cubics, as `PathAppender::conic_to` does. That is an approximation.
+- [ ] Errors: `BL_ERROR_INVALID_GEOMETRY` for coordinates and malformed paths,
+      `BL_ERROR_INVALID_VALUE` for options.
+
+### 5. Verify
+
+- [ ] Port the conformance cases to `UNIT` tests.
+- [ ] Compare with flbool on random inputs. `Math::lerp` rounds differently, so results
+      will not have the same bits. To find real mistakes, first compare with
+      `std::lerp` in the port, and switch after that.
+- [ ] Build with `BLEND2D_NO_STDCXX`, and check that no C++ runtime symbols were added.
+- [ ] Test running out of memory, and run with sanitizers.
+- [ ] Compare the speed with `flbool_bench`.
+
+## Containers
+
+| flbool | Blend2D | Notes |
+|--------|---------|-------|
+| `std::vector` that grows | `ArenaVector`, new | `BLArray` only takes structs up to 32 bytes. `SubSegRef` has 96, `SweepEvent` 88 |
+| `std::vector` of known size | One allocation in the arena | |
+| `std::vector<bool>` | `ArenaBitArray` | |
+| `std::span` | `bl::Span` | Has no `subspan` or `first` |
+| `std::variant` | Type and points | `CurveCtrl`, `Curve`, `LineOrMonoQuad` |
+| `std::optional`, `std::pair` | `bool` and out parameters, or structs | |
+| `std::sort`, `std::lower_bound` | `bl::quick_sort`, `bl::lower_bound` | The comparison for sorting returns an `int` |
+| Static local variables | None | They need the runtime, and Blend2D builds with `-fno-threadsafe-statics` |
+| `IPathSource`, `IPathSink` | `BLPathView`, `PathAppender` | |
+
+Do not use `ArenaTree` for `SweepStatus`. It can not sum windings, and `remove` relies on
+a consistent order. Ours is not always, which is why `SweepStatus::find` has a fallback.
+
+## Geometry
+
+| flbool | Blend2D | Notes |
+|--------|---------|-------|
+| `Point` | `BLPoint` | |
+| `PointI` | None, keep ours | `BLPointI` has 32 bits, pixels need up to 1e14 |
+| `Rect` | `BLBox` | `overlaps` does not reject empty boxes, `Rect::intersects` does |
+| `cross_product`, `dot_product` | `Geometry::cross`, `Geometry::dot` | Same sign |
+| `length_squared` of a vector | `Geometry::magnitude_squared` | Their `length_squared` is between two points |
+| `epsilon_equals` | `Math::is_near` | Pass the epsilon. Their default is 1e-14, ours 1e-10 |
+| `lerp` | `Math::lerp` | Rounds differently |
+| `round` | None, keep ours | Has the pixel shift |
+| `Bezier2`, `Bezier3` | `QuadRef`, `CubicRef` | |
+| `tangent_start`, `tangent_end` | None, keep ours | `cubic_start_tangent` only skips control points that are exactly equal |
+| `approximate_cubic_to_quads` | None, keep ours | `approximate_cubic_with_quads` does not tell the time of each quad, which cookies need |

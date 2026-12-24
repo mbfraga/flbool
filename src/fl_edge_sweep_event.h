@@ -5,67 +5,47 @@
 
 #pragma once
 
-#include <vector>
-
 #include "fl_assert.h"
 #include "fl_bezier.h"
+#include "fl_curve_base_types.h"
 #include "fl_geometry.h"
 
-namespace flbool {
+namespace flbool::StableSnapRound {
 
-template <typename EdgeInfo>
-struct EdgeSweepEvent {
-  static constexpr bool kUseWinding = EdgeInfo::kUseWinding;
-  using Data = typename EdgeInfo::EdgeData;
-
-  // TODO I know, inconsistent private--remove later
- private:
-  // populates edge sweep. Assumes segment is already reversed
-  EdgeSweepEvent(const Segment &segment,
-                 const Data &data,
-                 bool reverse,
-                 bool isLeft,
-                 int key,
-                 int wind = 0)
+/// Start or end of a rounded edge
+struct SweepEvent {
+  /// Not needed, but creating the queue is measurably slower without it
+  SweepEvent(const Segment &segment,
+             const PathCookie &cookie,
+             int key,
+             int winding,
+             bool isLeft,
+             bool reverse)
       : m_segment(segment),
-        m_data(data),
+        m_cookie(cookie),
         m_key(key),
-        m_winding(wind),
+        m_winding(winding),
         m_left(isLeft),
         m_original_is_reverse(reverse) {}
 
- public:
   /// Creates the event at the start of `seg`, or at its end if `reverse`. Does
   /// not perform sanity checks (e.g., if segment is point)
-  [[nodiscard]] static EdgeSweepEvent create_event(const Segment &seg,
-                                                   const Data &data,
-                                                   int key,
-                                                   bool reverse) {
+  [[nodiscard]] static SweepEvent create_event(const Segment &seg,
+                                               const PathCookie &cookie,
+                                               int key,
+                                               bool reverse) {
     FL_ASSERT(!equals(seg.p0(), seg.pn()));
     auto ptLT = lexicographically_less(seg.p0(), seg.pn());
-    int wind = 0;
-    if constexpr (kUseWinding) {
-      wind = ptLT ? 1 : -1;
-    }
+    const int wind = ptLT ? 1 : -1;
     return {reverse ? seg.reversed() : seg,
-            data,
-            reverse,
-            ptLT != reverse,
+            cookie,
             key,
-            wind};
+            wind,
+            ptLT != reverse,
+            reverse};
   }
 
-  /// Creates both events of `seg` into `out`
-  static void create_event_pair(const Segment &seg,
-                                const Data &data,
-                                int key,
-                                std::vector<EdgeSweepEvent> &out) {
-    out.push_back(create_event(seg, data, key, false));
-    out.push_back(create_event(seg, data, key, true));
-  }
-
-  [[nodiscard]] inline bool event_segment_equals(
-      const EdgeSweepEvent &b) const {
+  [[nodiscard]] inline bool event_segment_equals(const SweepEvent &b) const {
     return equals(m_segment.m_p0, b.m_segment.m_p0) &&
            equals(m_segment.m_p1, b.m_segment.m_p1);
   }
@@ -76,8 +56,7 @@ struct EdgeSweepEvent {
   [[nodiscard]] inline int key() const { return m_key; }
 
   struct QueueCompare {
-    bool operator()(const EdgeSweepEvent &lhs,
-                    const EdgeSweepEvent &rhs) const {
+    bool operator()(const SweepEvent &lhs, const SweepEvent &rhs) const {
       // Areas are compared with 0 exactly. An epsilon would have to scale with
       // the snap rounding grid, or segments on a fine grid end up in the wrong
       // order.
@@ -109,47 +88,42 @@ struct EdgeSweepEvent {
   };
 
   struct StatusCompare {
-    bool operator()(const EdgeSweepEvent &lhs,
-                    const EdgeSweepEvent &rhs) const {
+    bool operator()(const SweepEvent &lhs, const SweepEvent &rhs) const {
       if (&lhs == &rhs) {
         return false;
       }
 
-      if constexpr (kUseWinding) {
-        if (lhs.m_segment.m_p0.x == rhs.m_segment.m_p0.x &&
-            lhs.m_segment.m_p0.y == rhs.m_segment.m_p0.y) {
-          if (lhs.m_segment.m_p1.x == rhs.m_segment.m_p1.x &&
-              lhs.m_segment.m_p1.y == rhs.m_segment.m_p1.y) {
-            // Segments are equal
-            return false;
-          } else {
-            // Same left point
-            return signed_area(lhs.m_segment.m_p1, lhs.m_segment.m_p0,
-                               rhs.m_segment.m_p1) < 0;
-          }
+      if (lhs.m_segment.m_p0.x == rhs.m_segment.m_p0.x &&
+          lhs.m_segment.m_p0.y == rhs.m_segment.m_p0.y) {
+        if (lhs.m_segment.m_p1.x == rhs.m_segment.m_p1.x &&
+            lhs.m_segment.m_p1.y == rhs.m_segment.m_p1.y) {
+          // Segments are equal
+          return false;
         } else {
-          if (QueueCompare{}(lhs, rhs)) {
-            // `e1` is left of `e2`
-            return signed_area(lhs.m_segment.m_p1, lhs.m_segment.m_p0,
-                               rhs.m_segment.m_p0) < 0;
-          } else {
-            // `e2` is left of `e1`
-            return signed_area(rhs.m_segment.m_p0, rhs.m_segment.m_p1,
-                               lhs.m_segment.m_p0) < 0;
-          }
+          // Same left point
+          return signed_area(lhs.m_segment.m_p1, lhs.m_segment.m_p0,
+                             rhs.m_segment.m_p1) < 0;
         }
       } else {
-        return lhs.m_key < rhs.m_key;
+        if (QueueCompare{}(lhs, rhs)) {
+          // `e1` is left of `e2`
+          return signed_area(lhs.m_segment.m_p1, lhs.m_segment.m_p0,
+                             rhs.m_segment.m_p0) < 0;
+        } else {
+          // `e2` is left of `e1`
+          return signed_area(rhs.m_segment.m_p0, rhs.m_segment.m_p1,
+                             lhs.m_segment.m_p0) < 0;
+        }
       }
     }
   };
 
   Segment m_segment;
-  Data m_data;
+  PathCookie m_cookie;
   int m_key;
   int m_winding;               ///< Used externally when calculating inc/out
   bool m_left;                 ///< Whether this is the left version
   bool m_original_is_reverse;  ///< If true, original is reverse version
 };
 
-}  // namespace flbool
+}  // namespace flbool::StableSnapRound

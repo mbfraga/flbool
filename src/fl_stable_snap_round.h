@@ -22,20 +22,6 @@ struct CookiedEdge {
   PathCookie m_cookie;
 };
 
-struct SweepEventInfo {
-  static constexpr bool kUseWinding = true;
-  struct EdgeData {
-    /// Wrapped like this for compatibility
-    /// Perhaps a pointer here would actually be better? Cookie is no longer
-    /// trivially cheap
-    PathCookie m_cookie;
-  };
-};
-
-// TODO this templatization may be unnecessary. Keeping this till I get the
-// general idea working
-using SweepEvent = EdgeSweepEvent<SweepEventInfo>;
-
 /// Run partial snap round. Finds the intersections and adds their pixels to
 /// `edgeStore`, but does not generate output segments. That is done by
 /// `create_sweep_event_queue`, which avoids generating intermediate lines.

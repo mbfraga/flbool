@@ -49,6 +49,14 @@ struct PixelSet {
   std::vector<PointI> m_magnets;
 };
 
+/// Adds a pixel, unless it was also the last one. Connected segments share an
+/// endpoint, so that skips almost half of them before they have to be sorted.
+inline void addPixel(PointI pixel, std::vector<PointI> &pixels) {
+  if (pixels.empty() || pixels.back() != pixel) {
+    pixels.push_back(pixel);
+  }
+}
+
 /// Returns `p` in pixels. Its pixel has to fit in 64 bits.
 inline Point addEndpoint(Point p, double precision, bool snap, PixelSet &set) {
   // Note: `snap` demotes `p` to a magnet (useful when lines should perfectly
@@ -59,12 +67,12 @@ inline Point addEndpoint(Point p, double precision, bool snap, PixelSet &set) {
 
   if (!snap && priv::isPin(snappedF, scaled)) {
     // Snap pin to grid and return snapped
-    set.m_pins.push_back(snapped);
+    addPixel(snapped, set.m_pins);
     return snappedF;
   }
 
   // Snap magnet to grid and return scaled
-  set.m_magnets.push_back(snapped);
+  addPixel(snapped, set.m_magnets);
   return scaled;
 }
 

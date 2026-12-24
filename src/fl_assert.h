@@ -8,8 +8,8 @@
 /// Set via cmake
 #if !defined(NDEBUG) || defined(FL_ENABLE_RUNTIME_ASSERTS)
 
+#include <cstdio>
 #include <cstdlib>
-#include <iostream>
 #include <string_view>
 
 #if defined(_MSC_VER)
@@ -28,10 +28,14 @@ namespace flbool::priv {
                                                std::string_view file,
                                                int line,
                                                std::string_view message) {
-  std::cerr << "Assertion Failed: " << expression << "\n"
-            << "Message:  " << (message.empty() ? "None" : message) << "\n"
-            << "Location: " << file << ":" << line << "\n"
-            << std::flush;
+  if (message.empty()) {
+    message = "None";
+  }
+  std::fprintf(stderr,
+               "Assertion Failed: %.*s\nMessage:  %.*s\nLocation: %.*s:%d\n",
+               int(expression.size()), expression.data(), int(message.size()),
+               message.data(), int(file.size()), file.data(), line);
+  std::fflush(stderr);
 
   FL_DEBUG_BREAK();
   std::abort();  //< Fallback to FL_DEBUG_BREAK
