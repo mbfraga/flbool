@@ -361,6 +361,22 @@ TEST_CASE("[winding][fixed] drawing after close without move_to") {
   CHECK(worstError(path, rect(20, 20, 50, 50)) <= 1.0);
 }
 
+TEST_CASE("[winding][fixed] open figures are implicitly closed") {
+  auto open = [](TestPath path) {
+    std::erase_if(path.cmds, [](const auto &cmd) { return cmd.type == 'Z'; });
+    return path;
+  };
+  CHECK(worstError(open(rect(10, 10, 50, 50)), open(rect(30, 30, 50, 50))) <=
+        1.0);
+
+  // Not only the last figure
+  auto two = open(rect(10, 10, 30, 30));
+  for (const auto &cmd : rect(60, 60, 30, 30).cmds) {
+    two.cmds.push_back(cmd);
+  }
+  CHECK(worstError(two, rect(20, 20, 60, 60)) <= 1.0);
+}
+
 TEST_CASE("[winding][fixed] simplify tolerance limits the cubic error") {
   // Far from a pair of quads
   TestPath path;

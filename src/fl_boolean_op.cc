@@ -8,6 +8,8 @@
 #include "fl_boolean_op_priv.h"
 
 #include <algorithm>
+#include <functional>
+#include <unordered_map>
 
 #include "fl_edge_store.h"
 #include "fl_geometry.h"
@@ -196,27 +198,38 @@ RawGraph boolean_op(const RawGraph &a, const RawGraph &b,
   std::vector<StableSnapRound::SweepEvent> status;
   PathGraph graph;
 
-  struct FunnyPoint {
-    bool operator==(const FunnyPoint &b) const {
-      return epsilon_equals(pt, b.pt);
+  // Events are on the snap rounding grid, so equal points are exactly equal
+  struct PointHash {
+    size_t operator()(const Point &pt) const {
+      const auto hx = std::hash<double>{}(pt.x);
+      const auto hy = std::hash<double>{}(pt.y);
+      return hx ^ (hy + 0x9e3779b97f4a7c15ull + (hx << 6) + (hx >> 2));
     }
-    Point pt;
-    NodeId id = -1;
+  };
+  struct PointEquals {
+    bool operator()(const Point &a, const Point &b) const {
+      return a.x == b.x && a.y == b.y;
+    }
   };
 
-  std::vector<FunnyPoint> pts;
+  std::unordered_map<Point, NodeId, PointHash, PointEquals> nodeIds;
 
-  auto findFunnyPoint = [&pts](const Point &pt) {
-    return std::ranges::find_if(pts, [&](const FunnyPoint &cand) {
-      return epsilon_equals(cand.pt, pt);
-    });
+  auto nodeAt = [&nodeIds, &graph](const Point &pt) {
+    const auto [it, isNew] = nodeIds.try_emplace(pt, -1);
+    if (isNew) {
+      it->second = graph.addNode(pt);
+    }
+    return it->second;
   };
 
   {
     for (const auto &qev : queue) {
       if (qev.m_left) {
-        status.push_back(qev);
-        std::ranges::sort(status, StableSnapRound::SweepEvent::StatusCompare{});
+        // Status is always sorted, so only the place of the new event is needed
+        status.insert(
+            std::ranges::upper_bound(
+                status, qev, StableSnapRound::SweepEvent::StatusCompare{}),
+            qev);
       } else {
         // Find the left status
         auto indexF = std::ranges::find_if(
@@ -238,25 +251,8 @@ RawGraph boolean_op(const RawGraph &a, const RawGraph &b,
         if (inc || out) {
           [[maybe_unused]] auto const ref = qev.m_data;
 
-          auto p0 = index.event_p0();
-          auto p1 = index.event_p1();
-          NodeId fromId = -1;
-          NodeId toId = -1;
-
-          // TODO: I should be able to ignore all points before?
-
-          if (auto kv = findFunnyPoint(p0); kv != pts.end()) {
-            fromId = kv->id;
-          } else {
-            fromId = graph.addNode(p0);
-            pts.push_back({p0, fromId});
-          }
-          if (auto kv = findFunnyPoint(p1); kv != pts.end()) {
-            toId = kv->id;
-          } else {
-            toId = graph.addNode(p1);
-            pts.push_back({p1, toId});
-          }
+          const NodeId fromId = nodeAt(index.event_p0());
+          const NodeId toId = nodeAt(index.event_p1());
 
           FL_ASSERT(fromId >= 0);
           FL_ASSERT(toId >= 0);

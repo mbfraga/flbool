@@ -17,6 +17,8 @@ public:
   GraphBuilder(RawGraph &g) : m_graph(g) {}
 
   void move_to(double x, double y) {
+    // Only areas are operated on, so open figures are implicitly closed
+    close();
     m_last_pt = {x, y};
     m_last_move_pt = m_last_pt;
     m_last_move_node_id = m_graph.add_node(m_last_move_pt);
@@ -91,6 +93,8 @@ RawGraph RawGraph::build_from_source(const IPathSource &source) {
   {
     auto builder = priv::GraphBuilder(result);
     source.stream_to(builder);
+    // The last figure may have been left open
+    builder.close();
   }
   return result;
 }

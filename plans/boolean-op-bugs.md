@@ -4,7 +4,8 @@ Recorded 2026-12-23 against `104f313`. Line numbers refer to that commit.
 
 **Status (2026-12-23):** checked items are fixed. All the random pairs in the
 table below now give 0 bad, as do 4800 more pairs with other seeds and point
-counts. Still open: the pin search and the slow status sort.
+counts. The conformance cases (`conformance/`) have no wrong results. Still open:
+the pin search.
 
 **How these were found.** A probe ran the public `boolean_op` on random shape
 pairs with all 5 operators and default options, and compared nonzero
@@ -104,9 +105,36 @@ by switching back to the old all-active-pairs loop.
       never null.
 - [x] `fl_types.h:37-38`: `e_FL_END_BRANCH` and `e_FL_KILL_VISIT` are both 1.
 - [ ] `fl_stable_snap_round.cc:515-541`: the pin search is commented out. No
-      failure was traced to it. (The magnet y-reject at :614-616 is back.)
-- [ ] `fl_boolean_op.cc:210, 220`: linear point lookup and a full status sort per
+      failure was traced to it, also not with 40-point polygons, 15-point quad
+      and 10-point cubic paths. (The magnet y-reject at :614-616 is back.)
+  - Do not just uncomment it: its side check (`a1 * a2 >= -1e-12`) splits when the
+    pin stays on the same side after rounding. The older
+    `add_segment_candidate` splits when it changes sides (`a1 * a2 <= 0`).
+- [x] `fl_boolean_op.cc:210, 220`: linear point lookup and a full status sort per
       event. This dominates dense inputs: most of the 1.2 s in the case under 1.
+  - Done: binary insertion and a hash map. See Performance.
+
+## Found by the conformance cases
+
+- [x] Open figures were not closed, so everything to one side of the gap got the
+      wrong winding (`open-figures`). `GraphBuilder` now closes them on `move_to`
+      and at the end.
+- `circle-rotated-onto-itself` is still reported as MESSY for `a-b` and `b-a`:
+  slivers thinner than the tolerance. The conformance README accepts those as
+  rounding, and they only fail with `--strict`.
+
+## Performance
+
+Union of two random paths, in ms:
+
+| Points per path          | Before | Now |
+|--------------------------|-------:|----:|
+| Polygon, 150             |     76 |  14 |
+| Polygon, 300             |    863 |  88 |
+| Quads, 75 (37 curves)    |    785 | 434 |
+
+What is left: for polygons, mostly `create_sweep_event_queue`, which checks every
+magnet in the x range of a segment. For quads, mostly finding intersections.
 
 ## Tests
 

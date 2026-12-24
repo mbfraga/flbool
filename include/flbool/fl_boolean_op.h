@@ -127,7 +127,8 @@ namespace flbool {
 ///
 /// @param[in] paths   - Paths to be operated on. Null paths are ignored. Empty
 ///                      paths are not: they are operands with no area, so e.g.
-///                      an intersection with one is empty.
+///                      an intersection with one is empty. Open figures are
+///                      implicitly closed.
 ///                      If no path is provided, no-op.
 ///                      If only one path is provided, writes that path to sink.
 ///                      In the future it may be better to also consider this a
