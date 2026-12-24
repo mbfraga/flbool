@@ -12,7 +12,17 @@ What is left to do, and why. Every plan has its own directory here, with a
 
 ## Active
 
+- [Single path](single-path/README.md): remove self-intersections of a path
+- [Source tracking](source-tracking/README.md): which original curve a segment comes from
+- [C API](c-api/README.md): for C and other languages
+- [Clipping open paths](line-clipping/README.md): cut lines with a shape
+- [Queries](queries/README.md): overlap, area, bounds, and points in a path
 - [Performance](performance/README.md): where the time goes, and what to do about it
+
+## Later
+
+- [Later](later/README.md): nesting of holes, dividing shapes, a path type, and one sweep
+  for many paths. Not anytime soon
 
 ## External
 
@@ -28,4 +38,8 @@ What is left to do, and why. Every plan has its own directory here, with a
   intersecting is also only 15 to 26% of the time of a union of two circles. Only
   worth it if the sweep itself works on curves.
 - **Arcs.** Little benefit once shapes are clipped. Sources can convert them to
-  cubics.
+  cubics, and could restore them with [source tracking](source-tracking/README.md#arcs).
+- **Transforms.** A source can transform its points while it writes them, which is exact
+  for lines, quads and cubics.
+- **Offsets, strokes, Minkowski sums and triangulation.** Other problems than boolean
+  operations. Resolving a single path helps to clean up the offsets of another library.
