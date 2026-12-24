@@ -1,6 +1,6 @@
 # Performance
 
-Where the time goes, measured at `3a7a9c6`, and what to do about it. Steps 1 to 4
+Where the time goes, measured at `3a7a9c6`, and what to do about it. Steps 1 to 5
 are done, see [the results](#results). The measurements and weak points below are
 from before that.
 
@@ -161,13 +161,22 @@ off it.
 
 ### 5. Many active segments
 
-Only matters with thousands of active segments. The list of step 2 is still
-quadratic, but about 4 times faster.
+Only matters with thousands of active segments.
 
-- [ ] Intersections: divide the active list into horizontal bands, and only compare
-      segments in the same ones. Needs a rule for pairs that share several bands.
-- [ ] Sweep: sum fewer windings, by keeping sums per block of the status. A balanced
-      tree is the usual answer, but probably slower for the common small status.
+- [x] Measure `active/*` more reliably. The same build has one of two speeds each
+      time it runs, up to 3.5% apart in total, and nearly all of that is in finding
+      intersections. Pinning it to either die of the CPU makes no difference. That is
+      small enough to judge this step, so the benchmark is unchanged.
+- [x] Sweep: keep sums per block of 64 windings. The status is still one sorted array,
+      so that searching it makes the same comparisons, and results stay the same even
+      if segments can not be sorted exactly.
+
+Dividing the active list into horizontal bands was dropped, see
+[below](#not-worth-it).
+
+The sweep is still quadratic, as every event shifts the status. Dividing that into
+blocks as well would fix it, but searches it in another order, which can change
+results in those rare cases.
 
 ### 6. Many paths
 
@@ -214,8 +223,24 @@ where it is 6 to 12%. The totals of `active/1000` and `active/4000` are left out
 running the same build again differed by up to 10%, all of it in finding
 intersections. Step 5 needs a more reliable measurement of these first.
 
+Change of the total in cycles after step 5, compared with `e3b1da6`. All 34 results
+have the same bits as before.
+
+| Case | Change |
+|------|-------:|
+| Average of the 32 older cases |  -0.2% |
+| `active/1000`                 | -10.2% |
+| `active/4000`                 | -17.2% |
+
+The older cases differ by about as much as noise.
+
 ## Not worth it
 
+- **Horizontal bands for active segments**: only comparing segments in the same bands
+  makes finding intersections linear. Together with step 5, that is 37% less in total
+  with `active/4000` and 10% less with `small_in_large/2500`. But it takes about 100
+  lines more, and is up to 4% slower with few active segments. Reconsider it if
+  inputs with hundreds of active segments turn out to be common.
 - **Asserts off**: 1% on average, about the same as noise. Still planned for
   [the release](../archive/release/README.md), but not for speed.
 - **`-march=native`**: 4%, and not possible for a library that others distribute.

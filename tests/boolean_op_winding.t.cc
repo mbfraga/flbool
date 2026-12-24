@@ -591,6 +591,20 @@ TEST_CASE("[winding][random] polygons on a grid, 8 points") {
       [](Random &r) { return std::pair{r.polygon(8, 20), r.polygon(8, 20)}; });
 }
 
+TEST_CASE("[winding][random] many edges cross the sweep line") {
+  // Enough for several blocks of the sweep status. Edges overlap on the grid,
+  // so equal ones can be in different blocks.
+  for (const double grid : {0.0, 10.0}) {
+    CAPTURE(grid);
+    checkRandomPairs(
+        [grid](Random &r) {
+          auto a = r.polygon(100, grid);
+          return std::pair{a, r.polygon(100, grid)};
+        },
+        10);
+  }
+}
+
 TEST_CASE("[winding][random] circle and polygon") {
   checkRandomPairs(
       [](Random &r) { return std::pair{r.circle(), r.polygon(5)}; });

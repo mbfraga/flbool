@@ -64,7 +64,7 @@ bool is_in_result(bool inA, bool inB, BooleanOperator booleanOperator) {
 ///
 /// Every event shifts part of the status and right events sum the windings
 /// after their segment. So only pointers are sorted, and windings are kept in
-/// separate arrays that are fast to sum.
+/// a separate array, along with their sum for each block of it.
 class SweepStatus {
  public:
   using SweepEvent = StableSnapRound::SweepEvent;
@@ -75,12 +75,20 @@ class SweepStatus {
         std::upper_bound(m_events.begin(), m_events.end(), &left, is_before);
     const auto offset = it - m_events.begin();
     const bool isA = left.m_cookie.m_path_id == 0;
+    const Windings windings{isA ? left.m_winding : 0, isA ? 0 : left.m_winding};
 
     m_events.insert(it, &left);
-    m_windings_a.insert(m_windings_a.begin() + offset,
-                        isA ? left.m_winding : 0);
-    m_windings_b.insert(m_windings_b.begin() + offset,
-                        isA ? 0 : left.m_winding);
+    m_windings.insert(m_windings.begin() + offset, windings);
+
+    // The last one of each block moved to the start of the next one
+    m_sums.resize((m_windings.size() + kBlockSize - 1) / kBlockSize);
+    const size_t block = size_t(offset) / kBlockSize;
+    m_sums[block] += windings;
+    for (size_t i = block + 1; i < m_sums.size(); ++i) {
+      const Windings &moved = m_windings[i * kBlockSize];
+      m_sums[i - 1] -= moved;
+      m_sums[i] += moved;
+    }
   }
 
   /// Index of the first segment equal to `left`, or -1 if there is none.
@@ -106,9 +114,18 @@ class SweepStatus {
   }
 
   void erase(std::ptrdiff_t index) {
+    // The first one of each block moves to the end of the previous one
+    const size_t block = size_t(index) / kBlockSize;
+    m_sums[block] -= m_windings[size_t(index)];
+    for (size_t i = block + 1; i < m_sums.size(); ++i) {
+      const Windings &moved = m_windings[i * kBlockSize];
+      m_sums[i - 1] += moved;
+      m_sums[i] -= moved;
+    }
+
     m_events.erase(m_events.begin() + index);
-    m_windings_a.erase(m_windings_a.begin() + index);
-    m_windings_b.erase(m_windings_b.begin() + index);
+    m_windings.erase(m_windings.begin() + index);
+    m_sums.resize((m_windings.size() + kBlockSize - 1) / kBlockSize);
   }
 
   /// Whether the result has the segment at `index` as an incoming or
@@ -119,7 +136,7 @@ class SweepStatus {
   std::pair<bool, bool> take_inc_out(std::ptrdiff_t index,
                                      const BooleanOptions &opts) {
     const auto first = size_t(index);
-    if (m_windings_a[first] == 0 && m_windings_b[first] == 0) {
+    if (m_windings[first].m_a == 0 && m_windings[first].m_b == 0) {
       // Quickly reject inactive segments
       return {false, false};
     }
@@ -132,39 +149,60 @@ class SweepStatus {
 
     // Subtract the windings of everything after the segments, and then those of
     // the segments as well
-    int wa1 = 0;
-    int wb1 = 0;
-    for (size_t i = last; i < m_events.size(); ++i) {
-      wa1 -= m_windings_a[i];
-      wb1 -= m_windings_b[i];
+    Windings after;
+    const size_t nextBlock = last / kBlockSize + 1;
+    const size_t blockEnd = std::min(nextBlock * kBlockSize, m_windings.size());
+    for (size_t i = last; i < blockEnd; ++i) {
+      after -= m_windings[i];
+    }
+    for (size_t i = nextBlock; i < m_sums.size(); ++i) {
+      after -= m_sums[i];
     }
 
-    int wa0 = wa1;
-    int wb0 = wb1;
+    Windings before = after;
     for (size_t i = first; i < last; ++i) {
-      wa0 -= std::exchange(m_windings_a[i], 0);
-      wb0 -= std::exchange(m_windings_b[i], 0);
+      const Windings taken = std::exchange(m_windings[i], {});
+      m_sums[i / kBlockSize] -= taken;
+      before -= taken;
     }
 
     // The result has an edge if only one side of the segments is inside of it
-    const bool in0 =
-        is_in_result(is_inside(wa0, opts.m_winding_opA),
-                     is_inside(wb0, opts.m_winding_opB), opts.m_operator);
+    const bool in0 = is_in_result(is_inside(before.m_a, opts.m_winding_opA),
+                                  is_inside(before.m_b, opts.m_winding_opB),
+                                  opts.m_operator);
     const bool in1 =
-        is_in_result(is_inside(wa1, opts.m_winding_opA),
-                     is_inside(wb1, opts.m_winding_opB), opts.m_operator);
+        is_in_result(is_inside(after.m_a, opts.m_winding_opA),
+                     is_inside(after.m_b, opts.m_winding_opB), opts.m_operator);
 
     return {!in0 && in1, in0 && !in1};
   }
 
  private:
+  static constexpr size_t kBlockSize = 64;
+
+  struct Windings {
+    int m_a = 0;  ///< 0 for segments of path B
+    int m_b = 0;  ///< 0 for segments of path A
+
+    Windings &operator+=(const Windings &other) {
+      m_a += other.m_a;
+      m_b += other.m_b;
+      return *this;
+    }
+    Windings &operator-=(const Windings &other) {
+      m_a -= other.m_a;
+      m_b -= other.m_b;
+      return *this;
+    }
+  };
+
   static bool is_before(const SweepEvent *a, const SweepEvent *b) {
     return SweepEvent::StatusCompare{}(*a, *b);
   }
 
   std::vector<const SweepEvent *> m_events;
-  std::vector<int> m_windings_a;  ///< 0 for segments of path B
-  std::vector<int> m_windings_b;  ///< 0 for segments of path A
+  std::vector<Windings> m_windings;  ///< Of each event
+  std::vector<Windings> m_sums;      ///< Of each block of `m_windings`
 };
 
 }  // namespace
