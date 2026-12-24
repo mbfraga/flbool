@@ -58,15 +58,6 @@ struct Segment {
     return lerp(m_p0, m_p1, t);
   }
 
-  [[nodiscard]] inline double y_at_x(double x) const {
-    double dx = m_p1.x - m_p0.x;
-    if (std::abs(dx) < 1e-12) {
-      return m_p0.y;
-    }
-    double t = (x - m_p0.x) / dx;
-    return std::lerp(m_p0.y, m_p1.y, std::clamp(t, 0.0, 1.0));
-  }
-
   [[nodiscard]] inline std::pair<Segment, Segment> split_at(double t) const {
     auto midPt = valueAt(t);
     return {Segment{m_p0, midPt}, Segment{midPt, m_p1}};

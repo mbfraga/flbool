@@ -14,7 +14,6 @@
 #include <cstdint>
 #include <numeric>
 #include <optional>
-#include <set> // Only for the disabled kNewCreateIntersectionsAlgo
 #include <span>
 #include <utility>
 #include <vector>
@@ -29,47 +28,6 @@ struct IndexedSweepInfo {
 };
 
 using IndexedSweepEvent = EdgeSweepEvent<IndexedSweepInfo>;
-
-/// Robust Comparator for the Sweep-Line Status Set.
-/// Uses orientation tests (signed area) to ensure the set remains valid
-/// even when segments are nearly parallel or share endpoints.
-struct RobustStatusComparator {
-  bool operator()(const IndexedSweepEvent &a,
-                  const IndexedSweepEvent &b) const {
-    if (a.m_key == b.m_key)
-      return false;
-
-    const Segment &segA = a.m_segment;
-    const Segment &segB = b.m_segment;
-
-    if (epsilon_equals(segA.p0(), segB.p0())) {
-      // Shared left endpoint: order by slope (upper segment = smaller in
-      // status)
-      double area = signed_area(segA.p0(), segA.pn(), segB.pn());
-      if (std::abs(area) > 1e-12)
-        return area > 0; // B's end is left/above A's end → A is below → A < B
-    } else if (segA.p0().x < segB.p0().x ||
-               (segA.p0().x == segB.p0().x && segA.p0().y < segB.p0().y)) {
-      // A starts earlier: is B's start above or below A?
-      double area = signed_area(segA.p0(), segA.pn(), segB.p0());
-      if (std::abs(area) > 1e-12)
-        return area > 0; // B.p0 is above A → A < B
-    } else {
-      // B starts earlier: is A's start above or below B?
-      double area = signed_area(segB.p0(), segB.pn(), segA.p0());
-      if (std::abs(area) > 1e-12)
-        return area < 0; // A.p0 is below B → A < B
-    }
-
-    return a.m_key < b.m_key;
-  }
-};
-
-/// The Bentley-Ottmann version is incomplete, so it misses intersections: it
-/// never queues crossings as events, which means that the status order goes
-/// stale after a crossing and new neighbours are not tested. It also orders
-/// quads by their chord. Do not enable until that is resolved.
-static constexpr bool kNewCreateIntersectionsAlgo = false;
 
 struct SimpleQueueCompare {
   bool operator()(const IndexedSweepEvent &lhs,
@@ -214,160 +172,46 @@ static std::vector<Point> create_intersections(double flatten_tolerance,
                                                EdgeStore &edgeStore) {
   std::vector<Point> intersections;
 
-  if constexpr (kNewCreateIntersectionsAlgo) {
-    // Bentley-Ottman O((N+K) log N)
+  auto queue = create_intersection_queue(edgeStore.level1_segments());
 
-    // 1. Build initial Event Queue (Left/Right endpoints)
-    int ct = 0;
-    std::vector<IndexedSweepEvent> events;
-    for (const auto &s : edgeStore.level1_segments()) {
-      if (const auto &seg = s.mSegment.segment(); !seg.is_point()) {
-        IndexedSweepEvent::create_event_pair(seg, ct, ct, events);
-      }
-      ++ct;
-    }
+  // Sorted keys of the active segments
+  std::vector<int> status;
 
-    std::sort(events.begin(), events.end(), SimpleQueueCompare());
+  // Coordinates are in pixels. The margin makes sure that a quad is flattened
+  // if anything may snap to one of its pixels, since otherwise its chord would
+  // be the one getting split.
+  std::vector<Rect> bounds;
+  bounds.reserve(edgeStore.level1_segments().size());
+  for (const auto &s : edgeStore.level1_segments()) {
+    bounds.push_back(s.mSegment.bounds().adjusted(-kPixelReach, -kPixelReach,
+                                                  kPixelReach, kPixelReach));
+  }
 
-    // 2. Sweep-Line Status Set
-    std::set<IndexedSweepEvent, RobustStatusComparator> status;
-    std::vector<std::set<IndexedSweepEvent, RobustStatusComparator>::iterator>
-        iterCache;
-    iterCache.resize(edgeStore.level1_segments().size(), status.end());
-
-    std::set<std::pair<int, int>> scheduled;
-
-    auto maybe_check = [&](const IndexedSweepEvent &a,
-                           const IndexedSweepEvent &b) {
-      auto key = std::minmax(a.m_key, b.m_key);
-      if (scheduled.insert(key).second) {
-        check_and_intersect(a.m_key, b.m_key, flatten_tolerance, edgeStore,
-                            intersections);
-      }
-    };
-
-    for (const auto &qe : events) {
-
-      if (qe.m_left &&
-          epsilon_equals(qe.m_segment.m_p0.x, qe.m_segment.m_p1.x)) {
-
-        double yMin = std::min(qe.m_segment.p0().y, qe.m_segment.pn().y);
-        double yMax = std::max(qe.m_segment.p0().y, qe.m_segment.pn().y);
-
-        // Create a dummy event to find the yMin start position in the status
-        // set
-        IndexedSweepEvent dummy = qe;
-        dummy.m_segment = Segment({qe.m_segment.p0().x, yMin},
-                                  {qe.m_segment.p0().x + 1.0, yMin});
-
-        auto it = status.lower_bound(dummy);
-        while (it != status.end()) {
-          // Calculate vertical position of current segment at this X
-          double currentY = it->m_segment.y_at_x(qe.m_segment.p0().x);
-          if (currentY > (yMax + 1e-11)) {
-            break;
-          }
-
-          // std::cout << std::format("V0: {}, {}", it->m_key, qe.m_key)
-          //           << std::endl;
-          maybe_check(qe, *it);
-          ++it;
+  // Super inefficient. There should be a smarter way to not go over all
+  // actives every single time
+  for (const auto &qe : queue) {
+    if (qe.m_left) {
+      const auto &qeBounds = bounds[size_t(qe.m_key)];
+      for (const int key : status) {
+        if (qeBounds.intersects(bounds[size_t(key)])) {
+          check_and_intersect(qe.m_key, key, flatten_tolerance, edgeStore,
+                              intersections);
         }
-        // Note: We don't insert vertical lines into status; they are
-        // instantaneous
-        continue;
       }
 
-      if (qe.m_left) {
-        // std::cout << std::format("L: {} ({} {} -> {} {})", qe.m_key,
-        //                          qe.event_p0().x, qe.event_p0().y,
-        //                          qe.event_p1().x, qe.event_p1().y)
-        //           << std::endl;
-        auto [it, inserted] = status.insert(qe);
-        iterCache[qe.m_key] = it;
-
-        // std::cout << "QUEUE: ";
-        // for (auto &s : status) {
-        //   std::cout << " " << s.m_key;
-        // }
-        // std::cout << std::endl;
-
-        if (it != status.begin()) {
-          // std::cout << std::format("C0: {}, {}", it->m_key,
-          //                          std::prev(it)->m_key)
-          //           << std::endl;
-          maybe_check(*it, *std::prev(it));
-        }
-        auto next = std::next(it);
-        if (next != status.end()) {
-          // std::cout << std::format("C1: {}, {}", it->m_key, next->m_key)
-          //           << std::endl;
-          maybe_check(*it, *next);
-        }
+      // Add to sweepline
+      status.insert(std::lower_bound(status.begin(), status.end(), qe.m_key),
+                    qe.m_key);
+    } else {
+      // Remove from sweepline
+      if (auto f = std::lower_bound(status.begin(), status.end(), qe.m_key);
+          f != status.end() && *f == qe.m_key) {
+        status.erase(f);
       } else {
-        // std::cout << std::format("R: {} ({} {} -> {} {})", qe.m_key,
-        //                          qe.event_p0().x, qe.event_p0().y,
-        //                          qe.event_p1().x, qe.event_p1().y)
-        //           << std::endl;
-        auto it = iterCache[qe.m_key];
-        if (it != status.end()) {
-          auto prev = (it == status.begin()) ? status.end() : std::prev(it);
-          auto next = std::next(it);
-          if (prev != status.end() && next != status.end()) {
-            // std::cout << std::format("C2: {}, {}", prev->m_key, next->m_key)
-            //           << std::endl;
-            maybe_check(*prev, *next);
-          }
-          status.erase(it);
-          iterCache[qe.m_key] = status.end();
-        }
-      }
-      // intersection branch?
-    }
-
-    return intersections;
-  } else {
-    auto queue = create_intersection_queue(edgeStore.level1_segments());
-
-    // Sorted keys of the active segments
-    std::vector<int> status;
-
-    // Coordinates are in pixels. The margin makes sure that a quad is flattened
-    // if anything may snap to one of its pixels, since otherwise its chord would
-    // be the one getting split.
-    std::vector<Rect> bounds;
-    bounds.reserve(edgeStore.level1_segments().size());
-    for (const auto &s : edgeStore.level1_segments()) {
-      bounds.push_back(s.mSegment.bounds().adjusted(-kPixelReach, -kPixelReach,
-                                                    kPixelReach, kPixelReach));
-    }
-
-    // Super inefficient. There should be a smarter way to not go over all
-    // actives every single time
-    for (const auto &qe : queue) {
-      if (qe.m_left) {
-        const auto &qeBounds = bounds[size_t(qe.m_key)];
-        for (const int key : status) {
-          if (qeBounds.intersects(bounds[size_t(key)])) {
-            check_and_intersect(qe.m_key, key, flatten_tolerance, edgeStore,
-                                intersections);
-          }
-        }
-
-        // Add to sweepline
-        status.insert(std::lower_bound(status.begin(), status.end(), qe.m_key),
-                      qe.m_key);
-      } else {
-        // Remove from sweepline
-        if (auto f = std::lower_bound(status.begin(), status.end(), qe.m_key);
-            f != status.end() && *f == qe.m_key) {
-          status.erase(f);
-        } else {
-          // "SnapRound2: Status event not found";
-          FL_ASSERT(false,
-                    "Failed to find left side of edge. Sometimes this can "
-                    "happen if you allow lines that reduce to points");
-        }
+        // "SnapRound2: Status event not found";
+        FL_ASSERT(false,
+                  "Failed to find left side of edge. Sometimes this can "
+                  "happen if you allow lines that reduce to points");
       }
     }
   }

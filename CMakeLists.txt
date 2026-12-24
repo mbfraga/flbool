@@ -65,7 +65,6 @@ endif()
 ## - [ ] Unit tests (fireloom-level coverage)
 ## - [ ] Benchmarks (some interesting ones)
 
-## - [ ] stable_snap_round_cc uses std::set (only in the disabled Bentley-Ottmann sweep)
 ## - [X] path_graph.cc uses std::map
 
 ## - [ ] Would be cool to have notation to write tests in (CASES.md)

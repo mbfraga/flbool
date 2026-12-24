@@ -31,7 +31,7 @@ cleanup. Listed so that a file mostly comes after the ones it depends on.
   - [x] cleanup: :27 `handle_runtime_assert` never returns: mark `[[noreturn]]`.
   - [ ] decide: `FL_ENABLE_RUNTIME_ASSERTS` is ON by default, so a failed assert
         in a release build kills the program using the library.
-        Still ON; suggested turning it off before a release.
+        Decided: turn it off before a release, keep it ON until then.
 - [x] `src/fl_math.h` (107) **V**
   - [x] cleanup: :66 `solve_quadratic` says `a != 0` is required, but callers do
         pass 0. That works (one root is infinite, the other is right) unless
@@ -278,9 +278,8 @@ cleanup. Listed so that a file mostly comes after the ones it depends on.
         (1e12 units by default).
   - [x] cleanup: removed the old versions behind `kNewProcessAlgo` and
         `kNewPixelIntersectionAlgo`, which were never compiled in.
-  - [ ] decide: remove the disabled Bentley-Ottmann sweep
-        (`kNewCreateIntersectionsAlgo`) too? It is incomplete, and is the only user
-        of `<set>`, `RobustStatusComparator` and `Segment::y_at_x`.
+  - [x] cleanup: removed the disabled Bentley-Ottmann sweep. It was incomplete, and
+        finding intersections is not the bottleneck.
 
 ## 6. Boolean op
 
