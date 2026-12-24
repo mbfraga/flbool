@@ -7,6 +7,8 @@
 #include "fl_intersect_util.h"
 
 #include <algorithm>
+#include <cmath>
+#include <cstddef>
 #include <set> // Only for the disabled kNewCreateIntersectionsAlgo
 #include <span>
 
@@ -539,6 +541,102 @@ add_sweep_event_pair(const Point &p0, const Point &p1, const PathCookie &cookie,
   return localCount;
 }
 
+/// Finds the pixels near a segment.
+///
+/// Pixels are put in columns, and sorted by y in each column. In every column
+/// that a segment passes through, it only has to look at the y range that it
+/// has there. Looking at its whole bounding box is much slower for long
+/// diagonal segments.
+class PixelIndex {
+public:
+  /// `pixels` have to be sorted by x
+  explicit PixelIndex(const std::vector<PointI> &pixels) : m_pixels(pixels) {
+    if (m_pixels.empty()) {
+      return;
+    }
+
+    // As many columns as there are pixels in each, on average
+    m_left = double(m_pixels.front().x);
+    const double range = double(m_pixels.back().x) - m_left + 1.0;
+    m_width = std::max(1.0, std::ceil(range / std::sqrt(double(m_pixels.size()))));
+
+    m_starts.assign(column(double(m_pixels.back().x)) + 2, m_pixels.size());
+    m_starts[0] = 0;
+    size_t col = 0;
+    for (size_t i = 0; i < m_pixels.size(); ++i) {
+      while (col < column(double(m_pixels[i].x))) {
+        m_starts[++col] = i;
+      }
+    }
+
+    for (size_t c = 0; c + 1 < m_starts.size(); ++c) {
+      std::sort(m_pixels.begin() + std::ptrdiff_t(m_starts[c]),
+                m_pixels.begin() + std::ptrdiff_t(m_starts[c + 1]),
+                [](const PointI &a, const PointI &b) {
+                  return a.y != b.y ? a.y < b.y : a.x < b.x;
+                });
+    }
+  }
+
+  /// Calls `visit` for all pixels in `bounds` that `seg` touches, and for some
+  /// that it does not, in no particular order
+  template <typename Visitor>
+  void visit_near(const Segment &seg, const Rect &bounds,
+                  Visitor &&visit) const {
+    if (m_pixels.empty() || bounds.right() < m_left ||
+        bounds.left() > m_left + m_width * double(m_starts.size() - 1)) {
+      return;
+    }
+
+    const Point p0 = seg.p0();
+    const Point d{seg.pn().x - p0.x, seg.pn().y - p0.y};
+    // Has to be larger than what `intersect_segment_with_pixel` tolerates,
+    // which is relative to the length
+    const double reach =
+        kPixelReach + 0.01 + 1e-8 * (std::abs(d.x) + std::abs(d.y));
+
+    const size_t last = column(bounds.right());
+    for (size_t c = column(bounds.left()); c <= last; ++c) {
+      double top = bounds.top();
+      double bottom = bounds.bottom();
+      if (d.x != 0.0) {
+        // Part of the segment that can touch pixels of this column
+        const double x0 = m_left + m_width * double(c) - reach;
+        const double x1 = x0 + m_width + 2.0 * reach;
+        const double y0 =
+            p0.y + d.y * std::clamp((x0 - p0.x) / d.x, 0.0, 1.0);
+        const double y1 =
+            p0.y + d.y * std::clamp((x1 - p0.x) / d.x, 0.0, 1.0);
+        top = std::max(top, std::min(y0, y1) - reach);
+        bottom = std::min(bottom, std::max(y0, y1) + reach);
+      }
+
+      const auto end = m_pixels.begin() + std::ptrdiff_t(m_starts[c + 1]);
+      auto it = std::lower_bound(
+          m_pixels.begin() + std::ptrdiff_t(m_starts[c]), end, top,
+          [](const PointI &p, double y) { return double(p.y) < y; });
+      for (; it != end && double(it->y) <= bottom; ++it) {
+        if (double(it->x) >= bounds.left() && double(it->x) <= bounds.right()) {
+          visit(Point{double(it->x), double(it->y)});
+        }
+      }
+    }
+  }
+
+private:
+  /// Column that contains `x`, or the closest one
+  [[nodiscard]] size_t column(double x) const {
+    const double c = std::max(0.0, std::floor((x - m_left) / m_width));
+    return m_starts.empty() ? size_t(c)
+                            : size_t(std::min(c, double(m_starts.size() - 2)));
+  }
+
+  std::vector<PointI> m_pixels;
+  std::vector<size_t> m_starts; ///< First pixel per column, and the end
+  double m_left = 0;
+  double m_width = 1;
+};
+
 /// Adds the rounded version of `urSeg`, from `r0` to `r1`.
 ///
 /// Rounding must not move the segment over a pin, so any pin that would change
@@ -548,7 +646,7 @@ add_sweep_event_pair(const Point &p0, const Point &p1, const PathCookie &cookie,
 int add_segment_candidate2(int localCount, const Segment &urSeg,
                            const Point &r0, const Point &r1, double t0,
                            double t1, PathCookie cookie, double precision,
-                           const std::vector<PointI> &pins,
+                           const PixelIndex &pins,
                            std::vector<StableSnapRound::SweepEvent> &output,
                            int depth = 0) {
   if (epsilon_equals(r0, r1)) {
@@ -557,42 +655,41 @@ int add_segment_candidate2(int localCount, const Segment &urSeg,
 
   if (depth <= FL_REASONABLE_RECURSION_MAX) {
     const auto bb = Rect::make_from_corners(r0, r1).adjusted(-1, -1, 1, 1);
-    auto it =
-        std::lower_bound(pins.begin(), pins.end(), bb.left(),
-                         [](const PointI &p, double x) { return p.x < x; });
 
     std::optional<Point> split;
     double splitT = 0;
     double maxArea = -1;
 
-    for (; it != pins.end() && it->x <= bb.right(); ++it) {
-      if (it->y < bb.top() || it->y > bb.bottom()) {
-        continue;
-      }
-
-      const Point p{double(it->x), double(it->y)};
+    pins.visit_near(urSeg, bb, [&](const Point &p) {
       if (epsilon_equals(r0, p) || epsilon_equals(r1, p)) {
-        continue;
+        return;
       }
 
       const auto px = intersect_segment_with_pixel(urSeg.p0(), urSeg.pn(), p);
       if (!px) {
-        continue;
+        return;
       }
 
       const double t = (px->first + px->second) / 2.0;
       if (t <= t0 || t >= t1) {
-        continue;
+        return;
       }
 
       const double before = signed_area(urSeg.p0(), urSeg.pn(), p);
       const double after = signed_area(r0, r1, p);
-      if (before * after <= 0 && std::abs(after) > maxArea) {
-        maxArea = std::abs(after);
+      if (before * after > 0) {
+        return;
+      }
+
+      // Pins are in no particular order, so ties need a rule
+      const double area = std::abs(after);
+      if (area > maxArea ||
+          (area == maxArea && lexicographically_less(p, *split))) {
+        maxArea = area;
         split = p;
         splitT = t;
       }
-    }
+    });
 
     if (split) {
       localCount =
@@ -612,7 +709,8 @@ int add_segment_candidate2(int localCount, const Segment &urSeg,
 
 static int process_segment(int localCount, const Segment &urSeg,
                            PathCookie cookie, double precision,
-                           SnapRoundPixels::PixelSet &pixelSet,
+                           const SnapRoundPixels::PixelSet &pixelSet,
+                           const PixelIndex &magnets, const PixelIndex &pins,
                            std::vector<StableSnapRound::SweepEvent> &events) {
 
   if constexpr (kNewProcessAlgo) {
@@ -623,28 +721,23 @@ static int process_segment(int localCount, const Segment &urSeg,
     // 1. Optimized Search for existing Magnets
     auto bb = urSeg.bounds().adjusted(-kPixelReach, -kPixelReach, kPixelReach,
                                       kPixelReach);
-    auto it = std::lower_bound(
-        pixelSet.m_magnets.begin(), pixelSet.m_magnets.end(), bb.left(),
-        [](const PointI &p, double x) { return p.x < x; });
-
-    for (; it != pixelSet.m_magnets.end() && it->x <= bb.right(); ++it) {
-      if (it->y < bb.top() || it->y > bb.bottom()) {
-        continue;
-      }
-
-      Point p{double(it->x), double(it->y)};
+    magnets.visit_near(urSeg, bb, [&](const Point &p) {
       if (auto t =
               priv::intersect_segment_with_pixel(urSeg.p0(), urSeg.pn(), p)) {
         if (!epsilon_equals(p, r0) && !epsilon_equals(p, r1)) {
           splits.push_back({(t->first + t->second) / 2.0, p});
         }
       }
-    }
+    });
 
     // 2. Sort along the segment. Magnets are used as they are: the segment may
     // only graze the pixel, and then its own point can round to a neighbour
     std::sort(splits.begin(), splits.end(),
-              [](const auto &a, const auto &b) { return a.first < b.first; });
+              [](const auto &a, const auto &b) {
+                return a.first != b.first
+                           ? a.first < b.first
+                           : lexicographically_less(a.second, b.second);
+              });
     splits.insert(splits.begin(), {0.0, r0});
     splits.push_back({1.0, r1});
 
@@ -654,7 +747,7 @@ static int process_segment(int localCount, const Segment &urSeg,
       const auto &[t1, to] = splits[i + 1];
       localCount =
           add_segment_candidate2(localCount, urSeg, from, to, t0, t1, cookie,
-                                 precision, pixelSet.m_pins, events);
+                                 precision, pins, events);
     }
     return localCount;
   }
@@ -715,7 +808,9 @@ StableSnapRound::create_sweep_event_queue(const EdgeStore &edgeStore,
 
   int ct = 0;
 
-  auto pixelCopy = edgeStore.pixel_set();
+  const auto &pixels = edgeStore.pixel_set();
+  const priv::PixelIndex magnets(pixels.m_magnets);
+  const priv::PixelIndex pins(pixels.m_pins);
 
   // If we want to parallelize this, we need to modify the backstore since a
   // segment may get split at any time.
@@ -725,7 +820,7 @@ StableSnapRound::create_sweep_event_queue(const EdgeStore &edgeStore,
       auto maybeLine = segSplit.mSegment.as_line();
       ct = priv::process_segment(
           ct, maybeLine ? *maybeLine : segSplit.mSegment.segment(),
-          segSplit.mCookie, precision, pixelCopy, result);
+          segSplit.mCookie, precision, pixels, magnets, pins, result);
     } else {
       for (auto i = segSplit.mInterval.start(); i < segSplit.mInterval.end();
            ++i) {
@@ -735,8 +830,8 @@ StableSnapRound::create_sweep_event_queue(const EdgeStore &edgeStore,
           continue;
         }
         ct = priv::process_segment(ct, *subSeg->mSegment.as_line(),
-                                   subSeg->mCookie, precision, pixelCopy,
-                                   result);
+                                   subSeg->mCookie, precision, pixels,
+                                   magnets, pins, result);
       }
     }
   }

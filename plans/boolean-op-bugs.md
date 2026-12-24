@@ -160,8 +160,23 @@ tolerance of 0.01 unless noted:
 | 200 short quads            |    258 |  84 |                    11 |
 | 20 cubics                  |     24 |  16 |                     3 |
 
-What is left: mostly `create_sweep_event_queue`. For polygons, it checks every
-magnet in the x range of a segment. For quads, it is the number of segments.
+Then `create_sweep_event_queue`, again with identical output. It checked every
+magnet in the x range of a segment. `PixelIndex` puts them in columns sorted by
+y, so a segment only looks at magnets near itself. In ms, with the default
+flatten tolerance of 0.1:
+
+| Random paths (500 units wide unless noted) | Queue before | Queue now | Union before | Union now |
+|--------------------------------------------|-------------:|----------:|-------------:|----------:|
+| Polygon, 150                               |          9.3 |       4.3 |           15 |        10 |
+| Polygon, 300                               |           60 |        19 |           97 |        53 |
+| Polygon, 600                               |          363 |        95 |          569 |       295 |
+| 37 quads, 200 units wide                   |          5.7 |       3.9 |           11 |       9.2 |
+| 37 quads, 1000 units wide                  |           10 |       7.4 |           18 |        16 |
+| 200 short quads, 1000 units wide           |          112 |        52 |          192 |       130 |
+| 20 cubics                                  |          4.1 |       3.1 |          7.6 |       6.7 |
+
+What is left for large polygons: mostly the steps after the queue (sweep, graph
+and stitching).
 
 - [x] `m_flatten_tolerance` is in snap rounding pixels, unlike the simplify and
       split tolerances. So the default of 0.01 was 1e-4 units, far finer than the
