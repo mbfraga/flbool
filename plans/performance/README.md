@@ -1,6 +1,6 @@
 # Performance
 
-Where the time goes, measured at `3a7a9c6`, and what to do about it. Steps 1 and 2
+Where the time goes, measured at `3a7a9c6`, and what to do about it. Steps 1 to 4
 are done, see [the results](#results). The measurements and weak points below are
 from before that.
 
@@ -135,11 +135,10 @@ help. Steps 2, 3 and 5 must not change any result. If step 4 or 6 does, look at 
 
 ### 3. Fewer allocations
 
-- [ ] Adjacency lists in one array, sorted by node, built once after the sweep. Or
-      room for one edge per node in place, as most nodes have one in and one out.
-- [ ] `findAllPaths`: keep the edges of all segments in one vector, and refer to parts
+- [x] Adjacency lists in one array, sorted by node, built once after the sweep.
+- [x] `findAllPaths`: keep the edges of all segments in one vector, and refer to parts
       of it. Expected to help the comb most, up to 34% is spent there.
-- [ ] Flatten and simplify into a vector that is reused.
+- [x] Flatten and simplify into a vector that is reused.
 - [x] Flat time ranges in the edge store. Already done in `71f4dff`, see
       [the edge store plan](../archive/edge-store/README.md).
 
@@ -148,10 +147,17 @@ help. Steps 2, 3 and 5 must not change any result. If step 4 or 6 does, look at 
 The queue is the largest step in most cases, and the small fixes only take a little
 off it.
 
-- [ ] Measure how many pixels and columns a lookup visits, before changing anything.
-- [ ] Try one index for magnets and pins, with a flag, and look up once per segment.
-      `add_segment_candidate` can then reuse the pins that were found.
-- [ ] Skip the binary search for short segments, which are within one column.
+- [x] Measure how many pixels and columns a lookup visits, before changing anything.
+      In most cases, 80 to 100% of the lookups are in one column. Those for magnets
+      visit about two pixels, mostly the endpoints of the segment itself, and those
+      for pins almost always none. So finding the pixels is what takes long.
+- [x] Divide columns into rows, so that the binary search is only within one cell.
+      This replaces the idea to skip it for short segments.
+- [x] Skip the endpoints of the segment before intersecting it with their pixels.
+- [x] One index for magnets and pins, with a flag, and one lookup per segment.
+      `add_segment_candidate` reuses the pins that were found.
+
+32-bit indices for the cells made no difference.
 
 ### 5. Many active segments
 
@@ -189,6 +195,24 @@ average, and by up to 2%.
 
 The comb spends its time in steps that did not change, so its difference is
 probably noise.
+
+Change of the total in cycles for the next two steps, each compared with the commit
+before it. All 34 results have the same bits as before.
+
+| Case | Step 3 | Step 4 |
+|------|-------:|-------:|
+| Average of the 32 older cases | -14.6% | -11.5% |
+| `base/polygon/many/overlap`   | -15.6% | -12.3% |
+| `base/cubics/many/overlap`    |  -8.4% |  -9.5% |
+| `glyphs/union_shifted`        |  -8.3% | -27.6% |
+| `circles/equal`               | -13.0% | -10.8% |
+| `comb/50`                     | -20.7% |  +0.7% |
+| `small_in_large/2500`         | -19.9% | -11.9% |
+
+The queue itself takes 20 to 48% less in step 4, except with many active segments,
+where it is 6 to 12%. The totals of `active/1000` and `active/4000` are left out:
+running the same build again differed by up to 10%, all of it in finding
+intersections. Step 5 needs a more reliable measurement of these first.
 
 ## Not worth it
 

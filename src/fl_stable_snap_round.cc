@@ -12,6 +12,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <numeric>
 #include <optional>
 #include <span>
@@ -255,95 +256,183 @@ intersect_segment_with_pixel(const Point &p0, const Point &p1, const Point &p) {
 /// that a segment passes through, it only has to look at the y range that it
 /// has there. Looking at its whole bounding box is much slower for long
 /// diagonal segments.
+///
+/// Columns are divided into rows, to find the start of a y range fast. Most
+/// segments are short, so finding their pixels takes longer than visiting them.
 class PixelIndex {
  public:
-  /// `pixels` have to be sorted by x
-  explicit PixelIndex(const std::vector<PointI> &pixels) : m_pixels(pixels) {
+  struct Pixel {
+    Point m_point;
+    bool m_isPin = false;  ///< Otherwise it is a magnet
+  };
+
+  /// No pixel may be in there twice
+  explicit PixelIndex(const SnapRoundPixels::PixelSet &set) {
+    const size_t count = set.m_magnets.size() + set.m_pins.size();
+    if (count == 0) {
+      return;
+    }
+
+    auto forEach = [&set](auto &&f) {
+      for (const auto &p : set.m_magnets) {
+        f(Pixel{{double(p.x), double(p.y)}, false});
+      }
+      for (const auto &p : set.m_pins) {
+        f(Pixel{{double(p.x), double(p.y)}, true});
+      }
+    };
+
+    constexpr double kInfinity = std::numeric_limits<double>::infinity();
+    Point min{kInfinity, kInfinity};
+    Point max{-kInfinity, -kInfinity};
+    forEach([&](const Pixel &p) {
+      min = Point(std::min(min.x, p.m_point.x), std::min(min.y, p.m_point.y));
+      max = Point(std::max(max.x, p.m_point.x), std::max(max.y, p.m_point.y));
+    });
+    m_columns = Bands(min.x, max.x, count);
+    m_rows = Bands(min.y, max.y, count);
+
+    // Counting sort by cell, `m_starts` is one ahead until all are placed
+    m_starts.assign(m_columns.count() * m_rows.count() + 2, 0);
+    forEach([&](const Pixel &p) { ++m_starts[cell(p.m_point) + 2]; });
+    std::partial_sum(m_starts.begin(), m_starts.end(), m_starts.begin());
+    m_pixels.resize(count);
+    forEach(
+        [&](const Pixel &p) { m_pixels[m_starts[cell(p.m_point) + 1]++] = p; });
+    m_starts.pop_back();
+
+    for (size_t c = 0; c + 1 < m_starts.size(); ++c) {
+      if (m_starts[c + 1] - m_starts[c] > 1) {
+        std::sort(m_pixels.begin() + std::ptrdiff_t(m_starts[c]),
+                  m_pixels.begin() + std::ptrdiff_t(m_starts[c + 1]),
+                  [](const Pixel &a, const Pixel &b) {
+                    return a.m_point.y < b.m_point.y;
+                  });
+      }
+    }
+  }
+
+  /// Calls `visit` for all pixels that `intersect_segment_with_pixel` accepts
+  /// for `seg`, and for some that it does not, in no particular order
+  template <typename Visitor>
+  void visit_near(const Segment &seg, Visitor &&visit) const {
     if (m_pixels.empty()) {
       return;
     }
 
-    // As many columns as there are pixels in each, on average
-    m_left = double(m_pixels.front().x);
-    const double range = double(m_pixels.back().x) - m_left + 1.0;
-    m_width =
-        std::max(1.0, std::ceil(range / std::sqrt(double(m_pixels.size()))));
+    // Has to be larger than what `intersect_segment_with_pixel` tolerates,
+    // which is relative to the length
+    const Rect exact = seg.bounds();
+    const double reach =
+        kPixelReach + 0.01 + 1e-8 * (exact.width() + exact.height());
+    const Rect bounds = exact.adjusted(-reach, -reach, reach, reach);
 
-    m_starts.assign(column(double(m_pixels.back().x)) + 2, m_pixels.size());
-    m_starts[0] = 0;
-    size_t col = 0;
-    for (size_t i = 0; i < m_pixels.size(); ++i) {
-      while (col < column(double(m_pixels[i].x))) {
-        m_starts[++col] = i;
-      }
-    }
-
-    for (size_t c = 0; c + 1 < m_starts.size(); ++c) {
-      std::sort(m_pixels.begin() + std::ptrdiff_t(m_starts[c]),
-                m_pixels.begin() + std::ptrdiff_t(m_starts[c + 1]),
-                [](const PointI &a, const PointI &b) {
-                  return a.y != b.y ? a.y < b.y : a.x < b.x;
-                });
-    }
-  }
-
-  /// Calls `visit` for all pixels in `bounds` that `seg` touches, and for some
-  /// that it does not, in no particular order
-  template <typename Visitor>
-  void visit_near(const Segment &seg,
-                  const Rect &bounds,
-                  Visitor &&visit) const {
-    if (m_pixels.empty() || bounds.right() < m_left ||
-        bounds.left() > m_left + m_width * double(m_starts.size() - 1)) {
+    const size_t first = m_columns.index(bounds.left());
+    const size_t last = m_columns.index(bounds.right());
+    if (first == last) {
+      visit_column(first, bounds, bounds.top(), bounds.bottom(), visit);
       return;
     }
 
     const Point p0 = seg.p0();
     const Point d{seg.pn().x - p0.x, seg.pn().y - p0.y};
-    // Has to be larger than what `intersect_segment_with_pixel` tolerates,
-    // which is relative to the length
-    const double reach =
-        kPixelReach + 0.01 + 1e-8 * (std::abs(d.x) + std::abs(d.y));
+    // Almost vertical ones may touch all of their y range in any column
+    const bool isVertical = std::abs(d.x) < 1e-12;
+    const double inverseDx = isVertical ? 0.0 : 1.0 / d.x;
 
-    const size_t last = column(bounds.right());
-    for (size_t c = column(bounds.left()); c <= last; ++c) {
+    for (size_t c = first; c <= last; ++c) {
       double top = bounds.top();
       double bottom = bounds.bottom();
-      if (d.x != 0.0) {
+      if (!isVertical) {
         // Part of the segment that can touch pixels of this column
-        const double x0 = m_left + m_width * double(c) - reach;
-        const double x1 = x0 + m_width + 2.0 * reach;
-        const double y0 = p0.y + d.y * std::clamp((x0 - p0.x) / d.x, 0.0, 1.0);
-        const double y1 = p0.y + d.y * std::clamp((x1 - p0.x) / d.x, 0.0, 1.0);
+        const double x0 = m_columns.start(c) - reach;
+        const double x1 = x0 + m_columns.size() + 2.0 * reach;
+        const double y0 =
+            p0.y + d.y * std::clamp((x0 - p0.x) * inverseDx, 0.0, 1.0);
+        const double y1 =
+            p0.y + d.y * std::clamp((x1 - p0.x) * inverseDx, 0.0, 1.0);
         top = std::max(top, std::min(y0, y1) - reach);
         bottom = std::min(bottom, std::max(y0, y1) + reach);
       }
-
-      const auto end = m_pixels.begin() + std::ptrdiff_t(m_starts[c + 1]);
-      auto it = std::lower_bound(
-          m_pixels.begin() + std::ptrdiff_t(m_starts[c]), end, top,
-          [](const PointI &p, double y) { return double(p.y) < y; });
-      for (; it != end && double(it->y) <= bottom; ++it) {
-        if (double(it->x) >= bounds.left() && double(it->x) <= bounds.right()) {
-          visit(Point{double(it->x), double(it->y)});
-        }
-      }
+      visit_column(c, bounds, top, bottom, visit);
     }
   }
 
  private:
-  /// Column that contains `x`, or the closest one
-  [[nodiscard]] size_t column(double x) const {
-    const double c = std::max(0.0, std::floor((x - m_left) / m_width));
-    return m_starts.empty() ? size_t(c)
-                            : size_t(std::min(c, double(m_starts.size() - 2)));
+  /// Divides a range into bands of the same size: as many as there would be
+  /// pixels in each, if all bands had the same number
+  class Bands {
+   public:
+    Bands() = default;
+    Bands(double min, double max, size_t pixelCount)
+        : m_min(min),
+          m_size(std::max(
+              1.0,
+              std::ceil((max - min + 1.0) / std::sqrt(double(pixelCount))))),
+          m_inverse(1.0 / m_size),
+          m_last((max - min) * m_inverse) {}
+
+    [[nodiscard]] size_t count() const { return size_t(m_last) + 1; }
+    [[nodiscard]] double size() const { return m_size; }
+    [[nodiscard]] double start(size_t i) const {
+      return m_min + m_size * double(i);
+    }
+
+    /// Band that contains `value`, or the closest one. Never decreases if
+    /// `value` increases, which matters more than rounding at the borders.
+    [[nodiscard]] size_t index(double value) const {
+      return size_t(
+          int64_t(std::clamp((value - m_min) * m_inverse, 0.0, m_last)));
+    }
+
+   private:
+    double m_min = 0;
+    double m_size = 1;
+    double m_inverse = 1;
+    double m_last = 0;
+  };
+
+  /// Visits the pixels of a column from `top` to `bottom`
+  template <typename Visitor>
+  void visit_column(size_t column,
+                    const Rect &bounds,
+                    double top,
+                    double bottom,
+                    Visitor &&visit) const {
+    if (top > bottom) {
+      return;
+    }
+    const size_t cells = column * m_rows.count();
+    const size_t first = cells + m_rows.index(top);
+    const size_t last = cells + m_rows.index(bottom);
+
+    // All pixels of the rows after the first are below `top`
+    const auto begin = m_pixels.begin();
+    const auto end = begin + std::ptrdiff_t(m_starts[last + 1]);
+    auto it = std::lower_bound(
+        begin + std::ptrdiff_t(m_starts[first]),
+        begin + std::ptrdiff_t(m_starts[first + 1]), top,
+        [](const Pixel &p, double y) { return p.m_point.y < y; });
+    for (; it != end && it->m_point.y <= bottom; ++it) {
+      if (it->m_point.x >= bounds.left() && it->m_point.x <= bounds.right()) {
+        visit(*it);
+      }
+    }
   }
 
-  std::vector<PointI> m_pixels;
-  std::vector<size_t> m_starts;  ///< First pixel per column, and the end
-  double m_left = 0;
-  double m_width = 1;
+  /// Cells of the same column are next to each other
+  [[nodiscard]] size_t cell(const Point &p) const {
+    return m_columns.index(p.x) * m_rows.count() + m_rows.index(p.y);
+  }
+
+  std::vector<Pixel> m_pixels;   ///< Sorted by cell, then by y
+  std::vector<size_t> m_starts;  ///< First pixel per cell, and the end
+  Bands m_columns;
+  Bands m_rows;
 };
+
+/// Time and pixel at which a segment is split
+using Split = std::pair<double, Point>;
 
 /// Adds the rounded version of `urSeg`, from `r0` to `r1`.
 ///
@@ -351,6 +440,8 @@ class PixelIndex {
 /// sides becomes a vertex. Always taking the furthest one first leaves the
 /// others on the side they were on. Pins on the rounded segment are split at as
 /// well, so that segments only touch at endpoints.
+///
+/// `pins` are those that `urSeg` touches.
 static void add_segment_candidate(
     const Segment &urSeg,
     const Point &r0,
@@ -359,7 +450,7 @@ static void add_segment_candidate(
     double t1,
     PathCookie cookie,
     double precision,
-    const PixelIndex &pins,
+    std::span<const Split> pins,
     std::vector<StableSnapRound::CookiedEdge> &output,
     int depth = 0) {
   if (epsilon_equals(r0, r1)) {
@@ -373,25 +464,16 @@ static void add_segment_candidate(
     double splitT = 0;
     double maxArea = -1;
 
-    pins.visit_near(urSeg, bb, [&](const Point &p) {
-      if (epsilon_equals(r0, p) || epsilon_equals(r1, p)) {
-        return;
-      }
-
-      const auto px = intersect_segment_with_pixel(urSeg.p0(), urSeg.pn(), p);
-      if (!px) {
-        return;
-      }
-
-      const double t = (px->first + px->second) / 2.0;
-      if (t <= t0 || t >= t1) {
-        return;
+    for (const auto &[t, p] : pins) {
+      if (t <= t0 || t >= t1 || !bb.contains(p) || epsilon_equals(r0, p) ||
+          epsilon_equals(r1, p)) {
+        continue;
       }
 
       const double before = signed_area(urSeg.p0(), urSeg.pn(), p);
       const double after = signed_area(r0, r1, p);
       if (before * after > 0) {
-        return;
+        continue;
       }
 
       // Pins are in no particular order, so ties need a rule
@@ -402,7 +484,7 @@ static void add_segment_candidate(
         split = p;
         splitT = t;
       }
-    });
+    }
 
     if (split) {
       add_segment_candidate(urSeg, r0, *split, t0, splitT, cookie, precision,
@@ -421,32 +503,38 @@ static void add_segment_candidate(
   }
 }
 
-/// Time and pixel at which a segment is split
-using Split = std::pair<double, Point>;
-
 /// Rounds `urSeg`, and splits it at the magnets and pins it has to go through.
 ///
-/// `splits` is only an argument to reuse its memory for the next segment.
+/// `splits` and `pins` are only arguments to reuse their memory for the next
+/// segment.
 static void process_segment(const Segment &urSeg,
                             PathCookie cookie,
                             double precision,
-                            const PixelIndex &magnets,
-                            const PixelIndex &pins,
+                            const PixelIndex &pixels,
                             std::vector<Split> &splits,
+                            std::vector<Split> &pins,
                             std::vector<StableSnapRound::CookiedEdge> &output) {
   const Point r0 = round(urSeg.p0());
   const Point r1 = round(urSeg.pn());
   splits.clear();
+  pins.clear();
 
-  // 1. Optimized Search for existing Magnets
-  auto bb = urSeg.bounds().adjusted(-kPixelReach, -kPixelReach, kPixelReach,
-                                    kPixelReach);
-  magnets.visit_near(urSeg, bb, [&](const Point &p) {
-    if (auto t =
-            priv::intersect_segment_with_pixel(urSeg.p0(), urSeg.pn(), p)) {
-      if (!epsilon_equals(p, r0) && !epsilon_equals(p, r1)) {
-        splits.push_back({(t->first + t->second) / 2.0, p});
-      }
+  // 1. Find magnets and pins. The intersection tolerates errors that are
+  // relative to the length, so it also accepts pixels a bit past the ends of
+  // long segments. Pins may be there, but magnets have to be within reach
+  const auto bb = urSeg.bounds().adjusted(-kPixelReach, -kPixelReach,
+                                          kPixelReach, kPixelReach);
+  pixels.visit_near(urSeg, [&](const PixelIndex::Pixel &pixel) {
+    const Point &p = pixel.m_point;
+    // Endpoints first, as most segments only have their own near them
+    if (!pixel.m_isPin &&
+        (epsilon_equals(p, r0) || epsilon_equals(p, r1) || !bb.contains(p))) {
+      return;
+    }
+    if (const auto t =
+            intersect_segment_with_pixel(urSeg.p0(), urSeg.pn(), p)) {
+      (pixel.m_isPin ? pins : splits)
+          .push_back({(t->first + t->second) / 2.0, p});
     }
   });
 
@@ -597,8 +685,7 @@ StableSnapRound::create_sweep_event_queue(const EdgeStore &edgeStore,
   std::vector<CookiedEdge> edges;
 
   const auto &pixels = edgeStore.pixel_set();
-  const priv::PixelIndex magnets(pixels.m_magnets);
-  const priv::PixelIndex pins(pixels.m_pins);
+  const priv::PixelIndex index(pixels);
 
   // Usually two edges cross at a magnet, which splits both
   edges.reserve(edgeStore.level1_segments().size() +
@@ -608,17 +695,18 @@ StableSnapRound::create_sweep_event_queue(const EdgeStore &edgeStore,
   // segment may get split at any time.
 
   std::vector<priv::Split> splits;
+  std::vector<priv::Split> pins;
   const auto &segments = edgeStore.level1_segments();
   for (size_t i = 0; i < segments.size(); ++i) {
     const auto lines = edgeStore.lines_at(i);
     if (lines.empty()) {
       // Nothing is close to this quad, so its chord is enough
       priv::process_segment(segments[i].mSegment.segment(), segments[i].mCookie,
-                            precision, magnets, pins, splits, edges);
+                            precision, index, splits, pins, edges);
     }
     for (const auto &line : lines) {
       priv::process_segment(line.mSegment.segment(), line.mCookie, precision,
-                            magnets, pins, splits, edges);
+                            index, splits, pins, edges);
     }
   }
 
