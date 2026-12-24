@@ -52,6 +52,8 @@ area intersection 1178.5113
 `--variants` also runs each case with swapped operands, `b` reversed, rotated by
 30 degrees, scaled by 1000, and offset. There is no need to write those by hand.
 
+When a bug is fixed, add a case for it if it can be written as one.
+
 ## Running
 
 ```

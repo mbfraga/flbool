@@ -5,13 +5,16 @@
 
 #include "fl_curve.h"
 #include "fl_path_graph.h"
+#include "test_path.h"
 #include "testutil_path_graph_utils.h"
 
 #include <doctest/doctest.h>
 
 #include <string>
+#include <utility>
 
 using namespace flbool;
+using namespace flbool::test;
 
 namespace {
 
@@ -91,4 +94,31 @@ TEST_CASE("[path_graph] quads are written once") {
 
   // M, Q (2 points), L, L and Z
   CHECK(testutil::PathGraphUtils::graph_to_path(graph).size() == 6);
+}
+
+TEST_CASE("[path_graph] paths do not change on the way through a graph") {
+  auto twoCircles = circle(50, 50, 30);
+  for (const auto &cmd : circle(60, 60, 30).cmds) {
+    twoCircles.cmds.push_back(cmd);
+  }
+
+  // With the closing line, as results always have it
+  const auto box = polygon({{30, 30}, {90, 30}, {90, 60}, {30, 60}, {30, 30}});
+  for (const auto &path : {box, circle(50, 50, 30), twoCircles}) {
+    TestPath result;
+    PathGraph(RawGraph::build_from_source(path)).write_to_sink(result);
+    REQUIRE(result.cmds.size() == path.cmds.size());
+    for (size_t i = 0; i < path.cmds.size(); ++i) {
+      CAPTURE(i);
+      const auto &from = path.cmds[i];
+      const auto &to = result.cmds[i];
+      CHECK(from.type == to.type);
+      for (const auto &[p, q] : {std::pair{from.c0, to.c0},
+                                 std::pair{from.c1, to.c1},
+                                 std::pair{from.p, to.p}}) {
+        CHECK(p.x == q.x);
+        CHECK(p.y == q.y);
+      }
+    }
+  }
 }

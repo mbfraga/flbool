@@ -123,7 +123,8 @@ inline Lines flatten(const TestPath &path, int steps = 64) {
   return out;
 }
 
-inline bool isInside(const Lines &lines, Pt q) {
+inline bool isInside(const Lines &lines, Pt q,
+                     WindingOperator op = WindingOperator::NonZero) {
   int winding = 0;
   for (const auto &[a, b] : lines) {
     const double cross =
@@ -134,7 +135,17 @@ inline bool isInside(const Lines &lines, Pt q) {
       --winding;
     }
   }
-  return winding != 0;
+  switch (op) {
+  case WindingOperator::NonZero:
+    return winding != 0;
+  case WindingOperator::EvenOdd:
+    return winding % 2 != 0;
+  case WindingOperator::Positive:
+    return winding > 0;
+  case WindingOperator::Negative:
+    return winding < 0;
+  }
+  return false;
 }
 
 inline bool isNear(const std::pair<Pt, Pt> &line, Pt q, double maxDist) {
@@ -221,7 +232,8 @@ inline double worstError(const TestPath &a, const TestPath &b,
     const double y = std::lerp(lo.y - 5, hi.y + 5, unit());
     const Pt p{x, y};
     if (!isNear(linesA, p, skip) && !isNear(linesB, p, skip)) {
-      samples.push_back({p, isInside(linesA, p), isInside(linesB, p)});
+      samples.push_back({p, isInside(linesA, p, opts.m_winding_opA),
+                         isInside(linesB, p, opts.m_winding_opB)});
     }
   }
   REQUIRE(!samples.empty());

@@ -12,17 +12,15 @@ What is left to do, and why. Every plan has its own directory here, with a
 
 ## Active
 
-1. [Error handling](error-handling/README.md): say what went wrong, and do not
+- [Error handling](error-handling/README.md): say what went wrong, and do not
    return success after an internal failure
-2. [Test coverage](test-coverage/README.md): tests that check nothing, and cases
-   that are missing
-3. [Tolerance defaults](tolerance-defaults/README.md): the defaults and
+- [Tolerance defaults](tolerance-defaults/README.md): the defaults and
    `with_pixel_tolerance(1)` disagree
-4. [Benchmarks](benchmarks/README.md): more than circles, and a baseline
-5. [Stitching within a path](stitching-within-a-path/README.md): outlines of one
+- [Benchmarks](benchmarks/README.md): more than circles, and a baseline
+- [Stitching within a path](stitching-within-a-path/README.md): outlines of one
    path that almost overlap still come out in pieces
-6. [Edge store](edge-store/README.md): the TODOs left in the code
-7. [Release](release/README.md): what to do before the first one. Last because it
+- [Edge store](edge-store/README.md): the TODOs left in the code
+- [Release](release/README.md): what to do before the first one. Last because it
    depends on others, not because it matters least
 
 ## Not planned

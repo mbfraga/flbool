@@ -5,14 +5,9 @@
 
 #include "fl_snap_round_pixels.h"
 
-#include <blend2d/blend2d.h>
 #include <doctest/doctest.h>
 
-#include <cassert>
-
 using namespace flbool;
-
-static constexpr int kWC = 1;
 
 TEST_CASE("[snaproundpixelset][all_pins] SnapRoundPixelSet all pins") {
   SnapRoundPixels::PixelSet set;
@@ -169,44 +164,3 @@ TEST_CASE("[snaproundpixelset][test_sort] SnapRoundPixelSet test_sort") {
     REQUIRE_EQ(set.m_pins.size(), 5);
   }
 }
-
-// TEST_CASE(
-//     "[bench][snaproundpixelset][circles] benchmark SnapRoundPixelSet on two "
-//     "circles" *
-//     doctest::skip()) {
-//   BLPath p0;
-//   BLPath p1;
-//
-//   p0.add_circle(BLCircle(5000, 5000, 3000));
-//   p1.add_circle(BLCircle(8000, 8000, 3000));
-//
-//   auto f1 = PathTools::flattenIncremental(p0, 0.0001, 0.0001, true);
-//   auto f2 = PathTools::flattenIncremental(p0, 0.0001, 0.0001, true);
-//
-//   auto perf = [&](double precision) {
-//     SnapRoundPixels::PixelSet set;
-//     std::vector<PointI> pins;
-//     std::vector<PointI> magnets;
-//
-//     ankerl::nanobench::Bench().warmup(kWC).minEpochIterations(10).run(
-//         std::format("SnapRoundPixelSet two circles: precision: {}",
-//         precision),
-//         [&]() {
-//           PathTraverser::forEachSegment(f1, [&](const Segment &seg) {
-//             SnapRoundPixels::addEndpoint(seg.p0(), precision, false, set);
-//             SnapRoundPixels::addEndpoint(seg.pn(), precision, false, set);
-//           });
-//           PathTraverser::forEachSegment(f2, [&](const Segment &seg) {
-//             SnapRoundPixels::addEndpoint(seg.p0(), precision, false, set);
-//             SnapRoundPixels::addEndpoint(seg.pn(), precision, false, set);
-//           });
-//
-//           SnapRoundPixels::sortAndPrune(set);
-//           pins = set.m_pins;
-//           magnets = set.m_magnets;
-//         });
-//   };
-//   perf(1);
-//   perf(100);
-//   perf(1000);
-// }

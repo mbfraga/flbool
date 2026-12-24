@@ -30,6 +30,56 @@ area xor 3.2
 area a-b 1.6
 area b-a 1.6
 
+case quads-split
+about The same outline, but each curve of b is split at t = 0.3
+a M180 100 Q180 180 100 180 Q20 180 20 100 Q20 20 100 20 Q180 20 180 100 Z
+b M180 100 Q180 124 172.8 140.8 Q156 180 100 180 Q76 180 59.2 172.8 Q20 156 20 100 Q20 76 27.2 59.2 Q44 20 100 20 Q124 20 140.8 27.2 Q180 44 180 100 Z
+area union 21333.3333
+area intersection 21333.3333
+area xor 0
+area a-b 0
+area b-a 0
+
+case quads-moved-slightly
+about By much less than the tolerance
+a M180 100 Q180 180 100 180 Q20 180 20 100 Q20 20 100 20 Q180 20 180 100 Z
+b M180.01 100 Q180.01 180 100.01 180 Q20.01 180 20.01 100 Q20.01 20 100.01 20 Q180.01 20 180.01 100 Z
+area union 21334.9333
+area intersection 21331.7333
+area xor 3.2
+area a-b 1.6
+area b-a 1.6
+
+case quads-split-and-moved-slightly
+a M180 100 Q180 180 100 180 Q20 180 20 100 Q20 20 100 20 Q180 20 180 100 Z
+b M180.01 100 Q180.01 124 172.81 140.8 Q156.01 180 100.01 180 Q76.01 180 59.21 172.8 Q20.01 156 20.01 100 Q20.01 76 27.21 59.2 Q44.01 20 100.01 20 Q124.01 20 140.81 27.2 Q180.01 44 180.01 100 Z
+area union 21334.9333
+area intersection 21331.7333
+area xor 3.2
+area a-b 1.6
+area b-a 1.6
+
+case outlines-within-a-path
+about Two figures of a almost overlap. b covers the lower half of them.
+a M180 100 Q180 180 100 180 Q20 180 20 100 Q20 20 100 20 Q180 20 180 100 Z M180.01 100 Q180.01 124 172.81 140.8 Q156.01 180 100.01 180 Q76.01 180 59.21 172.8 Q20.01 156 20.01 100 Q20.01 76 27.21 59.2 Q44.01 20 100.01 20 Q124.01 20 140.81 27.2 Q180.01 44 180.01 100 Z
+b M0 100 L200 100 L200 200 L0 200 Z
+area union 30667.4667
+area intersection 10667.4667
+area xor 20000
+area a-b 10667.4667
+area b-a 9332.5333
+
+case outlines-within-a-path-evenodd
+about As above, but only what is between the outlines is left of a
+a M180 100 Q180 180 100 180 Q20 180 20 100 Q20 20 100 20 Q180 20 180 100 Z M180.01 100 Q180.01 124 172.81 140.8 Q156.01 180 100.01 180 Q76.01 180 59.21 172.8 Q20.01 156 20.01 100 Q20.01 76 27.21 59.2 Q44.01 20 100.01 20 Q124.01 20 140.81 27.2 Q180.01 44 180.01 100 Z
+b M0 100 L200 100 L200 200 L0 200 Z
+fill a evenodd
+area union 20001.6
+area intersection 1.6
+area xor 20000
+area a-b 1.6
+area b-a 19998.4
+
 case gap-below-tolerance
 about May be closed or kept
 a M0 0 L50 0 L50 50 L0 50 Z

@@ -5,7 +5,7 @@
 
 /// Checks the public `boolean_op` against ground truth: a point is inside the
 /// result if and only if the operator says so, given whether it is inside each
-/// of the inputs (all nonzero winding).
+/// of the inputs, under their winding operators.
 
 #include "flbool/fl_boolean_op.h"
 #include "test_path.h"
@@ -34,12 +34,12 @@ double worstErrorOnUnitGrid(const TestPath &a, const TestPath &b) {
 
 void checkRandomPairs(
     const std::function<std::pair<TestPath, TestPath>(Random &)> &make,
-    unsigned count = 60, double scale = 1.0) {
+    unsigned count = 60, double scale = 1.0, const BooleanOptions &opts = {}) {
   for (unsigned seed = 1; seed <= count; ++seed) {
     CAPTURE(seed);
     Random random(seed);
     const auto [a, b] = make(random);
-    CHECK(worstError(a, b, {}, 0.5, scale) <= 1.0);
+    CHECK(worstError(a, b, opts, 0.5, scale) <= 1.0);
   }
 }
 
@@ -706,5 +706,61 @@ TEST_CASE("[winding][random] small shapes on a fine grid") {
           return std::pair{a, r.curves(4, cubic)};
         },
         60, scale);
+  }
+}
+
+TEST_CASE("[winding][random] winding operators") {
+  using enum WindingOperator;
+  for (const auto &[opA, opB] :
+       {std::pair{EvenOdd, EvenOdd}, std::pair{EvenOdd, NonZero},
+        std::pair{NonZero, EvenOdd}, std::pair{Positive, Negative}}) {
+    CAPTURE(int(opA));
+    CAPTURE(int(opB));
+    BooleanOptions opts;
+    opts.m_winding_opA = opA;
+    opts.m_winding_opB = opB;
+    checkRandomPairs(
+        [](Random &r) {
+          auto a = r.polygon(8);
+          return std::pair{a, r.polygon(8)};
+        },
+        30, 1.0, opts);
+    for (const bool cubic : {false, true}) {
+      CAPTURE(cubic);
+      checkRandomPairs(
+          [cubic](Random &r) {
+            auto a = r.curves(4, cubic);
+            return std::pair{a, r.curves(4, cubic)};
+          },
+          15, 1.0, opts);
+    }
+  }
+}
+
+TEST_CASE("[winding][fixed] segments that can not be sorted exactly") {
+  // These need the fallback of `SweepStatus::find`
+  BooleanOptions opts;
+  opts.m_snap_round_tolerance = 1.0;
+
+  SUBCASE("cross products are too large for a double") {
+    CHECK(worstError(polygon({{2806841078, 1029222126},
+                              {5915717958, 4078423680},
+                              {4375848998, 2568112721},
+                              {5915717960, 4078423678}}),
+                     polygon({{276227015, 7839092302},
+                              {5154342050, 2091988754},
+                              {2400278475, 5336661835}}),
+                     opts, 1.5) <= 1.0);
+  }
+  SUBCASE("rounded segments still cross by less than a pixel") {
+    CHECK(worstError(polygon({{609, 8106},
+                              {7953, 3023},
+                              {7953, 3022},
+                              {609, 8107},
+                              {7954, 3024},
+                              {7953, 3025},
+                              {7954, 3025}}),
+                     polygon({{7263, 1724}, {7465, 1829}, {7838, 2029}}), opts,
+                     1.5) <= 1.0);
   }
 }

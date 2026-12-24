@@ -3,128 +3,112 @@
 //
 // Author: Martin B. Fraga
 
-#include "fl_boolean_op_priv.h"
-#include "fl_edge_store.h"
-#include "fl_path_graph.h"
-#include "testutil_image_context.h"
-#include "testutil_path_graph_utils.h"
+/// Checks the outline of simple results segment by segment. Whether results are
+/// the right region in general is up to `boolean_op_winding.t.cc`.
 
-#include <blend2d/blend2d.h>
+#include "test_path.h"
+
 #include <doctest/doctest.h>
 
+#include <algorithm>
+#include <cstddef>
+#include <string>
+#include <vector>
+
 using namespace flbool;
+using namespace flbool::test;
 
-inline RawGraph rectGraph(BLRect rect, bool reversed = false) {
-  RawGraph out;
-  {
-    BLPath path;
-    path.add_rect(rect, reversed ? BL_GEOMETRY_DIRECTION_CCW
-                                 : BL_GEOMETRY_DIRECTION_CW);
-    testutil::PathGraphUtils::add_path_to_graph(path, out);
+namespace {
+
+/// The same outline in the other direction. Only for a single closed figure.
+TestPath reversed(const TestPath &path) {
+  const auto &cmds = path.cmds;
+  const size_t last = cmds.size() - 2; // Before the Z
+  TestPath out;
+  out.move_to(cmds[last].p.x, cmds[last].p.y);
+  for (size_t i = last; i > 0; --i) {
+    const auto &c = cmds[i];
+    const auto to = cmds[i - 1].p;
+    if (c.type == 'C') {
+      out.cubic_to(c.c1.x, c.c1.y, c.c0.x, c.c0.y, to.x, to.y);
+    } else {
+      out.line_to(to.x, to.y);
+    }
+  }
+  out.close();
+  return out;
+}
+
+TestPath unite(const TestPath &a, const TestPath &b) {
+  TestPath result;
+  REQUIRE(boolean_op({&a, &b}, BooleanOptions{}.with_pixel_tolerance(1.0),
+                     &result) == 0);
+  return result;
+}
+
+std::string commands(const TestPath &path) {
+  std::string out;
+  for (const auto &cmd : path.cmds) {
+    out += cmd.type;
   }
   return out;
 }
 
-inline RawGraph circleGraph(BLCircle circ, bool reversed = false) {
-  RawGraph out;
-  {
-    BLPath path;
-    path.add_circle(circ, reversed ? BL_GEOMETRY_DIRECTION_CCW
-                                   : BL_GEOMETRY_DIRECTION_CW);
-    testutil::PathGraphUtils::add_path_to_graph(path, out);
+/// Whether the vertices of `path` are `expected`, in any order
+void checkVertices(const TestPath &path, const std::vector<Pt> &expected) {
+  std::vector<Pt> vertices;
+  for (const auto &cmd : path.cmds) {
+    // Figures end where they start, so M is a repeated vertex. The last line may
+    // be left to Z, but then M is the only one with that point.
+    if (cmd.type != 'Z' &&
+        std::ranges::none_of(vertices, [&cmd](Pt p) {
+          return isNear({p, p}, cmd.p, 1e-6);
+        })) {
+      vertices.push_back(cmd.p);
+    }
   }
-  return out;
+  CHECK(vertices.size() == expected.size());
+  for (const auto &p : expected) {
+    CAPTURE(p.x);
+    CAPTURE(p.y);
+    CHECK(std::ranges::any_of(
+        vertices, [&p](Pt v) { return isNear({v, v}, p, 1e-6); }));
+  }
 }
 
-// TEST_CASE("[simple_boolean_ops][not_overlap] Boolean Ops on two shapes that "
-//           "don't overlap") {
-//   BooleanOptions op{};
-//
-//   WHEN("Union on two rects") {
-//     auto g0 = rectGraph(BLRect(10, 10, 10, 10));
-//     auto g1 = rectGraph(BLRect(60, 60, 10, 10));
-//
-//     auto res = PathGraph(boolean_op(g0, g1, op));
-//
-//     {
-//       testutil::ImageContext ctx("simple_union_two_no_overlap_1", 100,
-//       100, 2.0); ctx.draw_raw_graph(res.rawGraph(), true);
-//     }
-//     {
-//       testutil::ImageContext ctx("simple_union_two_no_overlap_1", 100,
-//       100, 2.0);
-//       ctx.stroke_path(testutil::PathGraphUtils::graph_to_path(res));
-//     }
-//   }
-// }
-TEST_CASE("[simple_boolean_ops][two_shapes] Boolean Ops on two shapes") {
-  auto op = BooleanOptions{}.with_pixel_tolerance(1.0);
+} // namespace
 
-  WHEN("Union on two rects") {
-    auto g0 = rectGraph(BLRect(10, 10, 50, 50));
-    auto g1 = rectGraph(BLRect(30, 30, 50, 50));
+TEST_CASE("[simple_boolean_ops] union of rects that do not overlap") {
+  const auto result = unite(rect(10, 10, 10, 10), rect(60, 60, 10, 10));
+  CHECK(std::ranges::count(result.cmds, 'M', &TestPath::Cmd::type) == 2);
+  CHECK(allClosed(result));
+  checkVertices(result, {{10, 10}, {20, 10}, {20, 20}, {10, 20},
+                         {60, 60}, {70, 60}, {70, 70}, {60, 70}});
+}
 
-    auto res = PathGraph(boolean_op(g0, g1, op));
-
-    {
-      testutil::ImageContext ctx("simple_union_two_rects_0", 100, 100, 2.0);
-      ctx.draw_raw_graph(res.rawGraph(), true);
-    }
-    {
-      testutil::ImageContext ctx("simple_union_two_rects_1", 100, 100, 2.0);
-      ctx.stroke_path(testutil::PathGraphUtils::graph_to_path(res));
-    }
+TEST_CASE("[simple_boolean_ops] union of rects that overlap") {
+  const auto a = rect(10, 10, 50, 50);
+  const auto b = rect(30, 30, 50, 50);
+  for (const bool reverse : {false, true}) {
+    CAPTURE(reverse);
+    const auto result =
+        reverse ? unite(reversed(a), reversed(b)) : unite(a, b);
+    CHECK(std::ranges::count(result.cmds, 'M', &TestPath::Cmd::type) == 1);
+    CHECK(allClosed(result));
+    checkVertices(result, {{10, 10}, {60, 10}, {60, 30}, {80, 30},
+                           {80, 80}, {30, 80}, {30, 60}, {10, 60}});
   }
+}
 
-   WHEN("Union on two rects reversed") {
-     auto g0 = rectGraph(BLRect(10, 10, 50, 50), true);
-     auto g1 = rectGraph(BLRect(30, 30, 50, 50), true);
-
-    auto res = PathGraph(boolean_op(g0, g1, op));
-
-    {
-      testutil::ImageContext ctx("simple_union_two_rects_0_rev", 100,
-      100, 2.0); ctx.draw_raw_graph(res.rawGraph(), true);
-    }
-    {
-      testutil::ImageContext ctx("simple_union_two_rects_1_rev", 100,
-      100, 2.0);
-      ctx.stroke_path(testutil::PathGraphUtils::graph_to_path(res));
-    }
-  }
-
-   WHEN("Union on two circles") {
-     auto g0 = circleGraph(BLCircle(300, 300, 250));
-     auto g1 = circleGraph(BLCircle(400, 400, 250));
-
-    auto res = PathGraph(boolean_op(g0, g1, op));
-
-    {
-      testutil::ImageContext ctx("simple_union_two_circles_0", 1000,
-      1000, 2.0); ctx.draw_raw_graph(res.rawGraph(), true);
-    }
-    {
-      testutil::ImageContext ctx("simple_union_two_circles_1", 1000,
-      1000, 2.0);
-      ctx.stroke_path(testutil::PathGraphUtils::graph_to_path(res));
-    }
-  }
-
-   WHEN("Union on two circles reversed") {
-     auto g0 = circleGraph(BLCircle(300, 300, 250), true);
-     auto g1 = circleGraph(BLCircle(400, 400, 250), true);
-
-    auto res = PathGraph(boolean_op(g0, g1, op));
-
-    {
-      testutil::ImageContext ctx("simple_union_two_circles_0_rev", 1000, 1000,
-                                 2.0);
-      ctx.draw_raw_graph(res.rawGraph(), true);
-    }
-    {
-      testutil::ImageContext ctx("simple_union_two_circles_1_rev", 1000, 1000,
-                                 2.0);
-      ctx.stroke_path(testutil::PathGraphUtils::graph_to_path(res));
-    }
+TEST_CASE("[simple_boolean_ops] union of circles that overlap") {
+  const auto a = circle(300, 300, 250);
+  const auto b = circle(400, 400, 250);
+  for (const bool reverse : {false, true}) {
+    CAPTURE(reverse);
+    const auto result =
+        reverse ? unite(reversed(a), reversed(b)) : unite(a, b);
+    // Two whole curves of each, and one that is cut
+    CHECK(commands(result) == "MCCCCCCZ");
+    CHECK(allClosed(result));
   }
 }

@@ -4,6 +4,7 @@
 // Author: Martin B. Fraga
 
 #include "../../../include/flbool/fl_boolean_op.h"
+#include "testutil_image_context.h"
 #include "testutil_path_traverser.h"
 #include "testutil_svg_parser.h"
 
@@ -173,9 +174,19 @@ void drawOverlapping(const std::string &filename, int w = 800, int h = 600) {
   img.write_to_file(fname.c_str(), codec);
 }
 
+/// Shows the colors that `ImageContext` cycles through
+void drawColors(const std::string &filename) {
+  testutil::ImageContext ctx(filename, 100, 100);
+  for (int i = 0; i < 7; ++i) {
+    const double pos = (i + 4) * 7.0;
+    ctx.stroke_circle(BLCircle(pos, pos, 25));
+  }
+}
+
 } // namespace
 
 int main() {
+  drawColors("colors");
   drawCurves({"m 30,30 100,100"}, "test");
   drawOverlapping<true>("circles");
   drawOverlapping<false>("squares");

@@ -91,7 +91,9 @@ public:
     auto it =
         std::lower_bound(m_events.begin(), m_events.end(), &left, is_before);
     if (it == m_events.end() || !(*it)->event_segment_equals(left)) {
-      // Only if numerical errors make the order inconsistent
+      // Only if the order is inconsistent. That is rare, but happens if cross
+      // products are too large for a double (coordinates of about 1e9 pixels),
+      // or if rounded segments still cross each other by less than a pixel.
       it = std::find_if(m_events.begin(), m_events.end(),
                         [&left](const SweepEvent *ev) {
                           return ev->event_segment_equals(left);
