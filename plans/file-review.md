@@ -129,15 +129,47 @@ cleanup. Listed so that a file mostly comes after the ones it depends on.
   - [x] cleanup: `fl_stable_snap_round.cc:725` picks between `as_line()` and
         `segment()`, but `segment()` already returns the line if it is one.
   - [x] cleanup: :14 the comment does not say who ensures monotonicity.
-- [ ] `src/fl_intersect_util.h` (139) **V**
-  - [ ] cleanup: :67, :103 functions defined in a header without `inline`. Links
-        only because one file includes it.
-  - [ ] check: :34, :49 `epsilon_equals` on areas, so very short segments may be
-        treated as parallel.
-- [ ] `src/fl_path_flatten.h` (87) **V**
-- [ ] `src/fl_path_simplify.h` (134) **V**
-  - [ ] cleanup: :72 `step_vector` is never used, and its last sign looks wrong
-        (`- v1`, `Bezier3::derivative_coefficients` has `+ v1`). Remove it.
+- [x] `src/fl_intersect_util.h` (139) **V**
+  - [x] cleanup: :65-135 `intersectQuadWithSegment`, `IntersectionResult` and
+        `is_point_on_segment` are never used. Two of them were also defined in a
+        header without `inline`.
+  - [x] check: :34, :49 `epsilon_equals` on areas does skip very short and nearly
+        parallel segments, but that is harmless: where they cross they are at most
+        about 1e-5 px apart, and their endpoints are pixels already. With an exact
+        compare, 10 of 60k random ops change, all within rounding.
+  - [x] cleanup: `<optional>` and `<cmath>` are not included directly, `<vector>`
+        is not needed. The comment was not sure that skipping segments with a
+        shared endpoint is ok: it is, flattened vertices are added as pixels too.
+  - note: compared with 128-bit floats on 16M segment pairs. Points are within
+    1.5e-10 px of both segments, and crossings missed for other reasons than the
+    epsilon are within 5e-6 px of an endpoint.
+- [x] `src/fl_path_flatten.h` (87) **V**
+  - [x] bug: :42 for huge curves the number of steps does not fit in an `int`
+        (undefined behaviour), and the curve became a single line. Only from about
+        1e13 px with the smallest tolerance, so not with sane input.
+  - [x] cleanup: :24 `fix_step` is never used.
+  - [x] cleanup: :28 `flatten_quad_incremental` is always called with times 0 and
+        1. Merged into `flatten_curve_incremental`.
+  - [x] cleanup: :28, :78 functions defined in a header without `inline`.
+        `<algorithm>` and `<cmath>` are not included directly.
+  - note: the error never exceeds the tolerance, unless the limit of 1024 steps is
+    reached. With the default options that takes a quad of roughly 4000 units, and
+    quads are split at 100 units before that. Cubics are not split like that, but
+    are normally cut into much smaller quads.
+- [x] `src/fl_path_simplify.h` (134) **V**
+  - [x] bug: :85 a cubic could be split 64 levels deep, so into up to 2^64 quads. A
+        simplify tolerance of 0, or huge coordinates (1e200), used up all memory.
+        Now 12 levels, which is enough for errors of 1e10 times the tolerance.
+  - [x] bug: :33, :41 an axis counted as linear if it was within 1e-6 units, so
+        quads of about 1e-4 units or smaller were not always split into monotonic
+        ones. Now an exact compare.
+  - [x] cleanup: :72 `step_vector` is never used, and its last sign looks wrong
+        (`- v1`, `Bezier3::derivative_coefficients` has `+ v1`). Removed.
+  - [x] cleanup: :116, :127 functions defined in a header without `inline`.
+        `<algorithm>` is not included directly. :29 allocates for at most 4 times.
+  - [x] cleanup: :124 the comment did not say how far off the tolerance can be. The
+        largest error is 32/27 (1.185) of the measured one, also in 100k random
+        cubics.
 
 ## 3. Public API
 
@@ -165,6 +197,15 @@ cleanup. Listed so that a file mostly comes after the ones it depends on.
         Looks harmless, the extra segment normally has no length and is dropped.
         If it is ever kept, :336 gives it sub-range 0 (`ct` never changes).
 - [ ] `src/fl_edge_sweep_event.h` (205): TODO doubts its epsilon compare
+  - [x] bug: :138, :149 the TODO is right: `epsilon_equals` on an area in user
+        units is wrong for a fine grid. With a snap round tolerance of 1e-6 and
+        shapes of 0.01 units (the default setup scaled by 1e-4), 189 of 1500 quad
+        ops and 340 of 1500 cubic ops are wrong, with many open figures. `sa == 0`
+        gives 0 for both, also at 1e-4 units, and identical output for 60k normal
+        ops. Now has a test in `boolean_op_winding.t.cc`.
+  - [ ] bug: :34 aborts on `is_point()` with a snap round tolerance of 1e-10 (or
+        makes a point event with asserts off), as `is_point` has an epsilon of
+        1e-10 units. Seen with shapes of 1e-6 units.
 - [ ] `src/fl_stable_snap_round.h` (69) **V**
 - [ ] `src/fl_stable_snap_round.cc` (775) **V**: disabled Bentley-Ottmann sweep
 
@@ -172,6 +213,14 @@ cleanup. Listed so that a file mostly comes after the ones it depends on.
 
 - [ ] `src/fl_path_graph_cookie_util.h` (25)
 - [ ] `src/fl_path_graph_cookie_util.cc` (645): commented-out partial-match stitching
+  - [ ] bug: stitching can leave figures open, in curves only a few pixels wide.
+        1 of 1000 random cubic pairs of 5x5 px, for union and exclusion; closed
+        with `m_stitch = false`. Repro, with a snap round and simplify tolerance
+        of 1 and a split tolerance of 1e4:
+        `M2.5 1.6 C1.5 0.9 1.5 4.8 3.4 2 C1.9 0.6 4.1 4.2 2.8 2.3
+        C0.7 2.6 3.8 4.6 0.5 3.9 C4.3 2.7 0.8 0.5 2.5 1.6 Z` and
+        `M1.3 2.8 C3 3.1 1 0 3.9 4.7 C3.7 0.3 4.9 1.7 4.4 3.2
+        C0.2 4 4.6 3.3 4.6 4.9 C1.5 2.3 4.8 4.5 1.3 2.8 Z`.
   - [ ] bug?: :450 `FL_ASSERT(true)` never fires, probably meant `false`. Check
         whether the branch is reachable first.
 - [ ] `src/fl_boolean_op_priv.h` (17)

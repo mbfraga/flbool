@@ -8,79 +8,61 @@
 #include "fl_assert.h"
 #include "fl_bezier.h"
 #include "fl_curve_base_types.h"
+#include "fl_geometry.h"
+#include "fl_math.h"
 
+#include <algorithm>
+#include <cmath>
 #include <vector>
 
 namespace flbool {
 
 namespace priv {
 
-/// Prevents infinite loops or excessive memory allocation for degenerate
-/// curves.
+/// Prevents excessive memory allocation for huge curves.
 static constexpr int FL_MAX_FLATTEN_STEPS = 1024;
 
-/// Fixes step with minimum value if necessary. This is to avoid infinite
-/// or as-bad-as-infinite iterations
-inline double fix_step(double step) {
-  return step >= FL_MIN_TIME_STEP ? step : FL_MIN_TIME_STEP;
-}
+} // namespace priv
 
-void flatten_quad_incremental(const Bezier2 &c, double ftol,
-                              std::vector<CoordWithT> &output, double t0,
-                              double t1) {
+/// Approximates a quad with lines, at uniform time steps. The result includes
+/// both endpoints.
+///
+/// @param[in] tolerance - max distance between the quad and the lines. This is
+///                        guaranteed, unless it takes more than
+///                        `FL_MAX_FLATTEN_STEPS` lines. Has to be positive, and
+///                        is at least `FL_EPSILON_FLATNESS`.
+[[nodiscard]] inline std::vector<CoordWithT>
+flatten_curve_incremental(const Bezier2 &c, double tolerance) {
+  FL_ASSERT(tolerance > 0);
+  tolerance = std::max(FL_EPSILON_FLATNESS, tolerance);
 
   const auto accel = c.m_p0 - 2.0 * c.m_p1 + c.m_p2;
   const double accel_sq = length_squared(accel);
 
   int num_steps = 1;
-  double step = 1.0;
 
   if (accel_sq > FL_EPSILON_FLATNESS * FL_EPSILON_FLATNESS) {
-    // Step size calculation: dt = sqrt(4 * tolerance / |acceleration|)
-    step = std::sqrt((4.0 * ftol) / std::sqrt(accel_sq));
+    // A line over a time step dt is off by |acceleration| * dt^2 / 4
+    const double step = std::sqrt((4.0 * tolerance) / std::sqrt(accel_sq));
 
-    num_steps = static_cast<int>(std::ceil(1.0 / step));
-    num_steps = std::clamp(num_steps, 1, FL_MAX_FLATTEN_STEPS);
-
-    step = 1.0 / static_cast<double>(num_steps);
+    // Clamp before the cast, huge curves do not fit in an int
+    num_steps = static_cast<int>(
+        std::clamp(std::ceil(1.0 / step), 1.0, double(priv::FL_MAX_FLATTEN_STEPS)));
   }
 
-  const double global_step = step * (t1 - t0);
+  const double step = 1.0 / static_cast<double>(num_steps);
 
-  output.reserve(output.size() + static_cast<size_t>(num_steps) + 1);
-
-  // It is expected that t0 split is added by the caller, so skip step 0
-  for (int i = 1; i < num_steps; ++i) {
-    double local_t = static_cast<double>(i) * step;
-
-    // Could theoretically use Horner's Method...but this should be more stable
-    const Point p = c.value_at(local_t);
-
-    double global_t = t0 + static_cast<double>(i) * global_step;
-    output.push_back({p, global_t});
-  }
-
-  output.push_back({c.m_p2, t1});
-}
-
-inline double fix_tolerance(double tolerance) {
-  FL_ASSERT(tolerance > 0);
-  return std::max(FL_EPSILON_FLATNESS, tolerance);
-}
-
-} // namespace priv
-
-/// @param[in] flattenTolerance - tolerance for flatten algorithm, it relates to
-///                               the distance between a quad segment and it's
-///                               approximation as a line. (perpendicular
-///                               distance). This tolerance is guaranteed unless
-///                               global maximum values are reached
-std::vector<CoordWithT> flatten_curve_incremental(const Bezier2 &input,
-                                                  double flattenTolerance) {
   std::vector<CoordWithT> result;
-  result.push_back({input.m_p0, 0.0});
-  priv::flatten_quad_incremental(input, priv::fix_tolerance(flattenTolerance),
-                                 result, 0.0, 1.0);
+  result.reserve(static_cast<size_t>(num_steps) + 1);
+  result.push_back({c.m_p0, 0.0});
+
+  for (int i = 1; i < num_steps; ++i) {
+    // Could theoretically use Horner's Method...but this should be more stable
+    const double t = static_cast<double>(i) * step;
+    result.push_back({c.value_at(t), t});
+  }
+
+  result.push_back({c.m_p2, 1.0});
   return result;
 }
 

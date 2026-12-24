@@ -174,10 +174,29 @@ constexpr BooleanOperator kOperators[] = {
     BooleanOperator::Exclusion, BooleanOperator::AWithoutB,
     BooleanOperator::BWithoutA};
 
+TestPath scaled(TestPath path, double scale) {
+  for (auto &cmd : path.cmds) {
+    for (Pt *p : {&cmd.c0, &cmd.c1, &cmd.p}) {
+      *p = {p->x * scale, p->y * scale};
+    }
+  }
+  return path;
+}
+
 /// Worst percentage, over all operators, of sample points that are on the wrong
 /// side. Points within `skip` of an input edge are skipped.
+///
+/// The operation itself is done at `scale`, including its tolerances.
 double worstError(const TestPath &a, const TestPath &b,
-                  BooleanOptions opts = {}, double skip = 0.5) {
+                  BooleanOptions opts = {}, double skip = 0.5,
+                  double scale = 1.0) {
+  const auto scaledA = scaled(a, scale);
+  const auto scaledB = scaled(b, scale);
+  // The flatten tolerance is relative to the snap rounding one
+  opts.m_snap_round_tolerance *= scale;
+  opts.m_simplify_tolerance *= scale;
+  opts.m_split_quad_tolerance *= scale;
+
   const auto linesA = flatten(a);
   const auto linesB = flatten(b);
 
@@ -212,8 +231,8 @@ double worstError(const TestPath &a, const TestPath &b,
   for (auto op : kOperators) {
     opts.m_operator = op;
     TestPath result;
-    REQUIRE(boolean_op({&a, &b}, opts, &result) == 0);
-    const auto lines = flatten(result);
+    REQUIRE(boolean_op({&scaledA, &scaledB}, opts, &result) == 0);
+    const auto lines = flatten(scaled(result, 1.0 / scale));
     const auto bad = std::ranges::count_if(samples, [&](const Sample &s) {
       return isInside(lines, s.p) != expected(s.inA, s.inB, op);
     });
@@ -306,12 +325,12 @@ double worstErrorOnUnitGrid(const TestPath &a, const TestPath &b) {
 
 void checkRandomPairs(
     const std::function<std::pair<TestPath, TestPath>(Random &)> &make,
-    unsigned count = 60) {
+    unsigned count = 60, double scale = 1.0) {
   for (unsigned seed = 1; seed <= count; ++seed) {
     CAPTURE(seed);
     Random random(seed);
     const auto [a, b] = make(random);
-    CHECK(worstError(a, b) <= 1.0);
+    CHECK(worstError(a, b, {}, 0.5, scale) <= 1.0);
   }
 }
 
@@ -499,4 +518,24 @@ TEST_CASE("[winding][random] cubics") {
   checkRandomPairs([](Random &r) {
     return std::pair{r.curves(3, true), r.curves(3, true)};
   });
+}
+
+TEST_CASE("[winding][random] small shapes on a fine grid") {
+  // Epsilons in the sweep must not be larger than areas between grid points
+  const double scale = 1.0 / 8192;
+  checkRandomPairs(
+      [](Random &r) {
+        auto a = r.polygon(7);
+        return std::pair{a, r.polygon(7)};
+      },
+      60, scale);
+  for (const bool cubic : {false, true}) {
+    CAPTURE(cubic);
+    checkRandomPairs(
+        [cubic](Random &r) {
+          auto a = r.curves(4, cubic);
+          return std::pair{a, r.curves(4, cubic)};
+        },
+        60, scale);
+  }
 }

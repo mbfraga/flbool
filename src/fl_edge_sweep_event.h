@@ -12,8 +12,6 @@
 
 namespace flbool {
 
-// TODO EPSILON_EQUALS IS PROBABLY WRONG
-
 template <typename EdgeInfo> struct EdgeSweepEvent {
   static constexpr bool kUseWinding = EdgeInfo::kUseWinding;
   using Data = typename EdgeInfo::EdgeData;
@@ -116,6 +114,9 @@ public:
 
       // old
 
+      // Areas are compared with 0 exactly. An epsilon would have to scale with the
+      // snap rounding grid, or segments on a fine grid end up in the wrong order.
+
       if (lhs.m_segment.m_p0.x != rhs.m_segment.m_p0.x) {
         // Sort by `x`
         return lhs.m_segment.m_p0.x < rhs.m_segment.m_p0.x;
@@ -135,7 +136,7 @@ public:
         // Same left point
         auto sa = signed_area(lhs.m_segment.m_p1, lhs.m_segment.m_p0,
                               rhs.m_segment.m_p1);
-        if (epsilon_equals(sa, 0.0)) {
+        if (sa == 0.0) {
           // Same right point -- let's prioritize the source of the curve
           // todo
           return lhs.m_key <
@@ -146,7 +147,7 @@ public:
         // Same right point
         auto sa = signed_area(lhs.m_segment.m_p0, lhs.m_segment.m_p1,
                               rhs.m_segment.m_p1);
-        if (epsilon_equals(sa, 0.0)) {
+        if (sa == 0.0) {
           // Same right point -- let's prioritize the source of the curve
           return lhs.m_key <
                  rhs.m_key; //< We can do better than this. Lets get path id
