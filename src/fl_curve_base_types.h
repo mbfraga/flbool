@@ -6,21 +6,13 @@
 #pragma once
 
 #include <cstddef>
-#include <tuple>
 #include <utility>
 
 #include "fl_geometry.h"
 
 namespace flbool {
 
-enum class PathCmd {
-  NO_OP = 0,
-  MOVE_TO = 2,
-  LINE_TO = 3,
-  QUAD_TO = 4,
-  CUBIC_TO = 5,
-  CLOSE = 6,
-};
+enum class PathCmd { MOVE_TO, QUAD_TO };
 
 enum class CurveCmd { NO_OP, LINE, QUAD, CUBIC, COOKIE };
 
@@ -29,43 +21,24 @@ struct TimeRange {
   double t1 = 1.0;
 };
 
-/// Index
+/// Index of a split, and of a split within it. -1 means not split.
 struct IndexPair {
-  bool operator==(const IndexPair &other) const {
-    return m_index == other.m_index && m_sub_index == other.m_sub_index;
-  }
-  bool operator!=(const IndexPair &other) const { return !operator==(other); }
-  bool operator<(const IndexPair &other) const {
-    return std::tie(m_index, m_sub_index) <
-           std::tie(other.m_index, other.m_sub_index);
-  }
-
   int m_index = -1;
   int m_sub_index = -1;
 };
 
-/// Interval between two numbers.
+/// Half-open interval between two numbers: [start, end).
 ///
 /// Should never create end < start
 class IntegralInterval {
 public:
   IntegralInterval() noexcept : m_start(0), m_end(0) {}
 
-  explicit IntegralInterval(size_t singleValue) noexcept
-      : m_start(singleValue), m_end(singleValue + 1) {}
-
   explicit IntegralInterval(size_t start, size_t end) noexcept
       : m_start(start), m_end(end) {
     if (m_start > m_end) {
       std::swap(m_start, m_end);
     }
-  }
-
-  bool operator==(const IntegralInterval &other) const {
-    return m_start == other.m_start && m_end == other.m_end;
-  }
-  bool operator!=(const IntegralInterval &other) const {
-    return m_start != other.m_start || m_end != other.m_end;
   }
 
   [[nodiscard]] inline bool is_empty() const { return m_start == m_end; }
@@ -82,7 +55,7 @@ public:
 /// Cookie points to edges or edge sub ranges
 ///
 /// A curve may be split many times at different parts of the algorithm. These
-/// indicies keep track of which one to point to.
+/// indices keep track of which one to point to.
 ///
 /// This class is somewhat idiosyncratic to the edge_store
 struct PathCookie {
@@ -92,7 +65,7 @@ struct PathCookie {
                            ///< levels of split)
 
   TimeRange m_time_range; ///< Points to time range within a curve referenced
-                          ///< by indicies above
+                          ///< by indices above
 
   bool m_reverse = false; ///< Cookie may refer to the reverse of the original
 };
@@ -113,11 +86,6 @@ struct CoordsWithT {
   [[nodiscard]] static inline constexpr CoordsWithT move_to(Point pt,
                                                             double t) noexcept {
     return CoordsWithT(PathCmd::MOVE_TO, Point{}, pt, t);
-  }
-
-  [[nodiscard]] static inline constexpr CoordsWithT line_to(Point pt,
-                                                            double t) noexcept {
-    return {PathCmd::LINE_TO, {}, pt, t};
   }
 
   [[nodiscard]] static inline constexpr CoordsWithT quad_to(Point c0, Point pt,

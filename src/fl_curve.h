@@ -5,6 +5,8 @@
 
 #pragma once
 
+#include <type_traits>
+#include <utility>
 #include <variant>
 
 #include "fl_bezier.h"
@@ -25,8 +27,8 @@ struct SegmentCmds {};
 /// Represents the internal control points of a curve (excluding endpoints).
 /// no-op       -- monostate
 /// For a line  -- nothing (SegmentCmds)
-/// For a quad  -- single command point
-/// For a cubic -- two command points
+/// For a quad  -- single control point
+/// For a cubic -- two control points
 /// PathCookie indicates a reference to a stored curve or sub-curve
 struct CurveCtrl {
   using Details = std::variant<std::monostate, SegmentCmds, Bezier2::Cmds,
@@ -81,7 +83,7 @@ public:
 public:
   Curve() = default;
 
-  template <typename T> explicit Curve(T &&c) : mC(std::forward<T>(c)) {}
+  explicit Curve(CurveData c) : mC(std::move(c)) {}
 
   static Curve make_line(const Point &p0, const Point &p1) {
     return Curve(Bezier1(p0, p1));
@@ -92,20 +94,6 @@ public:
   static Curve make_cubic(const Point &p0, const Point &p1, const Point &p2,
                           const Point &p3) {
     return Curve(Bezier3(p0, p1, p2, p3));
-  }
-
-  [[nodiscard]] inline Point p0() const {
-    return std::visit([&](auto &&v) -> Point { return v.p0(); }, mC);
-  }
-  [[nodiscard]] inline Point pn() const {
-    return std::visit([&](auto &&v) -> Point { return v.pn(); }, mC);
-  }
-  [[nodiscard]] inline Segment segment() const {
-    return std::visit(
-        [&](auto &&v) -> Segment { return Segment{v.p0(), v.pn()}; }, mC);
-  }
-  [[nodiscard]] inline Rect boundingBox() const {
-    return std::visit([&](auto &&v) -> Rect { return v.bounds(); }, mC);
   }
 
   [[nodiscard]] inline CurveCtrl curveControl() const {
@@ -128,15 +116,8 @@ public:
                       mC);
   }
 
-  [[nodiscard]] inline std::pair<Curve, Curve> split_at(double t) const {
-    return std::visit(
-        [t](auto &&v) -> std::pair<Curve, Curve> {
-          auto [c1, c2] = v.split_at(t);
-          return std::make_pair(Curve{c1}, Curve{c2});
-        },
-        mC);
-  }
-
+  /// Part of the curve between two times. Always goes forward, the times are
+  /// swapped if t1 < t0.
   [[nodiscard]] inline Curve split_between(double t0, double t1) const {
     if (t1 < t0) {
       std::swap(t1, t0);
@@ -145,6 +126,8 @@ public:
         [&](auto &&v) -> Curve { return Curve{v.split_between(t0, t1)}; }, mC);
   }
 
+  /// Compares control points within epsilon. A curve that equals its own reverse
+  /// is e_SAME.
   [[nodiscard]] inline CurveComp compare(const Curve &other) const {
     // If types don't match, they aren't the same curve.
     if (mC.index() != other.mC.index()) {
@@ -152,43 +135,18 @@ public:
     }
 
     return std::visit(
-        [&](auto &&a) -> CurveComp {
-          auto &b = std::get<std::decay_t<decltype(a)>>(other.mC);
+        [&](const auto &a) -> CurveComp {
+          using T = std::decay_t<decltype(a)>;
+          const auto &b = std::get<T>(other.mC);
 
-          // Check Identity
-          if (epsilon_equals(a.p0(), b.p0()) &&
-              epsilon_equals(a.pn(), b.pn())) {
-            if constexpr (std::is_same_v<std::decay_t<decltype(a)>, Bezier1>) {
-              return CurveComp::e_SAME;
-            }
-            if constexpr (std::is_same_v<std::decay_t<decltype(a)>, Bezier2>) {
-              return epsilon_equals(a.p1(), b.p1()) ? CurveComp::e_SAME
-                                                    : CurveComp::e_DIFFERENT;
-            }
-            if constexpr (std::is_same_v<std::decay_t<decltype(a)>, Bezier3>) {
-              return (epsilon_equals(a.p1(), b.p1()) &&
-                      epsilon_equals(a.p2(), b.p2()))
-                         ? CurveComp::e_SAME
-                         : CurveComp::e_DIFFERENT;
-            }
+          if (control_points_equal(a, b)) {
+            return CurveComp::e_SAME;
           }
-
-          // Check Reversed
-          if (epsilon_equals(a.p0(), b.pn()) &&
-              epsilon_equals(a.pn(), b.p0())) {
-            auto revB = b.reversed();
-            if constexpr (std::is_same_v<std::decay_t<decltype(a)>, Bezier1>)
-              return CurveComp::e_REVERSED;
-            if constexpr (std::is_same_v<std::decay_t<decltype(a)>, Bezier2>)
-              return epsilon_equals(a.p1(), revB.p1()) ? CurveComp::e_REVERSED
-                                                       : CurveComp::e_DIFFERENT;
-            if constexpr (std::is_same_v<std::decay_t<decltype(a)>, Bezier3>)
-              return (epsilon_equals(a.p1(), revB.p1()) &&
-                      epsilon_equals(a.p2(), revB.p2()))
-                         ? CurveComp::e_REVERSED
-                         : CurveComp::e_DIFFERENT;
+          // Closed curves have the same endpoints both ways, so this has to be
+          // checked even if the endpoints matched above.
+          if (control_points_equal(a, b.reversed())) {
+            return CurveComp::e_REVERSED;
           }
-
           return CurveComp::e_DIFFERENT;
         },
         mC);
@@ -199,6 +157,20 @@ public:
   [[nodiscard]] inline const CurveData &data() const { return mC; }
 
 private:
+  template <typename T>
+  [[nodiscard]] static bool control_points_equal(const T &a, const T &b) {
+    if (!epsilon_equals(a.p0(), b.p0()) || !epsilon_equals(a.pn(), b.pn())) {
+      return false;
+    }
+    if constexpr (std::is_same_v<T, Bezier2>) {
+      return epsilon_equals(a.p1(), b.p1());
+    } else if constexpr (std::is_same_v<T, Bezier3>) {
+      return epsilon_equals(a.p1(), b.p1()) && epsilon_equals(a.p2(), b.p2());
+    } else {
+      return true;
+    }
+  }
+
   CurveData mC;
 };
 

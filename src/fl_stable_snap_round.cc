@@ -137,7 +137,7 @@ static std::span<const SubSegRef> flattened_run(const SubSegRef &seg,
   }
   // Segments of a quad are stored consecutively
   return {edgeStore.get_split_segment_at(int(seg.mInterval.start())),
-          size_t(seg.mInterval.end() - seg.mInterval.start())};
+          seg.mInterval.size()};
 }
 
 /// Intersects two chains of connected lines that are monotonic in x and y.
@@ -916,10 +916,9 @@ StableSnapRound::create_sweep_event_queue(const EdgeStore &edgeStore,
 
   for (const auto &segSplit : edgeStore.level1_segments()) {
     if (segSplit.mInterval.is_empty()) {
-      auto maybeLine = segSplit.mSegment.as_line();
-      ct = priv::process_segment(
-          ct, maybeLine ? *maybeLine : segSplit.mSegment.segment(),
-          segSplit.mCookie, precision, pixels, magnets, pins, result);
+      ct = priv::process_segment(ct, segSplit.mSegment.segment(),
+                                 segSplit.mCookie, precision, pixels, magnets,
+                                 pins, result);
     } else {
       for (auto i = segSplit.mInterval.start(); i < segSplit.mInterval.end();
            ++i) {

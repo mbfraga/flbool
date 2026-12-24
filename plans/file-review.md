@@ -95,9 +95,40 @@ cleanup. Listed so that a file mostly comes after the ones it depends on.
     `fl_path_graph_cookie_util.cc`, is only used in commented-out code.
   - [x] cleanup: :56 says two Newton steps, the code does 3. :230 says t=0, the
         code uses `startT`. :239 compares int with size_t.
-- [ ] `src/fl_curve_base_types.h` (133) **V**
-- [ ] `src/fl_curve.h` (205) **V**
-- [ ] `src/fl_line_or_mono_quad.h` (74) **V**
+- [x] `src/fl_curve_base_types.h` (133) **V**
+  - note: no bugs found. Compiles on its own, with and without `NDEBUG`.
+  - [x] cleanup: :34-41 the `IndexPair` operators are never used. Without them
+        `<tuple>` is not needed either.
+  - [x] cleanup: :54, :64-69 the one-value constructor and `==`/`!=` of
+        `IntegralInterval` are never used. :76 `size()` is not either, but
+        `fl_stable_snap_round.cc:132` computes it by hand and should call it.
+  - [x] cleanup: :118 `CoordsWithT::line_to` is never used, and of `PathCmd`
+        only `MOVE_TO` and `QUAD_TO` are.
+  - [x] cleanup: comments: :32 just says "Index", :47 does not say that the end
+        is exclusive, :85 and :95 "indicies".
+- [x] `src/fl_curve.h` (205) **V**
+  - [x] bug: :159 `compare` returns `e_DIFFERENT` for a closed cubic and its
+        reverse: the endpoints match both ways, and it only checked the first.
+        Pieces of the two would not be stitched. No change in the output of 2000
+        random ops, so rare if it happens at all. Now has a test in
+        `path_graph.t.cc`.
+  - [x] cleanup: :84 the constructor takes any type, so `Curve b(a)` does not
+        compile if `a` is not const, and `is_constructible_v<Curve, int>` is
+        true. It takes a `CurveData` now.
+  - [x] cleanup: :97-109, :131 `p0`, `pn`, `segment`, `boundingBox` and `split_at`
+        are never used.
+  - [x] cleanup: `<type_traits>` and `<utility>` are not included directly.
+  - [x] cleanup: comments: :28-29 "command point" should be "control point". :140
+        does not say that `split_between` swaps the times if `t1 < t0`.
+- [x] `src/fl_line_or_mono_quad.h` (74) **V**
+  - note: `intersect_monotonic_runs` needs the quads to be monotonic within 1e-6
+    px. They are: at most 3.3e-8 px off in 65M quads, from random quads and
+    cubics at the default tolerances.
+  - [x] cleanup: :19 the default constructor, :23 `is_point`, :32 `is_quad` and
+        :60-69 `make_line`/`make_quad` are never used.
+  - [x] cleanup: `fl_stable_snap_round.cc:725` picks between `as_line()` and
+        `segment()`, but `segment()` already returns the line if it is one.
+  - [x] cleanup: :14 the comment does not say who ensures monotonicity.
 - [ ] `src/fl_intersect_util.h` (139) **V**
   - [ ] cleanup: :67, :103 functions defined in a header without `inline`. Links
         only because one file includes it.
@@ -119,6 +150,8 @@ cleanup. Listed so that a file mostly comes after the ones it depends on.
 - [ ] `src/fl_path_graph_storage.h` (215)
 - [ ] `src/fl_path_graph_storage.cc` (124)
 - [ ] `src/fl_path_graph.h` (95)
+  - [ ] cleanup: :61 `curveFor` is never used. It is the only user of
+        `RawGraph::curve_for` (`fl_path_graph_storage.h:94-101`).
 - [ ] `src/fl_path_graph.cc` (699)
 
 ## 5. Edge store and snap rounding
@@ -126,6 +159,11 @@ cleanup. Listed so that a file mostly comes after the ones it depends on.
 - [ ] `src/fl_snap_round_pixels.h` (82) **V**
 - [ ] `src/fl_edge_store.h` (171) **V**
 - [ ] `src/fl_edge_store.cc` (350) **V**
+  - [ ] cleanup: :16-21 `kClampCoord` is never used, nothing is clamped. Not
+        needed either, see `fl_line_or_mono_quad.h`. Remove it.
+  - [ ] check: :335 compares `lastT` with 1.0, but it ends at `timeRange.t1()`.
+        Looks harmless, the extra segment normally has no length and is dropped.
+        If it is ever kept, :336 gives it sub-range 0 (`ct` never changes).
 - [ ] `src/fl_edge_sweep_event.h` (205): TODO doubts its epsilon compare
 - [ ] `src/fl_stable_snap_round.h` (69) **V**
 - [ ] `src/fl_stable_snap_round.cc` (775) **V**: disabled Bentley-Ottmann sweep
@@ -143,6 +181,7 @@ cleanup. Listed so that a file mostly comes after the ones it depends on.
 
 - [ ] `tests/main.cc` (2)
 - [ ] `tests/snap_round_pixels.t.cc` (212)
+- [ ] `tests/snap_round_segments.t.cc`: was missing from this list
 - [ ] `tests/edge_sweep_event.t.cc` (11)
 - [ ] `tests/edge_store.t.cc` (68): only writes PNGs, no assertions
 - [ ] `tests/path_graph.t.cc` (117)

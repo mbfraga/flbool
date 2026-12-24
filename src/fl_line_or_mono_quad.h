@@ -11,26 +11,18 @@
 
 namespace flbool {
 
-/// Defines a Container for either a Line, or a Monotonic quadratic bezier
-/// Monotonicity is not enforced by this struct
+/// Holds either a line or a quadratic bezier that is monotonic in x and y.
+///
+/// Monotonicity is not enforced here, `simplify_to_monotonic` provides it. It
+/// holds up to rounding, so allow for a small margin when relying on it.
 struct LineOrMonoQuad {
   using DataT = std::variant<Segment, Bezier2>;
 
-  LineOrMonoQuad() : m_data{Segment{}} {}
   LineOrMonoQuad(const Segment &seg) : m_data(seg) {}
   LineOrMonoQuad(const Bezier2 &seg) : m_data(seg) {}
 
-  [[nodiscard]] inline bool is_point() const {
-    return std::visit([](auto &&c) { return epsilon_equals(c.p0(), c.pn()); },
-                      m_data);
-  }
-
   [[nodiscard]] inline bool is_line() const noexcept {
     return std::holds_alternative<Segment>(m_data);
-  }
-
-  [[nodiscard]] inline bool is_quad() const noexcept {
-    return std::holds_alternative<Bezier2>(m_data);
   }
 
   [[nodiscard]] inline Point p0() const {
@@ -41,6 +33,7 @@ struct LineOrMonoQuad {
     return std::visit([](auto &&c) { return c.pn(); }, m_data);
   }
 
+  /// The line itself, or the chord of the quad
   [[nodiscard]] inline Segment segment() const {
     return std::visit([](auto &&c) { return Segment(c.p0(), c.pn()); }, m_data);
   }
@@ -55,17 +48,6 @@ struct LineOrMonoQuad {
 
   [[nodiscard]] inline const Bezier2 *as_monotonic_quad() const {
     return std::get_if<Bezier2>(&m_data);
-  }
-
-  static LineOrMonoQuad make_line(const Segment &seg) { return {seg}; }
-
-  static LineOrMonoQuad make_line(const Point &p0, const Point &p1) {
-    return {Segment(p0, p1)};
-  }
-
-  static LineOrMonoQuad make_quad(const Point &p0, const Point &p1,
-                                  const Point &p2) {
-    return {Bezier2(p0, p1, p2)};
   }
 
   DataT m_data;

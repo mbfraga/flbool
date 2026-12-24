@@ -4,6 +4,7 @@
 // Author: Martin B. Fraga
 
 #include "fl_bezier.h"
+#include "fl_curve.h"
 #include "fl_path_graph.h"
 
 #include <doctest/doctest.h>
@@ -52,6 +53,22 @@ TEST_CASE("[bezier] quad split_at_half matches split_at") {
   const auto [ref0, ref1] = quad.split_at(0.5);
   CHECK(epsilon_equals(half0.pn(), ref0.pn()));
   CHECK(epsilon_equals(half1.p0(), ref1.p0()));
+}
+
+TEST_CASE("[curve] compare finds reversed curves") {
+  const auto line = Curve::make_line({0, 0}, {10, 5});
+  const auto quad = Curve::make_quad({0, 0}, {5, 10}, {10, 0});
+  const auto cubic = Curve::make_cubic({0, 0}, {10, 20}, {30, 25}, {40, 0});
+  const auto loop = Curve::make_cubic({0, 0}, {50, 40}, {-30, 60}, {0, 0});
+
+  for (const auto &curve : {line, quad, cubic, loop}) {
+    CHECK(curve.compare(curve) == CurveComp::e_SAME);
+    CHECK(curve.compare(curve.reversed()) == CurveComp::e_REVERSED);
+  }
+
+  const auto otherLoop = Curve::make_cubic({0, 0}, {50, 40}, {-30, 70}, {0, 0});
+  CHECK(loop.compare(otherLoop) == CurveComp::e_DIFFERENT);
+  CHECK(line.compare(quad) == CurveComp::e_DIFFERENT);
 }
 
 TEST_CASE("[bezier] closestForwardT finds points on the curve") {
