@@ -56,7 +56,10 @@ struct BooleanOptions {
 
   // Tolerances
 
-  double m_flatten_tolerance = 0.01;
+  /// Quad -> lines, only used to find intersections. Unlike the others, this is
+  /// relative to `m_snap_round_tolerance`. Much smaller values are slower, but
+  /// not more accurate, as rounding moves points by up to 0.5.
+  double m_flatten_tolerance = 0.1;
   double m_simplify_tolerance = 0.01;
   double m_snap_round_tolerance = 0.01;
   double m_split_quad_tolerance = 100;

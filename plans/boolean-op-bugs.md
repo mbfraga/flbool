@@ -4,8 +4,8 @@ Recorded 2026-12-23 against `104f313`. Line numbers refer to that commit.
 
 **Status (2026-12-23):** checked items are fixed. All the random pairs in the
 table below now give 0 bad, as do 4800 more pairs with other seeds and point
-counts. The conformance cases (`conformance/`) have no wrong results. Only the
-flatten tolerance under Performance is open.
+counts. The conformance cases (`conformance/`) have no wrong results. Nothing
+is open.
 
 **How these were found.** A probe ran the public `boolean_op` on random shape
 pairs with all 5 operators and default options, and compared nonzero
@@ -150,7 +150,8 @@ Union of two random paths, in ms:
 
 Quads were then sped up further, with identical output. Each flattened quad was
 tested against every segment of the others, but monotonic runs can be skipped by
-their bounds (`intersect_monotonic_runs`). Union, default options, in ms:
+their bounds (`intersect_monotonic_runs`). Union, in ms, with a flatten
+tolerance of 0.01 unless noted:
 
 | Random paths               | Before | Now | Flatten tolerance 0.5 |
 |----------------------------|-------:|----:|----------------------:|
@@ -162,10 +163,14 @@ their bounds (`intersect_monotonic_runs`). Union, default options, in ms:
 What is left: mostly `create_sweep_event_queue`. For polygons, it checks every
 magnet in the x range of a segment. For quads, it is the number of segments.
 
-- [ ] `m_flatten_tolerance` is in snap rounding pixels, unlike the simplify and
-      split tolerances. So the default of 0.01 is 1e-4 units, far finer than the
-      rounding itself (up to half a pixel). Decide on the unit and the default;
-      this changes the output slightly.
+- [x] `m_flatten_tolerance` is in snap rounding pixels, unlike the simplify and
+      split tolerances. So the default of 0.01 was 1e-4 units, far finer than the
+      rounding itself (up to half a pixel).
+  - Done: documented, and the default is now 0.1. That takes a third of the time
+    in the cases above (10, 19, 25 and 6 ms).
+  - Checked with small shapes (radius 1 to 40) on the edge of big ones (400 and
+    4000): distance to the true curves is the same as with 0.01. At 0.5 it is up
+    to 30% more on average, though still below the rounding grid.
 
 ## Tests
 
