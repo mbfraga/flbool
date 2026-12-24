@@ -571,6 +571,46 @@ TEST_CASE("[winding][random] cubics") {
   });
 }
 
+TEST_CASE("[winding][random] figures do not depend on the scale") {
+  // Scaling by a power of two is exact, so any difference comes from an epsilon
+  // that does not scale. Tangents had one, which paired other edges at nodes.
+  const double scale = std::ldexp(1.0, -40);
+  BooleanOptions opts;
+  opts.m_snap_round_tolerance = 1.0;
+  auto scaledOpts = opts;
+  scaledOpts.m_snap_round_tolerance *= scale;
+  scaledOpts.m_simplify_tolerance *= scale;
+  scaledOpts.m_split_quad_tolerance *= scale;
+
+  for (const bool cubic : {false, true}) {
+    CAPTURE(cubic);
+    for (unsigned seed = 1; seed <= 30; ++seed) {
+      CAPTURE(seed);
+      Random random(seed);
+      const auto a = random.curves(4, cubic);
+      const auto b = random.curves(4, cubic);
+      const auto scaledA = scaled(a, scale);
+      const auto scaledB = scaled(b, scale);
+
+      for (auto op : kOperators) {
+        CAPTURE(int(op));
+        opts.m_operator = scaledOpts.m_operator = op;
+        TestPath normal, tiny;
+        REQUIRE(boolean_op({&a, &b}, opts, &normal) == 0);
+        REQUIRE(boolean_op({&scaledA, &scaledB}, scaledOpts, &tiny) == 0);
+
+        const auto isSame = [](const TestPath::Cmd &l, const TestPath::Cmd &r) {
+          const auto equal = [](Pt p, Pt q) { return p.x == q.x && p.y == q.y; };
+          return l.type == r.type && equal(l.c0, r.c0) && equal(l.c1, r.c1) &&
+                 equal(l.p, r.p);
+        };
+        CHECK(std::ranges::equal(normal.cmds, scaled(tiny, 1.0 / scale).cmds,
+                                 isSame));
+      }
+    }
+  }
+}
+
 TEST_CASE("[winding][random] small shapes on a fine grid") {
   // Epsilons in the sweep must not be larger than areas between grid points
   const double scale = 1.0 / 8192;

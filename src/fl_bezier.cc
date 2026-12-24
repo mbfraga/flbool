@@ -9,19 +9,39 @@
 
 #include "fl_bezier.h"
 
+#include <algorithm>
+#include <cmath>
+
 namespace flbool {
 
-// TODO: epsilon equals the right approach here?
+namespace {
+
+/// Largest rounding error to expect in a control point, relative to its
+/// coordinates. A few operations on doubles are off by about 1e-15.
+constexpr double kTangentEpsilon = 1e-14;
+
+/// Whether two control points only differ by rounding, so that the direction
+/// between them is random.
+///
+/// Relative to the coordinates as rounding errors are. An absolute epsilon also
+/// skips control points that matter if the curve is tiny.
+bool is_same_control(const Point &a, const Point &b) {
+  const double size = std::max(
+      {std::abs(a.x), std::abs(a.y), std::abs(b.x), std::abs(b.y)});
+  return epsilon_equals(a, b, kTangentEpsilon * size);
+}
+
+} // namespace
 
 Point Bezier2::tangent_start() const {
-  if (!epsilon_equals(m_p1, m_p0)) {
+  if (!is_same_control(m_p1, m_p0)) {
     return m_p1 - m_p0;
   }
   return m_p2 - m_p1;
 }
 
 Point Bezier2::tangent_end() const {
-  if (!epsilon_equals(m_p2, m_p1)) {
+  if (!is_same_control(m_p2, m_p1)) {
     return m_p2 - m_p1;
   }
   return m_p1 - m_p0;
@@ -41,18 +61,18 @@ Point Bezier2::derivative_at(double t) const {
 }
 
 Point Bezier3::tangent_start() const {
-  if (!epsilon_equals(m_p1, m_p0)) {
+  if (!is_same_control(m_p1, m_p0)) {
     return m_p1 - m_p0;
-  } else if (!epsilon_equals(m_p2, m_p1)) {
+  } else if (!is_same_control(m_p2, m_p1)) {
     return m_p2 - m_p1;
   }
   return m_p3 - m_p2;
 }
 
 Point Bezier3::tangent_end() const {
-  if (!epsilon_equals(m_p3, m_p2)) {
+  if (!is_same_control(m_p3, m_p2)) {
     return m_p3 - m_p2;
-  } else if (!epsilon_equals(m_p2, m_p1)) {
+  } else if (!is_same_control(m_p2, m_p1)) {
     return m_p2 - m_p1;
   }
   return m_p1 - m_p0;
