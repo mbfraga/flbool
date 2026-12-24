@@ -72,7 +72,9 @@ private:
       m_current_node_id = m_last_move_node_id;
     }
 
-    if (epsilon_equals(m_last_move_pt, to)) {
+    // Exact, as the size of the grid is not known here. Otherwise `close` adds
+    // a line, however short it is.
+    if (equals(m_last_move_pt, to)) {
       m_graph.add_edge(m_current_node_id, m_last_move_node_id, std::move(ctrl));
 
       // Keep the start node, the figure may continue and return to it again

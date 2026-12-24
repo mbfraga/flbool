@@ -647,6 +647,22 @@ TEST_CASE("[winding][fixed] very fine grid") {
   CHECK(worstError(circle(50, 50, 40), star, {}, 0.5, 1e-10) <= 1.0);
 }
 
+TEST_CASE("[winding][fixed] shapes smaller than the default epsilon") {
+  // A grid of 1e-12 units, and shapes of less than 1e-10
+  BooleanOptions opts;
+  opts.m_snap_round_tolerance = 1.0;
+
+  SUBCASE("points close to the start do not close the figure") {
+    const auto star = polygon({{50, 0}, {80, 95}, {2, 35}, {98, 35}, {20, 95}});
+    CHECK(worstError(star, rect(30, 30, 40, 40), opts, 1.5, 1e-12) <= 1.0);
+  }
+  SUBCASE("different curves are not stitched") {
+    // Edges cross halfway, so their pieces look like they continue each other
+    CHECK(worstError(rect(0, 0, 40, 40), rect(20, 20, 40, 40), opts, 1.5,
+                     1e-12) <= 1.0);
+  }
+}
+
 TEST_CASE("[winding][fixed] huge quads") {
   // The last ones are close to the largest coordinates that are allowed
   for (double size : {1e8, 1e10, 1.7e11, 2.3e11, 3.1e11}) {

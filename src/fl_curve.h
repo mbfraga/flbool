@@ -126,9 +126,10 @@ public:
         [&](auto &&v) -> Curve { return Curve{v.split_between(t0, t1)}; }, mC);
   }
 
-  /// Compares control points within epsilon. A curve that equals its own reverse
-  /// is e_SAME.
-  [[nodiscard]] inline CurveComp compare(const Curve &other) const {
+  /// Compares control points within `epsilon` units. A curve that equals its own
+  /// reverse is e_SAME.
+  [[nodiscard]] inline CurveComp compare(const Curve &other,
+                                         double epsilon = FL_EPSILON) const {
     // If types don't match, they aren't the same curve.
     if (mC.index() != other.mC.index()) {
       return CurveComp::e_DIFFERENT;
@@ -139,12 +140,12 @@ public:
           using T = std::decay_t<decltype(a)>;
           const auto &b = std::get<T>(other.mC);
 
-          if (control_points_equal(a, b)) {
+          if (control_points_equal(a, b, epsilon)) {
             return CurveComp::e_SAME;
           }
           // Closed curves have the same endpoints both ways, so this has to be
           // checked even if the endpoints matched above.
-          if (control_points_equal(a, b.reversed())) {
+          if (control_points_equal(a, b.reversed(), epsilon)) {
             return CurveComp::e_REVERSED;
           }
           return CurveComp::e_DIFFERENT;
@@ -158,14 +159,17 @@ public:
 
 private:
   template <typename T>
-  [[nodiscard]] static bool control_points_equal(const T &a, const T &b) {
-    if (!epsilon_equals(a.p0(), b.p0()) || !epsilon_equals(a.pn(), b.pn())) {
+  [[nodiscard]] static bool control_points_equal(const T &a, const T &b,
+                                                 double epsilon) {
+    if (!epsilon_equals(a.p0(), b.p0(), epsilon) ||
+        !epsilon_equals(a.pn(), b.pn(), epsilon)) {
       return false;
     }
     if constexpr (std::is_same_v<T, Bezier2>) {
-      return epsilon_equals(a.p1(), b.p1());
+      return epsilon_equals(a.p1(), b.p1(), epsilon);
     } else if constexpr (std::is_same_v<T, Bezier3>) {
-      return epsilon_equals(a.p1(), b.p1()) && epsilon_equals(a.p2(), b.p2());
+      return epsilon_equals(a.p1(), b.p1(), epsilon) &&
+             epsilon_equals(a.p2(), b.p2(), epsilon);
     } else {
       return true;
     }

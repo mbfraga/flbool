@@ -91,8 +91,8 @@ cleanup. Listed so that a file mostly comes after the ones it depends on.
         endpoints). Aborts with asserts on, drops candidates with them off.
         Tried on a copy: 7 zeroed slots and sorting only `m_count` finds all 200k,
         clean under ASan/UBSan.
-  - note: neither affects results today. The only caller, `calculateMatch` in
-    `fl_path_graph_cookie_util.cc`, is only used in commented-out code.
+  - note: neither affected results. The only caller, `calculateMatch` in
+    `fl_path_graph_cookie_util.cc`, was never used and is now removed.
   - [x] cleanup: :56 says two Newton steps, the code does 3. :230 says t=0, the
         code uses `startT`. :239 compares int with size_t.
 - [x] `src/fl_curve_base_types.h` (133) **V**
@@ -212,6 +212,9 @@ cleanup. Listed so that a file mostly comes after the ones it depends on.
 - [x] `src/fl_path_graph_storage.cc` (124)
   - [x] cleanup: `GraphBuilder` did not mark its functions `override`, and did not
         say where drawing without a `move_to` starts.
+  - [x] bug: :75 a point within 1e-10 units of the start closed the figure. With a
+        snap round tolerance of 1e-12 and shapes of 100 pixels, over 80% of
+        random ops were wrong. Now an exact compare. Has a test.
 - [x] `src/fl_path_graph.h` (95)
   - [x] cleanup: :61 `curveFor`, `empty`, `simpleValidate`, `replaceEdgeCtrl` and
         two functions of `EdgePath` are never used.
@@ -283,8 +286,10 @@ cleanup. Listed so that a file mostly comes after the ones it depends on.
 
 ## 6. Boolean op
 
-- [ ] `src/fl_path_graph_cookie_util.h` (25)
-- [ ] `src/fl_path_graph_cookie_util.cc` (645): commented-out partial-match stitching
+- [x] `src/fl_path_graph_cookie_util.h` (25)
+  - [x] cleanup: no `#pragma once`, and the comment mentioned an `originalSource`
+        that does not exist.
+- [x] `src/fl_path_graph_cookie_util.cc` (645)
   - [x] bug: stitching could leave figures open. `pushEdge` added the node of a
         stitched loop twice, as it starts and ends there. Also happened with
         the default options: 3 of 2000 ops on cubics of 200 units.
@@ -297,6 +302,14 @@ cleanup. Listed so that a file mostly comes after the ones it depends on.
         pixel, the largest area difference with unstitched output goes from 12%
         to 7% of a 5x5 px box, for about 1% more commands. No difference at
         normal sizes.
+  - [x] bug: :317 curves counted as the same one within 1e-10 units, so on a very
+        fine grid different curves could be stitched. Now 1e-8 pixels, which is
+        the same for the default grid. Has a test.
+  - [x] cleanup: rewritten without the unused and commented-out partial matching,
+        and without handling edges that have no cookie, as there are none. Same
+        output for 30k random ops.
+  - [ ] decide: `Bezier3::closestForwardT` is now only used by its test. Keep it
+        for partial matching ("Better stitching" in `CMakeLists.txt`), or remove?
 - [ ] `src/fl_boolean_op_priv.h` (17)
 - [ ] `src/fl_boolean_op.cc` (316)
 
