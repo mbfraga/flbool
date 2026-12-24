@@ -17,6 +17,15 @@ add_test(NAME cases_self_check
          COMMAND flbool_cases --self-check --variants ${CASES_DIR})
 add_test(NAME cases_flbool COMMAND flbool_cases --variants ${CASES_DIR})
 
+# Fails if a case fails, but the page is written either way
+set(REPORT_FILE ${PROJECT_BINARY_DIR}/report.html)
+add_custom_target(conformance_report
+    COMMAND flbool_cases --html ${REPORT_FILE} ${CASES_DIR}
+    COMMENT "Drawing the results to ${REPORT_FILE}"
+    USES_TERMINAL
+    VERBATIM
+)
+
 # A second, unrelated library. Shows that the cases are not tailored to flbool.
 find_path(BOOST_POLYGON_INCLUDE_DIR boost/polygon/polygon.hpp)
 if (BOOST_POLYGON_INCLUDE_DIR)

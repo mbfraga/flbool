@@ -55,18 +55,21 @@ area intersection 1178.5113
 ## Running
 
 ```
-cmake -S . -B build/conformance -DFL_BUILD_CONFORMANCE=ON
-cmake --build build/conformance
-ctest --test-dir build/conformance --output-on-failure
+cmake --preset conformance
+cmake --build --preset conformance
+ctest --preset conformance
+
+# Draw every result to build/conformance/report.html
+cmake --build --preset conformance --target conformance_report
 
 # Or directly; --svg draws the failures
 build/conformance/conformance/flbool_cases --variants --svg out conformance/cases
 ```
 
-`--html report.html` draws every result to a single page, not only the failures,
-and opens in any browser. It shows a dot at every vertex and counts segments, as
-a curve that was left in pieces looks like a whole one otherwise. That is not a
-failure, see above. Click on a drawing to zoom in.
+The report, or `--html FILE` when running directly, has every result on a single
+page, not only the failures, and opens in any browser. It shows a dot at every
+vertex and counts segments, as a curve that was left in pieces looks like a whole
+one otherwise. That is not a failure, see above. Click on a drawing to zoom in.
 
 Every operation runs in its own process, so crashes and hangs are reported like
 any other failure. This needs a POSIX system.

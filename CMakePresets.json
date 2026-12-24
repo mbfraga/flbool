@@ -1,0 +1,43 @@
+{
+  "version": 3,
+  "cmakeMinimumRequired": { "major": 3, "minor": 21, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    },
+    {
+      "name": "tests",
+      "inherits": "base",
+      "displayName": "Unit tests and conformance cases",
+      "cacheVariables": {
+        "FL_BUILD_TESTS": "ON",
+        "FL_BUILD_CONFORMANCE": "ON"
+      }
+    },
+    {
+      "name": "conformance",
+      "inherits": "base",
+      "displayName": "Conformance cases only, no dependencies",
+      "cacheVariables": { "FL_BUILD_CONFORMANCE": "ON" }
+    }
+  ],
+  "buildPresets": [
+    { "name": "tests", "configurePreset": "tests" },
+    { "name": "conformance", "configurePreset": "conformance" }
+  ],
+  "testPresets": [
+    {
+      "name": "tests",
+      "configurePreset": "tests",
+      "output": { "outputOnFailure": true }
+    },
+    {
+      "name": "conformance",
+      "configurePreset": "conformance",
+      "output": { "outputOnFailure": true }
+    }
+  ]
+}

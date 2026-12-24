@@ -98,12 +98,13 @@ cmake --install build/release
 ## Testing
 
 ```sh
-cmake -S . -B build/tests -DFL_BUILD_TESTS=ON -DFL_BUILD_CONFORMANCE=ON
-cmake --build build/tests
-ctest --test-dir build/tests --output-on-failure
+cmake --preset tests
+cmake --build --preset tests
+ctest --preset tests
 ```
 
-The unit tests use Blend2D, doctest and nanobench, which CMake downloads if they
+Presets need CMake 3.21; `CMakePresets.json` lists the options they set. The unit
+tests use Blend2D, doctest and nanobench, which CMake downloads if they
 are not installed. The conformance cases have no dependencies.
 
 ## License
