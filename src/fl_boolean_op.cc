@@ -8,6 +8,7 @@
 #include "fl_boolean_op_priv.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <utility>
 #include <vector>
@@ -335,6 +336,13 @@ int boolean_op(std::vector<const IPathSource *> paths, BooleanOptions opts,
     return -1;
   }
 
+  // Written so that NaN is rejected too
+  if (!(opts.m_snap_round_tolerance > 0) ||
+      !std::isfinite(opts.m_snap_round_tolerance) ||
+      !(opts.m_flatten_tolerance > 0)) {
+    return -1;
+  }
+
   std::erase(paths, nullptr);
 
   if (paths.empty()) {
@@ -352,6 +360,9 @@ int boolean_op(std::vector<const IPathSource *> paths, BooleanOptions opts,
 
   for (auto it = std::next(paths.begin()); it != paths.end(); ++it) {
     current = boolean_op(current, RawGraph::build_from_source(**it), opts);
+
+    // The direction of the result says nothing about the winding of the inputs
+    opts.m_winding_opA = WindingOperator::NonZero;
   }
 
   PathGraph(std::move(current)).write_to_sink(*result);

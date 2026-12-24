@@ -173,9 +173,34 @@ cleanup. Listed so that a file mostly comes after the ones it depends on.
 
 ## 3. Public API
 
-- [ ] `include/flbool/fl_base_types.h` (67) **V**
-- [ ] `include/flbool/fl_path_source.h` (39) **V**
-- [ ] `include/flbool/fl_boolean_op.h` (147) **V**
+- [x] `include/flbool/fl_base_types.h` (67) **V**
+  - [x] bug: :47 `with_pixel_tolerance` scaled `m_flatten_tolerance`, but that is
+        already relative to the snap round tolerance. The same 100 pairs of
+        circles took 7x longer at a pixel size of 0.001, and had a 16x larger
+        area error at 100. Now always 2, as it was for a pixel size of 1. Has a
+        test in `boolean_op_winding.t.cc`.
+  - [x] bug: a snap round tolerance of 0 or NaN, or a flatten tolerance that is 0,
+        negative or NaN, aborts with asserts on. With them off, such a snap round
+        tolerance gives an empty result and still returns 0. `boolean_op` now
+        returns -1 for those, and for a negative or infinite snap round tolerance.
+        Has a test. The other two tolerances accept anything.
+  - [x] cleanup: :57-65 units and meaning of most tolerances were not documented.
+- [x] `include/flbool/fl_path_source.h` (39) **V**
+  - [x] cleanup: :12 the comment had sink and algorithm the wrong way around.
+  - [ ] decide: :33 the library never calls `number_of_commands`, but every source
+        has to implement it. Suggested removing it, which changes the API.
+- [x] `include/flbool/fl_boolean_op.h` (147) **V**
+  - [x] bug: :113 with more than two paths, `m_winding_opA` was also applied to the
+        previous result, which has its own direction. With `Negative`, a union of
+        three rects lost the first two. Results are now read as `NonZero`. Has a
+        test.
+  - [x] cleanup: typos, and :70, :93 said that there are no benchmarks or tests.
+        :133 did not say that a single path is written without applying winding.
+  - [ ] bug: NaN or infinite coordinates abort with asserts on, and give garbage
+        with them off. Could return -1. Look at it with `GraphBuilder` in
+        `fl_path_graph_storage.cc`.
+  - [ ] decide: :99-103 says where AI was used and that 95% of the code is not.
+        Check whether that is still true.
 
 ## 4. Path graph
 

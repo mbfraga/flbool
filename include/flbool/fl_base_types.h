@@ -28,9 +28,8 @@ enum struct BooleanOperator {
 ///
 /// `m_stitch` will cause the final result to be stitched. Should almost
 /// certainly be true except for debugging scenarios. Quad and Cubic beziers are
-/// exploded to find intersections, these exploded sub-segments, once all
-/// intersections are calculated, contiguous uninterrupted sub-segments may be
-/// stitched together.
+/// exploded to find intersections. Once all intersections are calculated,
+/// contiguous uninterrupted sub-segments may be stitched together.
 ///
 /// Tolerances need to be defined in a nicer way, right now any tolerance used
 /// in the process of performing a boolean operator is made available. In the
@@ -42,10 +41,10 @@ struct BooleanOptions {
   /// quantization unit of space.
   BooleanOptions with_pixel_tolerance(double pixel_size = 1.0) const {
     auto newOpts = *this;
-    newOpts.m_snap_round_tolerance = pixel_size * .01;
-    newOpts.m_simplify_tolerance = pixel_size * 0.005;   //< cubic -> quad
-    newOpts.m_flatten_tolerance = pixel_size * 2.0;  //< quad -> flat
-    newOpts.m_split_quad_tolerance = pixel_size * 100; //< quad split
+    newOpts.m_snap_round_tolerance = pixel_size * 0.01;
+    newOpts.m_simplify_tolerance = pixel_size * 0.005;
+    newOpts.m_flatten_tolerance = 2.0; // Already relative to the snap rounding
+    newOpts.m_split_quad_tolerance = pixel_size * 100;
     return newOpts;
   }
 
@@ -54,14 +53,21 @@ struct BooleanOptions {
   WindingOperator m_winding_opA = WindingOperator::NonZero;
   WindingOperator m_winding_opB = WindingOperator::NonZero;
 
-  // Tolerances
+  // Tolerances, in the units of the paths unless noted otherwise
 
   /// Quad -> lines, only used to find intersections. Unlike the others, this is
   /// relative to `m_snap_round_tolerance`. Much smaller values are slower, but
-  /// not more accurate, as rounding moves points by up to 0.5.
+  /// not more accurate, as rounding moves points by up to 0.5. Has to be
+  /// positive.
   double m_flatten_tolerance = 0.1;
+
+  /// Cubic -> quads
   double m_simplify_tolerance = 0.01;
+
+  /// Size of the grid that points are rounded to. Has to be positive and finite.
   double m_snap_round_tolerance = 0.01;
+
+  /// Longer quads are split before finding intersections
   double m_split_quad_tolerance = 100;
 
   bool m_stitch = true; ///< Set to false to prevent stitching of final result

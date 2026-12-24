@@ -18,7 +18,7 @@ namespace flbool {
 /// Originally written for fireloom_core:
 /// https://gitlab.com/mbfraga/fireloom_core/-/wikis/home/code/Boolean-Ops
 /// This write-up goes into more detail on the journey of this algorithm and why
-/// it I feel like I can call it my own approach.
+/// I feel like I can call it my own approach.
 ///
 /// It does follow what I have found is a relatively common approach, but
 /// unfortunately I implemented my own without looking too much at prior art.
@@ -53,8 +53,8 @@ namespace flbool {
 /// Result
 ///
 /// The results for me have been considerably better than livarot. Similar
-/// accuracy in most cases, much better in cases significant difference between
-/// small and large details on operated shapes.
+/// accuracy in most cases, much better in cases with a significant difference
+/// between small and large details on operated shapes.
 ///
 /// No support for arcs may be a limitation for some, but I still don't see much
 /// benefit for arcs once shapes are clipped. It should not be hard to add in
@@ -63,12 +63,12 @@ namespace flbool {
 /// Some cases are slightly worse than what is found in figma, but they are
 /// somewhat pathological. Namely, very similar paths that have opposite winding
 /// will sometimes cause many intersections instead of a single path. This
-/// is a rare thing, and in man cases it is handled OK.
+/// is a rare thing, and in many cases it is handled OK.
 ///
 /// Performance
 ///
-/// Need benchmarks for sure, but seems to perform fairly well. There are quite
-/// a few transformations of data that seem a bit unnecessary.
+/// Seems to perform fairly well. There are quite a few transformations of data
+/// that seem a bit unnecessary.
 ///
 /// Future
 ///
@@ -80,7 +80,7 @@ namespace flbool {
 ///
 /// PathGraph pathfinding code could use some love.
 ///
-/// Stitching via cookies is currently a bit limted. Some cases are explained above.
+/// Stitching via cookies is currently a bit limited. Some cases are explained above.
 /// Some aspects are also not particularly efficient.
 ///
 /// I want to remove unnecessary code, remove as much temporary data as possible.
@@ -89,38 +89,36 @@ namespace flbool {
 ///
 /// I would also like to allow the option to compile with blend2d in order to
 /// use its primitives and provide a more ergonomic API for use in blend2d.
-///
-/// Need to implement tests.
 
 ///===============================================================================
 
 /// Notes
 ///
-/// On AI: I comment exactly where AI was used. It was only used for throwaway
-/// boilerplate code and some very specific algorithms that need validation and
-/// swapping. 95% of code is my own--for better or worse. I have used em-dashes
-/// since forever, I promise no TL;DRs were vibe-written. Core foundations have
-/// zero AI DNA in them.
+/// While a lot of original ideas and code come from other implementations or
+/// myself. I have been using AI to clean up code, fix bugs, improve performance.
+/// So far none of the AI changes are fundamental to the core concepts of the
+/// library.
 ///
 /// Stable Snap Rounding is used to find intersections in a robust way, but it
 /// may cause points to drift.
 ///
-/// Arcs are not currently suppported.
+/// Arcs are not currently supported.
 ///
-/// This method does not yet strictly define how operations are performend.
+/// This method does not yet strictly define how operations are performed.
 /// However currently only two paths are ever used to perform a single boolean
 /// operation. When more than two paths are passed, n-1 sub-operations will be
 /// performed. This means that Winding flags always abide by A and B, where A is
 /// the first path in the first sub-operation, and the previous result in
-/// subsequent ones.
+/// subsequent ones. The previous result has its winding already resolved, so it
+/// is always read as NonZero, and `m_winding_opA` only applies to the first path.
 ///
 /// There may be room for optimization if any operations can be
-/// performed by simply combinding all secondary paths, but most common
-/// operations lead to incorrect (unexpected) results
+/// performed by simply combining all secondary paths, but most common
+/// operations lead to incorrect (unexpected) results.
 
 ///===============================================================================
 
-/// Performs a boolean operation on `paths `as defined in `opts` and writes the
+/// Performs a boolean operation on `paths` as defined in `opts` and writes the
 /// final path into `result`.
 ///
 /// Source / Sink boolean operation function.
@@ -130,15 +128,16 @@ namespace flbool {
 ///                      an intersection with one is empty. Open figures are
 ///                      implicitly closed.
 ///                      If no path is provided, no-op.
-///                      If only one path is provided, writes that path to sink.
+///                      If only one path is provided, writes that path to sink
+///                      unchanged, so the winding operator is not applied.
 ///                      In the future it may be better to also consider this a
 ///                      no-op for performance
 /// @param[in] opts    - Details on which operation to perform and how.
 /// @param[out] result - Main output of function. User is expected to define
 ///                      their own sink and pass it here.
 ///
-///
-/// @return 0 on success, -1 on failure (currently no-op is not reported).
+/// @return 0 on success (also if it is a no-op), -1 if `result` is null or a
+///         tolerance is not valid. Nothing is written in that case.
 ///
 /// There is definitely a better API than this, but for now this works well
 /// enough

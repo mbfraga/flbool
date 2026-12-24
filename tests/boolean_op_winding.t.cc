@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <limits>
 #include <random>
 #include <utility>
 #include <vector>
@@ -446,6 +447,79 @@ TEST_CASE("[winding][fixed] zero and negative zero are the same point") {
     REQUIRE(boolean_op({&a, &b}, opts, &result) == 0);
     CHECK(result.cmds.empty());
   }
+}
+
+TEST_CASE("[winding][fixed] winding operators only apply to the inputs") {
+  // The direction of the result does not follow that of the inputs
+  for (bool reverse : {false, true}) {
+    CAPTURE(reverse);
+    auto box = [reverse](double x) {
+      return reverse ? polygon({{x, 0}, {x, 10}, {x + 10, 10}, {x + 10, 0}})
+                     : rect(x, 0, 10, 10);
+    };
+    const auto a = box(0);
+    const auto b = box(5);
+    const auto c = box(20);
+
+    BooleanOptions opts;
+    opts.m_winding_opA = opts.m_winding_opB =
+        reverse ? WindingOperator::Negative : WindingOperator::Positive;
+    TestPath result;
+    REQUIRE(boolean_op({&a, &b, &c}, opts, &result) == 0);
+    const auto lines = flatten(result);
+    CHECK(isInside(lines, {2, 5}));
+    CHECK(isInside(lines, {12, 5}));
+    CHECK(isInside(lines, {25, 5}));
+    CHECK(!isInside(lines, {17, 5}));
+  }
+}
+
+TEST_CASE("[winding][fixed] pixel tolerance does not depend on the scale") {
+  const auto a = circle(300, 300, 250);
+  // Not symmetric, that hides errors in the intersections
+  const auto b = circle(437, 361, 190);
+  TestPath reference;
+  REQUIRE(boolean_op({&a, &b}, BooleanOptions{}.with_pixel_tolerance(1.0),
+                     &reference) == 0);
+
+  // Powers of 2, so that scaling is exact
+  for (double scale : {1.0 / 1024, 1024.0}) {
+    CAPTURE(scale);
+    const auto scaledA = scaled(a, scale);
+    const auto scaledB = scaled(b, scale);
+    TestPath result;
+    REQUIRE(boolean_op({&scaledA, &scaledB},
+                       BooleanOptions{}.with_pixel_tolerance(scale),
+                       &result) == 0);
+    result = scaled(result, 1.0 / scale);
+    REQUIRE(result.cmds.size() == reference.cmds.size());
+    for (size_t i = 0; i < result.cmds.size(); ++i) {
+      CHECK(std::abs(result.cmds[i].p.x - reference.cmds[i].p.x) < 1e-6);
+      CHECK(std::abs(result.cmds[i].p.y - reference.cmds[i].p.y) < 1e-6);
+    }
+  }
+}
+
+TEST_CASE("[winding][fixed] invalid tolerances are rejected") {
+  const auto a = rect(0, 0, 10, 10);
+  const auto b = rect(5, 5, 10, 10);
+  constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
+  constexpr double kInf = std::numeric_limits<double>::infinity();
+  TestPath result;
+
+  for (double tolerance : {0.0, -1.0, kNaN, kInf}) {
+    CAPTURE(tolerance);
+    BooleanOptions opts;
+    opts.m_snap_round_tolerance = tolerance;
+    CHECK(boolean_op({&a, &b}, opts, &result) == -1);
+  }
+  for (double tolerance : {0.0, -1.0, kNaN}) {
+    CAPTURE(tolerance);
+    BooleanOptions opts;
+    opts.m_flatten_tolerance = tolerance;
+    CHECK(boolean_op({&a, &b}, opts, &result) == -1);
+  }
+  CHECK(result.cmds.empty());
 }
 
 TEST_CASE("[winding][fixed] null paths are ignored") {

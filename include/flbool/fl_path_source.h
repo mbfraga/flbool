@@ -9,8 +9,8 @@
 
 namespace flbool {
 
-/// Defines a path sink, allowing external paths to be written to
-/// with internal algorithms.
+/// Defines a path sink, allowing internal algorithms to write to external
+/// paths.
 class IPathSink {
 public:
   virtual ~IPathSink() = default;
@@ -24,7 +24,7 @@ public:
 };
 
 /// Defines a path source, allowing external representations to be
-/// used with public algorithms
+/// used with public algorithms.
 class IPathSource {
 public:
   virtual ~IPathSource() = default;
