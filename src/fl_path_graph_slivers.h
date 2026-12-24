@@ -17,12 +17,12 @@ namespace flbool {
 /// regions that are not thin compared to the figures they come from, and all
 /// regions of a union, where only gaps are removed.
 ///
-/// @param[in] graph - result of the operation, every edge has to have a cookie
+/// @param[in] graph - result of the operation
 /// @param[in] a - path that the cookies with path id 0 refer to
 /// @param[in] b - path that the cookies with path id 1 refer to
-PathGraph remove_slivers(PathGraph graph,
-                         const RawGraph &a,
-                         const RawGraph &b,
-                         const BooleanOptions &opts);
+CookieGraph remove_slivers(CookieGraph graph,
+                           const RawGraph &a,
+                           const RawGraph &b,
+                           const BooleanOptions &opts);
 
 }  // namespace flbool

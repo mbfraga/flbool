@@ -14,12 +14,12 @@ class EdgeStore;
 namespace PathGraphCookieUtil {
 
 /// Replaces the cookies of a graph with the curves in `edgeStore` that they
-/// refer to. Every edge has to have a cookie.
+/// refer to.
 ///
 /// @param[in] stitchSegments - if true, merges consecutive pieces of the same
 /// curve, unless other edges meet between them
 /// @param[in] pixelSize - size of the snap rounding grid
-RawGraph replaceCookies(const PathGraph &g,
+RawGraph replaceCookies(const CookieGraph &g,
                         const EdgeStore &edgeStore,
                         bool stitchSegments,
                         double pixelSize);

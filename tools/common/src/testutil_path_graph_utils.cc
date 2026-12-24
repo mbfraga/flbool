@@ -9,6 +9,8 @@
 #include "fl_path_graph.h"
 #include "fl_path_graph_storage.h"
 
+#include <variant>
+
 namespace testutil {
 
 namespace PathGraphUtils {
@@ -95,52 +97,23 @@ BLPath graph_to_path(const flbool::PathGraph &graph) {
     BLPath path;
 
     for (auto e : p.mEdgeIds) {
-      if (const auto &edge = graph.edgeById(e)) {
-        const auto &edgeData = graph.edgeDataById(e);
-        if (firstEdge) {
-          auto startNode = graph.nodeById(edge.mFrom);
-          auto startPt = startNode.pt();
-          path.move_to(startPt.x, startPt.y);
-          firstEdge = false;
-        }
+      const auto &edge = graph.edgeById(e);
+      if (firstEdge) {
+        const auto &from = graph.nodeById(edge.mFrom).pt();
+        path.move_to(from.x, from.y);
+        firstEdge = false;
+      }
 
-        auto to = graph.nodeById(edge.mTo);
-        auto toPt = BLPoint(to.pt().x, to.pt().y);
-
-        switch (edgeData.mCtrl.type()) {
-          case flbool::CurveCmd::LINE: {
-            path.line_to(toPt);
-            break;
-          }
-          case flbool::CurveCmd::QUAD: {
-            if (auto c0 = std::get_if<flbool::Bezier2::Cmds>(
-                    &edgeData.mCtrl.m_details)) {
-              path.quad_to(c0->x, c0->y, toPt.x, toPt.y);
-            } else {
-              path.line_to(toPt);
-            }
-            break;
-          }
-          case flbool::CurveCmd::CUBIC: {
-            if (auto cmds = std::get_if<flbool::Bezier3::Cmds>(
-                    &edgeData.mCtrl.m_details)) {
-              auto c0 = BLPoint(cmds->m_p0.x, cmds->m_p0.y);
-              auto c1 = BLPoint(cmds->m_p1.x, cmds->m_p1.y);
-              path.cubic_to(c0, c1, toPt);
-            } else {
-              path.line_to(toPt);
-            }
-            break;
-          }
-          case flbool::CurveCmd::COOKIE: {
-            // remove -- only for debug
-            path.line_to(toPt);
-            break;
-          }
-          default: {
-            break;
-          }
-        }
+      const auto &details = graph.edgeDataById(e).mCtrl.m_details;
+      const auto &to = graph.nodeById(edge.mTo).pt();
+      if (const auto *quad = std::get_if<flbool::Bezier2::Cmds>(&details)) {
+        path.quad_to(quad->x, quad->y, to.x, to.y);
+      } else if (const auto *cubic =
+                     std::get_if<flbool::Bezier3::Cmds>(&details)) {
+        path.cubic_to(cubic->m_p0.x, cubic->m_p0.y, cubic->m_p1.x,
+                      cubic->m_p1.y, to.x, to.y);
+      } else {
+        path.line_to(to.x, to.y);
       }
     }
     if (p.mIsClosed) {

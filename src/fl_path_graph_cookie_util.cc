@@ -10,7 +10,6 @@
 #include <optional>
 #include <span>
 #include <utility>
-#include <variant>
 #include <vector>
 
 #include "fl_assert.h"
@@ -53,22 +52,22 @@ CurveCtrl partControl(const Curve &curve, const TimeRange &range) {
   return curve.split_between(range.t0, range.t1).curveControl();
 }
 
-CurvePiece findPiece(const RawGraph &g, EdgeId id, const EdgeStore &edgeStore) {
+CurvePiece findPiece(const RawCookieGraph &g,
+                     EdgeId id,
+                     const EdgeStore &edgeStore) {
   const auto [from, to] = g.edgeById(id);
-  const auto &details = g.edgeDataById(id).mCtrl.m_details;
-  if (const auto *cookie = std::get_if<PathCookie>(&details)) {
-    if (const auto *original = edgeStore.curve_at(*cookie)) {
-      if (const auto range = edgeStore.time_range_at(*cookie)) {
-        if (cookie->m_reverse) {
-          return {from,
-                  to,
-                  original->reversed(),
-                  {1.0 - range->t1, 1.0 - range->t0},
-                  cookie->m_path_id};
-        }
-        return {from, to, *original, *range, cookie->m_path_id};
-      }
+  const auto &cookie = g.cookieById(id);
+  const auto *original = edgeStore.curve_at(cookie);
+  const auto range = edgeStore.time_range_at(cookie);
+  if (original && range) {
+    if (cookie.m_reverse) {
+      return {from,
+              to,
+              original->reversed(),
+              {1.0 - range->t1, 1.0 - range->t0},
+              cookie.m_path_id};
     }
+    return {from, to, *original, *range, cookie.m_path_id};
   }
   FL_ASSERT(false);
   return {from,
@@ -97,7 +96,7 @@ struct ChainedPieces {
   std::vector<Chain> mChains;  ///< Refer to `mPieces`
 };
 
-ChainedPieces findChains(const RawGraph &g,
+ChainedPieces findChains(const RawCookieGraph &g,
                          const AdjacencyLists &adjacencyLists,
                          const EdgeStore &edgeStore) {
   // The edge after a node if that has one edge in and one out, otherwise -1.
@@ -269,17 +268,20 @@ Run findLongestRun(std::span<const CurvePiece> pieces,
   return best;
 }
 
-RawGraph replaceAll(const RawGraph &g, const EdgeStore &edgeStore) {
-  RawGraph result = g;
-  for (EdgeId id = 0; size_t(id) < g.mEdges.size(); ++id) {
+RawGraph replaceAll(const RawCookieGraph &g, const EdgeStore &edgeStore) {
+  RawGraph result;
+  result.mNodes = g.mNodes;
+  result.mEdges.reserve(g.mEdges.size());
+  result.mEdgeData.reserve(g.mEdges.size());
+  for (EdgeId id = 0; g.mayHaveEdge(id); ++id) {
     const auto piece = findPiece(g, id, edgeStore);
-    result.mEdgeData[size_t(id)].mCtrl =
-        partControl(piece.mCurve, piece.mRange);
+    result.add_edge(piece.mFrom, piece.mTo,
+                    partControl(piece.mCurve, piece.mRange));
   }
   return result;
 }
 
-RawGraph stitchAll(const RawGraph &g,
+RawGraph stitchAll(const RawCookieGraph &g,
                    const AdjacencyLists &adjacencyLists,
                    const EdgeStore &edgeStore,
                    double pixelSize) {
@@ -317,7 +319,7 @@ RawGraph stitchAll(const RawGraph &g,
 
 }  // namespace
 
-RawGraph PathGraphCookieUtil::replaceCookies(const PathGraph &g,
+RawGraph PathGraphCookieUtil::replaceCookies(const CookieGraph &g,
                                              const EdgeStore &edgeStore,
                                              bool stitchSegments,
                                              double pixelSize) {

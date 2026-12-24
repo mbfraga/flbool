@@ -123,83 +123,63 @@ void Level1StoreBuilder::simplify_graph_to_store(int pathId,
       continue;
     }
 
-    const auto &edgeData = graph.edgeDataById(edgeId);
+    const auto &details = graph.edgeDataById(edgeId).mCtrl.m_details;
     auto fromNode = graph.nodeById(edge.mFrom);
     auto toNode = graph.nodeById(edge.mTo);
     int curveId = int(curves.size());
 
-    switch (edgeData.mCtrl.type()) {
-      case CurveCmd::LINE: {
-        store.add_segment(fromNode.pt(), toNode.pt(),
-                          PathCookie{pathId, curveId});
-        curves.push_back(Curve{Segment{fromNode.pt(), toNode.pt()}});
-        break;
-      }
-      case CurveCmd::QUAD: {
-        auto cmds = std::get_if<Bezier2::Cmds>(&edgeData.mCtrl.m_details);
-        if (!cmds) {
-          FL_ASSERT(false);
-          continue;
-        }
-        auto c = Bezier2{fromNode.pt(), *cmds, toNode.pt()};
-        auto bb = c.bounds();
-        curves.push_back(Curve{c});
-        simplified.clear();
+    if (const auto *quad = std::get_if<Bezier2::Cmds>(&details)) {
+      auto c = Bezier2{fromNode.pt(), *quad, toNode.pt()};
+      auto bb = c.bounds();
+      curves.push_back(Curve{c});
+      simplified.clear();
 
-        auto diagLenSq =
-            length_squared_between_points(bb.top_left(), bb.bottom_right());
+      auto diagLenSq =
+          length_squared_between_points(bb.top_left(), bb.bottom_right());
 
-        if (diagLenSq >= splitTolSq) {
-          // Clamp before the cast, huge quads do not fit in an int
-          const double splits =
-              std::ceil(std::sqrt(diagLenSq) / splitQuadTolerance);
-          const int splitNum = splits < priv::kMaxQuadSplits
-                                   ? std::max(static_cast<int>(splits), 2)
-                                   : priv::kMaxQuadSplits;
+      if (diagLenSq >= splitTolSq) {
+        // Clamp before the cast, huge quads do not fit in an int
+        const double splits =
+            std::ceil(std::sqrt(diagLenSq) / splitQuadTolerance);
+        const int splitNum = splits < priv::kMaxQuadSplits
+                                 ? std::max(static_cast<int>(splits), 2)
+                                 : priv::kMaxQuadSplits;
 
-          // Split what is left every time, instead of the original quad, so
-          // that the end of a piece is exactly the start of the next
-          double t0 = 0.0;
-          for (int i = 0; i < splitNum; i++) {
-            const double tn = double(i + 1) / splitNum;
-            if (tn >= 1.0) {
-              simplify_to_monotonic(c, simplified, t0, tn);
-              break;
-            }
-
-            auto locTn = (tn - t0) / (1.0 - t0);
-
-            auto [c1, c2] = c.split_at(locTn);
-            simplify_to_monotonic(c1, simplified, t0, tn);
-
-            t0 = tn;
-            c = c2;
+        // Split what is left every time, instead of the original quad, so
+        // that the end of a piece is exactly the start of the next
+        double t0 = 0.0;
+        for (int i = 0; i < splitNum; i++) {
+          const double tn = double(i + 1) / splitNum;
+          if (tn >= 1.0) {
+            simplify_to_monotonic(c, simplified, t0, tn);
+            break;
           }
-        } else {
-          simplify_to_monotonic(c, simplified);
+
+          auto locTn = (tn - t0) / (1.0 - t0);
+
+          auto [c1, c2] = c.split_at(locTn);
+          simplify_to_monotonic(c1, simplified, t0, tn);
+
+          t0 = tn;
+          c = c2;
         }
-
-        processSimplified(simplified, curveId);
-        break;
+      } else {
+        simplify_to_monotonic(c, simplified);
       }
-      case CurveCmd::CUBIC: {
-        auto cmds = std::get_if<Bezier3::Cmds>(&edgeData.mCtrl.m_details);
-        if (!cmds) {
-          FL_ASSERT(false);
-          continue;
-        }
-        auto c = Bezier3{fromNode.pt(), cmds->m_p0, cmds->m_p1, toNode.pt()};
-        curves.push_back(Curve{c});
 
-        simplified.clear();
-        simplify_to_monotonic(c, simplifyTolerance, simplified);
+      processSimplified(simplified, curveId);
+    } else if (const auto *cubic = std::get_if<Bezier3::Cmds>(&details)) {
+      auto c = Bezier3{fromNode.pt(), cubic->m_p0, cubic->m_p1, toNode.pt()};
+      curves.push_back(Curve{c});
 
-        processSimplified(simplified, curveId);
-        break;
-      }
-      default: {
-        break;
-      }
+      simplified.clear();
+      simplify_to_monotonic(c, simplifyTolerance, simplified);
+
+      processSimplified(simplified, curveId);
+    } else {
+      store.add_segment(fromNode.pt(), toNode.pt(),
+                        PathCookie{pathId, curveId});
+      curves.push_back(Curve{Segment{fromNode.pt(), toNode.pt()}});
     }
   }
 }

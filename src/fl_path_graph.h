@@ -6,6 +6,7 @@
 #pragma once
 
 #include <span>
+#include <utility>
 #include <vector>
 
 #include "fl_path_graph_storage.h"
@@ -57,6 +58,22 @@ class PathGraph {
 
  private:
   RawGraph mStorage;
+  AdjacencyLists mAdjacencyLists;
+};
+
+/// The same for the graph that the sweep creates
+class CookieGraph {
+ public:
+  explicit CookieGraph(RawCookieGraph &&coreData)
+      : mStorage{std::move(coreData)}, mAdjacencyLists{mStorage} {}
+
+  [[nodiscard]] const RawCookieGraph &rawGraph() const { return mStorage; }
+  [[nodiscard]] const AdjacencyLists &adjacencyLists() const {
+    return mAdjacencyLists;
+  }
+
+ private:
+  RawCookieGraph mStorage;
   AdjacencyLists mAdjacencyLists;
 };
 

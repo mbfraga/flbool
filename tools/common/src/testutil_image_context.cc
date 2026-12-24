@@ -7,6 +7,7 @@
 
 #include "fl_path_graph.h"
 
+#include <variant>
 #include <vector>
 
 namespace testutil {
@@ -64,7 +65,7 @@ void ImageContext::draw_raw_graph(const flbool::RawGraph &g,
     if (!edge.active()) {
       continue;
     }
-    const auto &edgeData = g.mEdgeData[i];
+    const auto &details = g.mEdgeData[i].mCtrl.m_details;
 
     FL_ASSERT(g.mayHaveNode(edge.mFrom));
     FL_ASSERT(g.mayHaveNode(edge.mTo));
@@ -72,66 +73,48 @@ void ImageContext::draw_raw_graph(const flbool::RawGraph &g,
     auto fromPt = g.nodeById(edge.mFrom).mPt;
     auto toPt = g.nodeById(edge.mTo).mPt;
 
-    switch (edgeData.mCtrl.type()) {
-      case flbool::CurveCmd::LINE: {
-        auto [s0, s1] = flbool::Segment(fromPt, toPt).split_at(0.5);
+    if (const auto *quad = std::get_if<flbool::Bezier2::Cmds>(&details)) {
+      auto [s0, s1] = flbool::Bezier2(fromPt, *quad, toPt).split_at_half();
+      {
         m_ctx.set_stroke_style(BLRgba(0.f, 0.f, 1.f, 0.5f));
-        m_ctx.stroke_line(s0.m_p0.x, s0.m_p0.y, s0.m_p1.x, s0.m_p1.y);
+        BLPath p;
+        p.move_to(s0.p0().x, s0.p0().y);
+        p.quad_to(s0.p1().x, s0.p1().y, s0.pn().x, s0.pn().y);
+        m_ctx.stroke_path(p);
+      }
+      {
         m_ctx.set_stroke_style(BLRgba(1.f, 0.f, 0.f, 0.5f));
-        m_ctx.stroke_line(s1.m_p0.x, s1.m_p0.y, s1.m_p1.x, s1.m_p1.y);
-        break;
+        BLPath p;
+        p.move_to(s1.p0().x, s1.p0().y);
+        p.quad_to(s1.p1().x, s1.p1().y, s1.pn().x, s1.pn().y);
+        m_ctx.stroke_path(p);
       }
-      case flbool::CurveCmd::QUAD: {
-        auto c0 = std::get<flbool::Bezier2::Cmds>(edgeData.mCtrl.m_details);
-        auto [s0, s1] = flbool::Bezier2(fromPt, c0, toPt).split_at_half();
-        {
-          m_ctx.set_stroke_style(BLRgba(0.f, 0.f, 1.f, 0.5f));
-          BLPath p;
-          p.move_to(s0.p0().x, s0.p0().y);
-          p.quad_to(s0.p1().x, s0.p1().y, s0.pn().x, s0.pn().y);
-          m_ctx.stroke_path(p);
-        }
-        {
-          m_ctx.set_stroke_style(BLRgba(1.f, 0.f, 0.f, 0.5f));
-          BLPath p;
-          p.move_to(s1.p0().x, s1.p0().y);
-          p.quad_to(s1.p1().x, s1.p1().y, s1.pn().x, s1.pn().y);
-          m_ctx.stroke_path(p);
-        }
-        break;
+    } else if (const auto *cubic =
+                   std::get_if<flbool::Bezier3::Cmds>(&details)) {
+      auto [s0, s1] = flbool::Bezier3(fromPt, cubic->m_p0, cubic->m_p1, toPt)
+                          .split_at_half();
+      {
+        m_ctx.set_stroke_style(BLRgba(0.f, 0.f, 1.f, 0.5f));
+        BLPath p;
+        p.move_to(s0.p0().x, s0.p0().y);
+        p.cubic_to(s0.p1().x, s0.p1().y, s0.p2().x, s0.p2().y, s0.pn().x,
+                   s0.pn().y);
+        m_ctx.stroke_path(p);
       }
-      case flbool::CurveCmd::CUBIC: {
-        auto cmds = std::get<flbool::Bezier3::Cmds>(edgeData.mCtrl.m_details);
-        auto [s0, s1] =
-            flbool::Bezier3(fromPt, cmds.m_p0, cmds.m_p1, toPt).split_at_half();
-        {
-          m_ctx.set_stroke_style(BLRgba(0.f, 0.f, 1.f, 0.5f));
-          BLPath p;
-          p.move_to(s0.p0().x, s0.p0().y);
-          p.cubic_to(s0.p1().x, s0.p1().y, s0.p2().x, s0.p2().y, s0.pn().x,
-                     s0.pn().y);
-          m_ctx.stroke_path(p);
-        }
-        {
-          m_ctx.set_stroke_style(BLRgba(1.f, 0.f, 0.f, 0.5f));
-          BLPath p;
-          p.move_to(s1.p0().x, s1.p0().y);
-          p.cubic_to(s1.p1().x, s1.p1().y, s1.p2().x, s1.p2().y, s1.pn().x,
-                     s1.pn().y);
-          m_ctx.stroke_path(p);
-        }
-        break;
+      {
+        m_ctx.set_stroke_style(BLRgba(1.f, 0.f, 0.f, 0.5f));
+        BLPath p;
+        p.move_to(s1.p0().x, s1.p0().y);
+        p.cubic_to(s1.p1().x, s1.p1().y, s1.p2().x, s1.p2().y, s1.pn().x,
+                   s1.pn().y);
+        m_ctx.stroke_path(p);
       }
-      case flbool::CurveCmd::COOKIE: {
-        auto [s0, s1] = flbool::Segment(fromPt, toPt).split_at(0.5);
-        m_ctx.set_stroke_style(BLRgba(0.f, 1.f, 1.f, 0.5f));
-        m_ctx.stroke_line(s0.m_p0.x, s0.m_p0.y, s0.m_p1.x, s0.m_p1.y);
-        m_ctx.set_stroke_style(BLRgba(0.f, 1.f, 0.f, 0.5f));
-        m_ctx.stroke_line(s1.m_p0.x, s1.m_p0.y, s1.m_p1.x, s1.m_p1.y);
-        break;
-      }
-      default:
-        break;
+    } else {
+      auto [s0, s1] = flbool::Segment(fromPt, toPt).split_at(0.5);
+      m_ctx.set_stroke_style(BLRgba(0.f, 0.f, 1.f, 0.5f));
+      m_ctx.stroke_line(s0.m_p0.x, s0.m_p0.y, s0.m_p1.x, s0.m_p1.y);
+      m_ctx.set_stroke_style(BLRgba(1.f, 0.f, 0.f, 0.5f));
+      m_ctx.stroke_line(s1.m_p0.x, s1.m_p0.y, s1.m_p1.x, s1.m_p1.y);
     }
   }
 

@@ -10,7 +10,6 @@
 #include <variant>
 
 #include "fl_bezier.h"
-#include "fl_curve_base_types.h"
 
 namespace flbool {
 
@@ -21,57 +20,20 @@ namespace flbool {
 /// Hint of how a Curve may be the same
 enum class CurveComp { e_DIFFERENT, e_SAME, e_REVERSED };
 
-/// Useful to differentiate no-op from line in CurveCtrl
+/// A line has no control points
 struct SegmentCmds {};
 
 /// Represents the internal control points of a curve (excluding endpoints).
-/// no-op       -- monostate
 /// For a line  -- nothing (SegmentCmds)
 /// For a quad  -- single control point
 /// For a cubic -- two control points
-/// PathCookie indicates a reference to a stored curve or sub-curve
 struct CurveCtrl {
-  using Details = std::variant<std::monostate,
-                               SegmentCmds,
-                               Bezier2::Cmds,
-                               Bezier3::Cmds,
-                               PathCookie>;
-
-  /// Helper to determine command type from variant state
-  ///
-  /// If other Detail options are added, this should be modified.
-  [[nodiscard]] CurveCmd type() const noexcept {
-    switch (m_details.index()) {
-      case 0:
-        return CurveCmd::NO_OP;
-      case 1:
-        return CurveCmd::LINE;
-      case 2:
-        return CurveCmd::QUAD;
-      case 3:
-        return CurveCmd::CUBIC;
-      case 4:
-        return CurveCmd::COOKIE;
-      default:
-        return CurveCmd::NO_OP;
-    }
-  }
-
-  // clang-format off
-  [[nodiscard]] bool is_noop() const noexcept { return std::holds_alternative<std::monostate>(m_details); }
-  [[nodiscard]] bool is_line() const noexcept { return std::holds_alternative<SegmentCmds>(m_details); }
-  [[nodiscard]] bool is_quad() const noexcept {  return std::holds_alternative<Bezier2::Cmds>(m_details); }
-  [[nodiscard]] bool is_cubic() const noexcept { return std::holds_alternative<Bezier3::Cmds>(m_details);  }
-  [[nodiscard]] bool is_cookie() const noexcept { return std::holds_alternative<PathCookie>(m_details);  }
-  // clang-format on
+  using Details = std::variant<SegmentCmds, Bezier2::Cmds, Bezier3::Cmds>;
 
   inline static CurveCtrl make_line() { return CurveCtrl{SegmentCmds{}}; }
   inline static CurveCtrl make_quad(Point c0) { return CurveCtrl{c0}; }
   inline static CurveCtrl make_cubic(Point c0, Point c1) {
     return CurveCtrl{Bezier3::Cmds{c0, c1}};
-  }
-  inline static CurveCtrl make_cookie(PathCookie &&cookie) {
-    return CurveCtrl{std::move(cookie)};
   }
 
   Details m_details;

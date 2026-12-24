@@ -114,21 +114,17 @@ struct Sides {
   std::vector<Side> mSides;  ///< Refer to `mEdges`
 };
 
-int pathIdOf(const PathGraph &g, EdgeId id) {
-  const auto *cookie =
-      std::get_if<PathCookie>(&g.edgeDataById(id).mCtrl.m_details);
-  FL_ASSERT(cookie);
-  return cookie ? cookie->m_path_id : -1;
-}
-
 /// Finds all sides, except for loops that come from a single path
-Sides findSides(const PathGraph &g) {
+Sides findSides(const CookieGraph &g) {
   const auto &lists = g.adjacencyLists();
+  auto pathIdOf = [&g](EdgeId id) {
+    return g.rawGraph().cookieById(id).m_path_id;
+  };
   auto isInsideSide = [&](NodeId node) {
     const auto incoming = lists.incomingEdges(node);
     const auto outgoing = lists.outgoingEdges(node);
     return incoming.size() == 1 && outgoing.size() == 1 &&
-           pathIdOf(g, incoming.front()) == pathIdOf(g, outgoing.front());
+           pathIdOf(incoming.front()) == pathIdOf(outgoing.front());
   };
 
   Sides result;
@@ -148,15 +144,16 @@ Sides findSides(const PathGraph &g) {
       to = edges[size_t(next)].mTo;
     }
     result.mSides.push_back(
-        {pathIdOf(g, id), from, to, std::span(result.mEdges).subspan(start)});
+        {pathIdOf(id), from, to, std::span(result.mEdges).subspan(start)});
   }
   return result;
 }
 
-std::vector<Point> pointsOf(const PathGraph &g, const Side &side) {
-  std::vector<Point> points{g.nodeById(side.mFrom).pt()};
+std::vector<Point> pointsOf(const CookieGraph &g, const Side &side) {
+  std::vector<Point> points{g.rawGraph().nodeById(side.mFrom).pt()};
   for (const EdgeId id : side.mEdges) {
-    points.push_back(g.nodeById(g.edgeById(id).mTo).pt());
+    const NodeId to = g.rawGraph().edgeById(id).mTo;
+    points.push_back(g.rawGraph().nodeById(to).pt());
   }
   return points;
 }
@@ -190,7 +187,7 @@ bool isRegion(const std::vector<Point> &a, const std::vector<Point> &b) {
   return area > 0;
 }
 
-bool isSliver(const PathGraph &g,
+bool isSliver(const CookieGraph &g,
               const Side &a,
               const Side &b,
               const Limits &limits) {
@@ -200,10 +197,8 @@ bool isSliver(const PathGraph &g,
   double maxWidth = limits.mMaxWidth;
   for (const auto &side : {a, b}) {
     for (const EdgeId id : side.mEdges) {
-      if (const auto *cookie =
-              std::get_if<PathCookie>(&g.edgeDataById(id).mCtrl.m_details)) {
-        maxWidth = std::min(maxWidth, limits.maxWidth(*cookie));
-      }
+      maxWidth =
+          std::min(maxWidth, limits.maxWidth(g.rawGraph().cookieById(id)));
     }
   }
 
@@ -219,7 +214,8 @@ bool isSliver(const PathGraph &g,
 
 /// Edges of all slivers. Both sides of a sliver go around it, so every node
 /// keeps as many edges in as out without them.
-std::vector<EdgeId> findSliverEdges(const PathGraph &g, const Limits &limits) {
+std::vector<EdgeId> findSliverEdges(const CookieGraph &g,
+                                    const Limits &limits) {
   auto [sideEdges, sides] = findSides(g);
   // To find the sides that go back from the end of another one
   std::ranges::sort(sides, {}, &Side::mFrom);
@@ -243,10 +239,10 @@ std::vector<EdgeId> findSliverEdges(const PathGraph &g, const Limits &limits) {
 
 }  // namespace
 
-PathGraph remove_slivers(PathGraph graph,
-                         const RawGraph &a,
-                         const RawGraph &b,
-                         const BooleanOptions &opts) {
+CookieGraph remove_slivers(CookieGraph graph,
+                           const RawGraph &a,
+                           const RawGraph &b,
+                           const BooleanOptions &opts) {
   const Limits limits{kMaxSliverWidthPixels * opts.m_snap_round_tolerance,
                       {findFigureSizes(a), findFigureSizes(b)},
                       opts.m_operator == BooleanOperator::Union};
@@ -258,19 +254,20 @@ PathGraph remove_slivers(PathGraph graph,
       return graph;
     }
 
-    std::vector<bool> isRemoved(graph.rawGraph().mEdges.size(), false);
+    const auto &all = graph.rawGraph();
+    std::vector<bool> isRemoved(all.mEdges.size(), false);
     for (const EdgeId id : slivers) {
       isRemoved[size_t(id)] = true;
     }
-    RawGraph rest;
-    rest.mNodes = graph.rawGraph().mNodes;
-    for (EdgeId id = 0; graph.rawGraph().mayHaveEdge(id); ++id) {
+    RawCookieGraph rest;
+    rest.mNodes = all.mNodes;
+    for (EdgeId id = 0; all.mayHaveEdge(id); ++id) {
       if (!isRemoved[size_t(id)]) {
-        const auto [from, to] = graph.edgeById(id);
-        rest.add_edge(from, to, graph.edgeDataById(id).mCtrl);
+        const auto [from, to] = all.edgeById(id);
+        rest.add_edge(from, to, all.cookieById(id));
       }
     }
-    graph = PathGraph(std::move(rest));
+    graph = CookieGraph(std::move(rest));
   }
 }
 

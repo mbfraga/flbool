@@ -28,7 +28,7 @@ EdgeStore create_edge_store(const RawGraph &a,
 /// Creates the edges of the result, with cookies instead of curves.
 ///
 /// @param[in] queue - see `StableSnapRound::create_sweep_event_queue`
-PathGraph sweep(const std::vector<StableSnapRound::SweepEvent> &queue,
-                const BooleanOptions &opts);
+CookieGraph sweep(const std::vector<StableSnapRound::SweepEvent> &queue,
+                  const BooleanOptions &opts);
 
 }  // namespace flbool

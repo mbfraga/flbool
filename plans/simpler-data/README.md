@@ -41,12 +41,12 @@ cookie for every edge between the sweep and stitching, and a line, quad or cubic
 everywhere else. So all code has to handle cases that can not happen, such as a
 cookie in `write_to_sink`, or a missing one in `pathIdOf` and `findPiece`.
 
-- [ ] Try separate edge data for the two, e.g. a graph that is a template on it, or
-      cookies in a vector next to the edges. `calculateAngles` only needs the nodes
-      for cookies.
-- [ ] Remove `NO_OP` and `COOKIE` if nothing needs them after that.
-- [ ] `type()` and then `get_if` checks the same thing twice, with a fallback that is
-      never used. Use one or the other.
+- [x] Separate edge data for the two: `RawGraph` has curves and `RawCookieGraph` has
+      cookies, with the nodes and edges in a common base. No template needed. It is
+      1.2% faster on average, about what the asserts of step 3 cost.
+- [x] Remove `NO_OP` and `COOKIE`. The whole `CurveCmd` went away.
+- [x] `type()` and then `get_if` checked the same thing twice, with a fallback that
+      was never used. Only `get_if` is left.
 
 ### 3. Lookups by id
 

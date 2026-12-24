@@ -49,51 +49,22 @@ void PathGraph::write_to_sink(IPathSink &sink) const {
     bool firstEdge = true;
 
     for (auto e : edgePath.mEdgeIds) {
-      if (const auto &edge = edgeById(e)) {
-        const auto &edgeData = edgeDataById(e);
-        if (firstEdge) {
-          auto startNode = nodeById(edge.mFrom);
-          auto startPt = startNode.pt();
-          sink.move_to(startPt.x, startPt.y);
-          firstEdge = false;
-        }
+      const auto &edge = edgeById(e);
+      if (firstEdge) {
+        const auto &from = nodeById(edge.mFrom).pt();
+        sink.move_to(from.x, from.y);
+        firstEdge = false;
+      }
 
-        auto to = nodeById(edge.mTo);
-        auto toPt = to.pt();
-
-        switch (edgeData.mCtrl.type()) {
-          case CurveCmd::LINE: {
-            sink.line_to(toPt.x, toPt.y);
-            break;
-          }
-          case CurveCmd::QUAD: {
-            if (auto c0 =
-                    std::get_if<Bezier2::Cmds>(&edgeData.mCtrl.m_details)) {
-              sink.quad_to(c0->x, c0->y, toPt.x, toPt.y);
-            } else {
-              sink.line_to(toPt.x, toPt.y);
-            }
-            break;
-          }
-          case CurveCmd::CUBIC: {
-            if (auto cmds =
-                    std::get_if<Bezier3::Cmds>(&edgeData.mCtrl.m_details)) {
-              sink.cubic_to(cmds->m_p0.x, cmds->m_p0.y, cmds->m_p1.x,
-                            cmds->m_p1.y, toPt.x, toPt.y);
-            } else {
-              sink.line_to(toPt.x, toPt.y);
-            }
-            break;
-          }
-          case CurveCmd::COOKIE: {
-            // remove -- only for debug
-            sink.line_to(toPt.x, toPt.y);
-            break;
-          }
-          default: {
-            break;
-          }
-        }
+      const auto &details = edgeDataById(e).mCtrl.m_details;
+      const auto &to = nodeById(edge.mTo).pt();
+      if (const auto *quad = std::get_if<Bezier2::Cmds>(&details)) {
+        sink.quad_to(quad->x, quad->y, to.x, to.y);
+      } else if (const auto *cubic = std::get_if<Bezier3::Cmds>(&details)) {
+        sink.cubic_to(cubic->m_p0.x, cubic->m_p0.y, cubic->m_p1.x,
+                      cubic->m_p1.y, to.x, to.y);
+      } else {
+        sink.line_to(to.x, to.y);
       }
     }
 

@@ -141,10 +141,10 @@ bool RawGraph::is_within(double limit) const {
   return true;
 }
 
-AdjacencyLists::AdjacencyLists(const RawGraph &graph)
+AdjacencyLists::AdjacencyLists(const GraphBase &graph)
     : mIncoming(graph, &Edge::mTo), mOutgoing(graph, &Edge::mFrom) {}
 
-AdjacencyLists::Lists::Lists(const RawGraph &graph, NodeId Edge::*node)
+AdjacencyLists::Lists::Lists(const GraphBase &graph, NodeId Edge::*node)
     : mStarts(graph.mNodes.size() + 1, 0) {
   // Count the edges of each node, and add them up to where its list ends
   size_t count = 0;

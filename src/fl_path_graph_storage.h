@@ -12,6 +12,7 @@
 
 #include "fl_assert.h"
 #include "fl_curve.h"
+#include "fl_curve_base_types.h"
 #include "fl_geometry.h"
 
 #include "../include/flbool/fl_path_source.h"
@@ -50,12 +51,8 @@ struct EdgeData {
   CurveCtrl mCtrl;
 };
 
-struct RawGraph {
-  [[nodiscard]] static RawGraph build_from_source(const IPathSource &source);
-
-  /// Whether no coordinate is NaN or further than `limit` from 0
-  [[nodiscard]] bool is_within(double limit) const;
-
+/// Nodes and edges, without what the edges look like
+struct GraphBase {
   [[nodiscard]] bool mayHaveNode(NodeId id) const {
     return id >= 0 && size_t(id) < mNodes.size();
   }
@@ -73,14 +70,25 @@ struct RawGraph {
     return mEdges[size_t(id)];
   }
 
-  [[nodiscard]] const EdgeData &edgeDataById(EdgeId id) const {
-    FL_ASSERT(mayHaveEdge(id));
-    return mEdgeData[size_t(id)];
-  }
-
   NodeId add_node(Point pt) {
     mNodes.push_back({pt});
     return int(mNodes.size()) - 1;
+  }
+
+  std::vector<Node> mNodes;
+  std::vector<Edge> mEdges;
+};
+
+/// Graph of a path, where every edge is a curve
+struct RawGraph : GraphBase {
+  [[nodiscard]] static RawGraph build_from_source(const IPathSource &source);
+
+  /// Whether no coordinate is NaN or further than `limit` from 0
+  [[nodiscard]] bool is_within(double limit) const;
+
+  [[nodiscard]] const EdgeData &edgeDataById(EdgeId id) const {
+    FL_ASSERT(mayHaveEdge(id));
+    return mEdgeData[size_t(id)];
   }
 
   EdgeId add_edge(NodeId from, NodeId to, CurveCtrl ctrl) {
@@ -89,9 +97,24 @@ struct RawGraph {
     return int(mEdges.size()) - 1;
   }
 
-  std::vector<Node> mNodes;
-  std::vector<Edge> mEdges;
   std::vector<EdgeData> mEdgeData;
+};
+
+/// Graph between the sweep and stitching, where every edge refers to a part of
+/// an original curve
+struct RawCookieGraph : GraphBase {
+  [[nodiscard]] const PathCookie &cookieById(EdgeId id) const {
+    FL_ASSERT(mayHaveEdge(id));
+    return mCookies[size_t(id)];
+  }
+
+  EdgeId add_edge(NodeId from, NodeId to, const PathCookie &cookie) {
+    mEdges.push_back(Edge{from, to});
+    mCookies.push_back(cookie);
+    return int(mEdges.size()) - 1;
+  }
+
+  std::vector<PathCookie> mCookies;
 };
 
 /// Incoming and outgoing edges of every node, in the order of the graph.
@@ -100,7 +123,7 @@ struct RawGraph {
 class AdjacencyLists {
  public:
   AdjacencyLists() = default;
-  explicit AdjacencyLists(const RawGraph &graph);
+  explicit AdjacencyLists(const GraphBase &graph);
 
   [[nodiscard]] std::span<const EdgeId> incomingEdges(NodeId id) const {
     return mIncoming.edgesOf(id);
@@ -113,7 +136,7 @@ class AdjacencyLists {
   struct Lists {
     Lists() = default;
     /// @param[in] node - which node of an edge has it in its list
-    Lists(const RawGraph &graph, NodeId Edge::*node);
+    Lists(const GraphBase &graph, NodeId Edge::*node);
 
     [[nodiscard]] std::span<const EdgeId> edgesOf(NodeId id) const {
       if (id < 0 || size_t(id) + 1 >= mStarts.size()) {

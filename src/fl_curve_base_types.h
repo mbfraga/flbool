@@ -14,8 +14,6 @@ namespace flbool {
 
 enum class PathCmd { MOVE_TO, QUAD_TO };
 
-enum class CurveCmd { NO_OP, LINE, QUAD, CUBIC, COOKIE };
-
 struct TimeRange {
   double t0 = 0.0;
   double t1 = 1.0;

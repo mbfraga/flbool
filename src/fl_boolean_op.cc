@@ -184,8 +184,8 @@ EdgeStore create_edge_store(const RawGraph &a,
   return EdgeStore(std::move(container), std::move(lvl1_segments));
 }
 
-PathGraph sweep(const std::vector<StableSnapRound::SweepEvent> &queue,
-                const BooleanOptions &opts) {
+CookieGraph sweep(const std::vector<StableSnapRound::SweepEvent> &queue,
+                  const BooleanOptions &opts) {
   /// Left event, along with the index of its point
   struct LeftEvent {
     const StableSnapRound::SweepEvent *m_event = nullptr;
@@ -195,7 +195,7 @@ PathGraph sweep(const std::vector<StableSnapRound::SweepEvent> &queue,
   // By key, which both events of a segment share. Keys start at 1.
   std::vector<LeftEvent> leftEvents(queue.size() / 2 + 1);
   SweepStatus status;
-  RawGraph graph;
+  RawCookieGraph graph;
 
   // Events are sorted by point and on the snap rounding grid, so events at the
   // same point are consecutive. Points are numbered in that order, and only get
@@ -250,12 +250,10 @@ PathGraph sweep(const std::vector<StableSnapRound::SweepEvent> &queue,
         cookie.m_reverse = segment.m_original_is_reverse;
 
         if (inc) {
-          graph.add_edge(fromId, toId,
-                         CurveCtrl::make_cookie(std::move(cookie)));
+          graph.add_edge(fromId, toId, cookie);
         } else {
           cookie.m_reverse = !cookie.m_reverse;
-          graph.add_edge(toId, fromId,
-                         CurveCtrl::make_cookie(std::move(cookie)));
+          graph.add_edge(toId, fromId, cookie);
         }
       }
 
@@ -264,7 +262,7 @@ PathGraph sweep(const std::vector<StableSnapRound::SweepEvent> &queue,
     }
   }
 
-  return PathGraph(std::move(graph));
+  return CookieGraph(std::move(graph));
 }
 
 RawGraph boolean_op(const RawGraph &a,
