@@ -180,9 +180,21 @@ results in those rare cases.
 
 ### 6. Many paths
 
-- [ ] `boolean_op` combines paths one by one, so the first is processed again for each
-      of the others. For union, combining them in pairs should help. Not measured,
-      and it can change results, as points are rounded in another order.
+Deferred until there is a real use with many paths.
+
+`boolean_op` combines paths one by one, so the first is processed again for each of
+the others. For union, combining them in pairs should help. The gain is probably
+modest: `paths/30` takes 4.2 times as long as `paths/10`, where linear would be about
+3 times.
+
+- It can change results, as points are rounded in another order. They should not get
+  worse, since each path goes through fewer operations.
+- `m_winding_opA` is only for the first path, so pairs of the others need
+  `m_winding_opB` for both.
+- Not as an option: callers can not tell which one they need, and both would have to be
+  tested. They can already combine paths in pairs themselves.
+- A single sweep over all paths would round only once, but is a much larger change, as
+  the code assumes two paths.
 
 ## Results
 
