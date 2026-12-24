@@ -16,6 +16,9 @@ Where two outlines almost overlap, results come out in many pieces. Measured at
 
 Numbers are segments. 4 to 8 would be right for the first two columns.
 
+**Now** (steps 1 to 3 are done) the first two columns are 4, except for a union of
+8 if rotated by 30 degrees. The last column is empty for every row.
+
 These numbers are noisy, as they depend on how coordinates round. The conformance
 case `circle-rotated-onto-itself` is also a rotation by 30 degrees, with input
 rounded to 10 digits, and has 152 for the union. Its variants have 112 to 156.
@@ -75,11 +78,11 @@ Each is useful by itself and can be a separate commit.
 - [x] Time of the benchmarks, in microseconds per union (pixel size 1). To compare
       with, run them on the same machine: `test_flbool -ns -tc='*two*'`
 
-      | Two circles of radius 300 | Before | Step 2 |
-      |---------------------------|-------:|-------:|
-      | Equal                     |    166 |    180 |
-      | Almost equal (new)        |    208 |    247 |
-      | Partially overlapping     |     37 |     39 |
+      | Two circles of radius 300 | Before | Step 2 | Step 3 |
+      |---------------------------|-------:|-------:|-------:|
+      | Equal                     |    165 |    180 |    181 |
+      | Almost equal (new)        |    208 |    246 |    250 |
+      | Partially overlapping     |     37 |     39 |     40 |
 
 ### 2. Join pieces along one original curve
 
@@ -108,20 +111,36 @@ table, and all existing tests and conformance cases still pass.
 
 ### 3. Remove slivers
 
-- [ ] Before joining, find loops of two chains between the same two nodes, one
+- [x] Before joining, find loops of two chains between the same two nodes, one
       from each operand, that are closer than the tolerance everywhere.
-- [ ] Remove both chains. Every node keeps as many edges in as out, so figures stay
+- [x] Remove both chains. Every node keeps as many edges in as out, so figures stay
       closed. Nodes that are left with one of each can then be joined by step 2.
-- [ ] Never remove a loop that comes from a single operand: that is a thin shape
+- [x] Never remove a loop that comes from a single operand: that is a thin shape
       someone drew.
 
-Done when `circle-rotated-onto-itself` is no longer messy, so `--strict` passes,
-and every xor of the first table is empty (with a tolerance of 4 pixels).
+- [x] The width is also at most 1/16 of the size of the figures that a sliver comes
+      from. Without that, small shapes disappear, even from a union.
+- [x] A union only loses gaps, never regions. Otherwise the union of two thin strips
+      could be a sliver as a whole, as their size says nothing about their width.
+- [x] `m_remove_slivers` turns this off.
+- [x] The conformance runner scaled `m_flatten_tolerance`, which is relative to the
+      snap rounding already. For cases scaled by 1000 it was 10 pixels instead of
+      0.1, so edges were too far from straight to compare them.
+- note: a sliver is only found if it has one side from each path. If the outlines
+  also touch without crossing, the sides alternate more often, and it is kept.
+  Seen once, for the xor of a polygon and one moved by a pixel.
+- note: a rim between outlines that never touch is kept, however thin it is.
+
+Done: `circle-rotated-onto-itself` is no longer messy, `--strict` passes, and every
+xor of the first table is empty.
 
 ### 4. Only if needed: agree on shared curves before the sweep
 
 Recognise that a curve is a part of another one, and turn both into the same
 quads. Then the outlines are equal, and there is nothing to repair afterwards.
+
+Not needed so far: repairing takes at most 20% of the time in the benchmarks, and
+no artifacts showed up in 26,000 random pairs.
 
 Not first, as it only helps with exact parts of a curve. Rotated and moved shapes
 still need steps 2 and 3, which also handle exact parts according to the estimate.

@@ -237,8 +237,7 @@ void checkSameOutline(const TestPath &a, const TestPath &b, bool slivers) {
 
 } // namespace
 
-// The limits are well above the counts at the time of writing, which are noisy.
-// Lower them when stitching gets better.
+// The limits are a bit above the counts at the time of writing, which are noisy.
 TEST_CASE("[stitching] number of pieces if shapes almost overlap") {
   for (const auto &[name, shape] : shapes()) {
     CAPTURE(name);
@@ -248,22 +247,22 @@ TEST_CASE("[stitching] number of pieces if shapes almost overlap") {
       checkCounts(shape, split(shape, 0.5), {10, 0});
     }
     SUBCASE("split elsewhere") {
-      checkCounts(shape, split(shape, 0.3), {12, 180});
+      checkCounts(shape, split(shape, 0.3), {12, 0});
     }
     SUBCASE("both split") {
-      checkCounts(split(shape, 0.3), split(shape, 0.6), {12, 110});
+      checkCounts(split(shape, 0.3), split(shape, 0.6), {12, 0});
     }
     SUBCASE("moved by much less than a pixel") {
-      checkCounts(shape, moved(shape, 1e-4, 0), {6, 10});
+      checkCounts(shape, moved(shape, 1e-4, 0), {6, 0});
     }
     SUBCASE("moved by less than a pixel") {
-      checkCounts(shape, moved(shape, 1e-3, 0), {6, 30});
+      checkCounts(shape, moved(shape, 1e-3, 0), {6, 0});
     }
     SUBCASE("moved by a pixel") {
-      checkCounts(shape, moved(shape, 1e-2, 0), {6, 380});
+      checkCounts(shape, moved(shape, 1e-2, 0), {6, 1});
     }
     SUBCASE("moved by a few pixels") {
-      checkCounts(shape, moved(shape, 0.05, 0), {12, 60});
+      checkCounts(shape, moved(shape, 0.05, 0), {12, 6});
     }
   }
 }
@@ -272,7 +271,7 @@ TEST_CASE("[stitching] number of pieces of a circle and a rotated one") {
   const auto shape = circle(0, 0, 80);
   for (double degrees : {1.0, 5.0, 30.0, 45.0}) {
     CAPTURE(degrees);
-    checkCounts(shape, rotated(shape, degrees), {12, 220});
+    checkCounts(shape, rotated(shape, degrees), {12, 0});
   }
 }
 
@@ -364,6 +363,63 @@ TEST_CASE("[stitching] thin shapes are kept") {
       CHECK(isNear(lines, {0, 0}, 5));
       CHECK(isNear(lines, {100, 0}, 5));
     }
+  }
+}
+
+TEST_CASE("[stitching] slivers are only removed if asked to") {
+  // Two crescents, each up to 0.03 wide
+  const auto a = circle(100, 100, 80);
+  const auto b = moved(a, 0.03, 0);
+  BooleanOptions opts;
+  opts.m_operator = BooleanOperator::Exclusion;
+
+  TestPath result;
+  REQUIRE(boolean_op({&a, &b}, opts, &result) == 0);
+  CHECK(result.cmds.empty());
+
+  opts.m_remove_slivers = false;
+  REQUIRE(boolean_op({&a, &b}, opts, &result) == 0);
+  const double expectedArea = 4 * 80 * 0.03;
+  CHECK(std::abs(area(flatten(result)) - expectedArea) < 0.2 * expectedArea);
+}
+
+TEST_CASE("[stitching] small or thin shapes are not slivers") {
+  BooleanOptions keepAll;
+  keepAll.m_remove_slivers = false;
+
+  // Whether removing slivers leaves the area as it is
+  auto isKept = [&](const TestPath &a, const TestPath &b, BooleanOperator op) {
+    TestPath expected;
+    keepAll.m_operator = op;
+    REQUIRE(boolean_op({&a, &b}, keepAll, &expected) == 0);
+    const double expectedArea = area(flatten(expected));
+    REQUIRE(expectedArea > 0);
+    return std::abs(area(flatten(run(a, b, op))) - expectedArea) <
+           1e-6 * expectedArea;
+  };
+
+  SUBCASE("small squares") {
+    // From 2 pixels, also if there are large figures in the same path
+    for (const double size : {0.02, 0.03, 0.04, 0.05, 0.06, 0.1, 0.5}) {
+      CAPTURE(size);
+      const auto a = rect(10, 10, size, size);
+      const auto b = moved(a, size / 2, size / 2);
+      auto withLarge = rect(100, 100, 50, 50);
+      withLarge.cmds.insert(withLarge.cmds.end(), a.cmds.begin(), a.cmds.end());
+      for (auto op : kOperators) {
+        CAPTURE(int(op));
+        CHECK(isKept(a, b, op));
+        CHECK(isKept(withLarge, b, op));
+        CHECK(isKept(b, withLarge, op));
+      }
+    }
+  }
+  SUBCASE("union of thin strips") {
+    // The size of these is large, but the whole union is thin
+    const auto a = rect(10, 10, 50, 0.03);
+    const auto b = moved(a, 0.01, 0.01);
+    CHECK(isKept(a, b, BooleanOperator::Union));
+    CHECK(isKept(b, a, BooleanOperator::Union));
   }
 }
 

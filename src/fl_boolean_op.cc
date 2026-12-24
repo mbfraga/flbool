@@ -20,6 +20,7 @@
 #include "fl_geometry.h"
 #include "fl_path_graph.h"
 #include "fl_path_graph_cookie_util.h"
+#include "fl_path_graph_slivers.h"
 #include "fl_path_graph_storage.h"
 #include "fl_stable_snap_round.h"
 
@@ -269,6 +270,9 @@ RawGraph boolean_op(const RawGraph &a, const RawGraph &b,
     }
   }
 
+  if (opts.m_stitch && opts.m_remove_slivers) {
+    graph = remove_slivers(std::move(graph), a, b, opts);
+  }
   return PathGraphCookieUtil::replaceCookies(graph, *edgeStore, opts.m_stitch,
                                              opts.m_snap_round_tolerance);
 }

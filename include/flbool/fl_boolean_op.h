@@ -61,9 +61,9 @@ namespace flbool {
 /// the future.
 ///
 /// Some cases are slightly worse than what is found in figma, but they are
-/// somewhat pathological. Namely, very similar paths that have opposite winding
-/// will sometimes cause many intersections instead of a single path. This
-/// is a rare thing, and in many cases it is handled OK.
+/// somewhat pathological. Namely, a path with outlines that almost overlap each
+/// other can come out in many pieces. Between two paths this is cleaned up, see
+/// `BooleanOptions::m_remove_slivers`.
 ///
 /// Performance
 ///
@@ -80,8 +80,7 @@ namespace flbool {
 ///
 /// PathGraph pathfinding code could use some love.
 ///
-/// Stitching via cookies is currently a bit limited. Some cases are explained above.
-/// Some aspects are also not particularly efficient.
+/// Stitching via cookies is currently a bit limited, see above.
 ///
 /// I want to remove unnecessary code, remove as much temporary data as possible.
 ///

@@ -1,7 +1,7 @@
 # TODO
 
 - [ ] Edge store: see the TODOs in `src/fl_edge_store.h` and `src/fl_edge_store.cc`
-- [ ] Better stitching
+- [x] Better stitching, see `plans/stitching.md` for what is left
 - [ ] Better error handling
 - [ ] Calculate monotonic quad to monotonic quad intersections without flattening
       (requires more refactoring)

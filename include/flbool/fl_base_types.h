@@ -71,6 +71,14 @@ struct BooleanOptions {
   double m_split_quad_tolerance = 100;
 
   bool m_stitch = true; ///< Set to false to prevent stitching of final result
+
+  /// Removes regions and gaps between the two paths that are thinner than 4
+  /// times `m_snap_round_tolerance`, or than 1/16 of the size of a figure they
+  /// come from if that is less. They are usually left over from outlines that
+  /// almost overlap, but real ones are lost too: thin overlaps of an
+  /// intersection, thin rims of a difference or exclusion, and thin gaps of any
+  /// operation. A union never loses regions. Only if `m_stitch` is set.
+  bool m_remove_slivers = true;
 };
 
 } // namespace flbool

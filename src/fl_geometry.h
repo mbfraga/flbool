@@ -9,6 +9,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <tuple>
@@ -244,6 +245,15 @@ length_squared_between_points(double x0, double y0, double x1, double y1) {
 /// Returns the squared length between points
 [[nodiscard]] inline double length_squared_between_points(Point p0, Point p1) {
   return length_squared_between_points(p0.x, p0.y, p1.x, p1.y);
+}
+
+/// Returns the squared distance between a point and the closest one on a segment
+[[nodiscard]] inline double distance_squared_to_segment(Point p, Point p0,
+                                                        Point p1) {
+  const auto v = p1 - p0;
+  const double lengthSq = length_squared(v);
+  const double t = lengthSq > 0 ? dot_product(p - p0, v) / lengthSq : 0.0;
+  return length_squared_between_points(p, lerp(p0, p1, std::clamp(t, 0.0, 1.0)));
 }
 
 /// Returns reflection of a point across a mirror point.
