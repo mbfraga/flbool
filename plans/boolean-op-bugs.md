@@ -175,8 +175,25 @@ flatten tolerance of 0.1:
 | 200 short quads, 1000 units wide           |          112 |        52 |          192 |       130 |
 | 20 cubics                                  |          4.1 |       3.1 |          7.6 |       6.7 |
 
-What is left for large polygons: mostly the steps after the queue (sweep, graph
-and stitching).
+Then the sweep in `boolean_op`, again with identical output. Stitching and
+writing were never the problem: 3 ms at most in these cases. Each event moved
+whole events around in the status, and right events searched it linearly.
+`SweepStatus` sorts pointers, finds segments with a binary search and keeps the
+windings in separate arrays. In ms:
+
+| Random paths (500 units wide unless noted) | Sweep before | Sweep now | Union before | Union now |
+|--------------------------------------------|-------------:|----------:|-------------:|----------:|
+| Polygon, 150                               |          4.4 |       2.6 |           10 |       8.5 |
+| Polygon, 300                               |           28 |        12 |           52 |        37 |
+| Polygon, 600                               |          200 |        60 |          317 |       176 |
+| Polygon, 1200                              |         1621 |       316 |         2106 |       803 |
+| Polygon, 5000 short edges, 1000 units wide |          9.6 |       6.0 |           25 |        22 |
+| 37 quads, 200 units wide                   |          2.2 |       1.7 |          8.2 |       7.8 |
+| 200 short quads, 1000 units wide           |          5.1 |       5.0 |           22 |        22 |
+
+What is left for large polygons: mostly the queue again (420 ms with 1200
+points). Half of that is the final sort, which moves 88 byte events (2.7 million
+of them). Sorting small keys or indices instead may help, not tried.
 
 - [x] `m_flatten_tolerance` is in snap rounding pixels, unlike the simplify and
       split tolerances. So the default of 0.01 was 1e-4 units, far finer than the

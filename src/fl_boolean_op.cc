@@ -8,6 +8,9 @@
 #include "fl_boolean_op_priv.h"
 
 #include <algorithm>
+#include <cstddef>
+#include <utility>
+#include <vector>
 
 #include "fl_edge_store.h"
 #include "fl_geometry.h"
@@ -116,56 +119,105 @@ is_inc_out_boolean(bool ina0, bool ina1, bool inb0, bool inb1,
   return {inc, out};
 }
 
-template <typename SweepEventT>
-static std::pair<bool, bool> is_inc_out(const SweepEventT &ev,
-                                        const BooleanOptions &opts,
-                                        std::vector<SweepEventT> &statusQueue) {
-  if (ev.m_winding == 0) {
-    // Quickly reject inactive segments
-    return {false, false};
+/// Segments that cross the sweep line, sorted along it.
+///
+/// Every event shifts part of the status and right events sum the windings
+/// after their segment. So only pointers are sorted, and windings are kept in
+/// separate arrays that are fast to sum.
+class SweepStatus {
+public:
+  using SweepEvent = StableSnapRound::SweepEvent;
+
+  /// Adds a left event, which has to outlive the status
+  void insert(const SweepEvent &left) {
+    const auto it =
+        std::upper_bound(m_events.begin(), m_events.end(), &left, is_before);
+    const auto offset = it - m_events.begin();
+    const bool isA = left.m_data.m_cookie.m_path_id == 0;
+
+    m_events.insert(it, &left);
+    m_windings_a.insert(m_windings_a.begin() + offset,
+                        isA ? left.m_winding : 0);
+    m_windings_b.insert(m_windings_b.begin() + offset,
+                        isA ? 0 : left.m_winding);
   }
 
-  auto wa0 = 0;
-  auto wa1 = 0;
-  auto wb0 = 0;
-  auto wb1 = 0;
-
-  auto isDone = false;
-
-  // Iterate backwards (substract windings)
-  for (auto it = statusQueue.rbegin(); it != statusQueue.rend(); ++it) {
-    auto &status = *it;
-    if (status.event_segment_equals(ev)) {
-      if (status.m_data.m_cookie.m_path_id == 0) {
-        wa0 -= status.m_winding;
-      } else {
-        wb0 -= status.m_winding;
-      }
-
-      it->m_winding = 0;
-      isDone = true;
-
-    } else if (!isDone) {
-      // Sum all previous windings
-      if (status.m_data.m_cookie.m_path_id == 0) {
-        wa1 -= status.m_winding;
-      } else {
-        wb1 -= status.m_winding;
-      }
-    } else {
-      break;
+  /// Index of the first segment equal to `left`, or -1 if there is none.
+  ///
+  /// It can come from another left event if segments overlap.
+  [[nodiscard]] std::ptrdiff_t find(const SweepEvent &left) const {
+    auto it =
+        std::lower_bound(m_events.begin(), m_events.end(), &left, is_before);
+    if (it == m_events.end() || !(*it)->event_segment_equals(left)) {
+      // Only if numerical errors make the order inconsistent
+      it = std::find_if(m_events.begin(), m_events.end(),
+                        [&left](const SweepEvent *ev) {
+                          return ev->event_segment_equals(left);
+                        });
     }
+    return it == m_events.end() ? -1 : it - m_events.begin();
   }
 
-  // Add previous to current winding
-  wa0 += wa1;
-  wb0 += wb1;
+  [[nodiscard]] const SweepEvent &event_at(std::ptrdiff_t index) const {
+    return *m_events[size_t(index)];
+  }
 
-  const auto [ina0, ina1] = is_in_winding(wa0, wa1, opts.m_winding_opA);
-  const auto [inb0, inb1] = is_in_winding(wb0, wb1, opts.m_winding_opB);
+  void erase(std::ptrdiff_t index) {
+    m_events.erase(m_events.begin() + index);
+    m_windings_a.erase(m_windings_a.begin() + index);
+    m_windings_b.erase(m_windings_b.begin() + index);
+  }
 
-  return is_inc_out_boolean(ina0, ina1, inb0, inb1, opts.m_operator);
-}
+  /// Whether the result has the segment at `index` as an incoming or
+  /// outgoing edge.
+  ///
+  /// `index` has to be the first of its equal segments. They are handled as
+  /// one, so their windings are reset and the others are not added again.
+  std::pair<bool, bool> take_inc_out(std::ptrdiff_t index,
+                                     const BooleanOptions &opts) {
+    const auto first = size_t(index);
+    if (m_windings_a[first] == 0 && m_windings_b[first] == 0) {
+      // Quickly reject inactive segments
+      return {false, false};
+    }
+
+    auto last = first + 1;
+    while (last < m_events.size() &&
+           m_events[last]->event_segment_equals(*m_events[first])) {
+      ++last;
+    }
+
+    // Subtract the windings of everything after the segments, and then those of
+    // the segments as well
+    int wa1 = 0;
+    int wb1 = 0;
+    for (size_t i = last; i < m_events.size(); ++i) {
+      wa1 -= m_windings_a[i];
+      wb1 -= m_windings_b[i];
+    }
+
+    int wa0 = wa1;
+    int wb0 = wb1;
+    for (size_t i = first; i < last; ++i) {
+      wa0 -= std::exchange(m_windings_a[i], 0);
+      wb0 -= std::exchange(m_windings_b[i], 0);
+    }
+
+    const auto [ina0, ina1] = is_in_winding(wa0, wa1, opts.m_winding_opA);
+    const auto [inb0, inb1] = is_in_winding(wb0, wb1, opts.m_winding_opB);
+
+    return is_inc_out_boolean(ina0, ina1, inb0, inb1, opts.m_operator);
+  }
+
+private:
+  static bool is_before(const SweepEvent *a, const SweepEvent *b) {
+    return SweepEvent::StatusCompare{}(*a, *b);
+  }
+
+  std::vector<const SweepEvent *> m_events;
+  std::vector<int> m_windings_a; ///< 0 for segments of path B
+  std::vector<int> m_windings_b; ///< 0 for segments of path A
+};
 
 } // namespace priv
 
@@ -194,11 +246,14 @@ RawGraph boolean_op(const RawGraph &a, const RawGraph &b,
   auto queue = StableSnapRound::create_sweep_event_queue(*edgeStore, prec);
 
   /// Left event, along with the index of its point
-  struct ActiveEvent : StableSnapRound::SweepEvent {
-    int m_point_index;
+  struct LeftEvent {
+    const StableSnapRound::SweepEvent *m_event = nullptr;
+    int m_point_index = -1;
   };
 
-  std::vector<ActiveEvent> status;
+  // By key, which both events of a segment share. Keys start at 1.
+  std::vector<LeftEvent> leftEvents(queue.size() / 2 + 1);
+  priv::SweepStatus status;
   PathGraph graph;
 
   // Events are sorted by point and on the snap rounding grid, so events at the
@@ -226,34 +281,26 @@ RawGraph boolean_op(const RawGraph &a, const RawGraph &b,
       const int pointIndex = int(pointNodes.size()) - 1;
 
       if (qev.m_left) {
-        // Status is always sorted, so only the place of the new event is needed
-        const ActiveEvent active{qev, pointIndex};
-        status.insert(
-            std::ranges::upper_bound(
-                status, active, StableSnapRound::SweepEvent::StatusCompare{}),
-            active);
+        leftEvents[size_t(qev.key())] = {&qev, pointIndex};
+        status.insert(qev);
       } else {
-        // Find the left status
-        auto indexF = std::ranges::find_if(
-            status, [&qev](const StableSnapRound::SweepEvent &a) -> bool {
-              return a.orig_segment_equals(qev); //< why no key compare here?
-            });
+        const auto *left = leftEvents[size_t(qev.key())].m_event;
+        const auto statusIndex = left ? status.find(*left) : -1;
 
-        if (indexF == status.end()) {
+        if (statusIndex < 0) {
           FL_ASSERT(false);
           continue;
         }
 
-        const auto &index = *indexF;
+        const auto &index = status.event_at(statusIndex);
 
         // Add region according to winding rule
 
-        const auto [inc, out] = priv::is_inc_out(index, opts, status);
+        const auto [inc, out] = status.take_inc_out(statusIndex, opts);
 
         if (inc || out) {
-          [[maybe_unused]] auto const ref = qev.m_data;
-
-          const NodeId fromId = nodeAt(index.m_point_index, index.event_p0());
+          const int fromIndex = leftEvents[size_t(index.key())].m_point_index;
+          const NodeId fromId = nodeAt(fromIndex, index.event_p0());
           const NodeId toId = nodeAt(pointIndex, index.event_p1());
 
           FL_ASSERT(fromId >= 0);
@@ -273,7 +320,7 @@ RawGraph boolean_op(const RawGraph &a, const RawGraph &b,
         }
 
         // Finally remove the event
-        status.erase(indexF);
+        status.erase(statusIndex);
       }
     }
   }
