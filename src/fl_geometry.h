@@ -197,9 +197,24 @@ static inline Point& operator/=(Point& a, const Point& b) noexcept { a.reset(a.x
   return epsilon_equals(a.x, b.x, eps) && epsilon_equals(a.y, b.y, eps);
 }
 
-/// Epsilon equality
+/// Offset of the snap rounding pixels, so that pixel (x, y) is centered on
+/// (x - kPixelShift.x, y - kPixelShift.y).
+///
+/// Edges between points on the grid often pass exactly through the corner of
+/// four pixels. Without the offset they would touch all four, in no particular
+/// order. The components differ so that diagonals do not hit the corners either.
+inline constexpr struct {
+  double x = 1e-6;
+  double y = 0.618e-6;
+} kPixelShift;
+
+/// Max distance, per axis, between a point and the pixel it rounds to
+inline constexpr double kPixelReach = 0.5 + 1e-6;
+
+/// Rounds to the snap rounding pixel that contains the point
 [[nodiscard]] inline Point round(const Point &a) {
-  return {std::round(a.x), std::round(a.y)};
+  return {std::floor(a.x + 0.5 + kPixelShift.x),
+          std::floor(a.y + 0.5 + kPixelShift.y)};
 }
 
 /// Performs lerp on each dimension between points

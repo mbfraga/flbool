@@ -317,7 +317,8 @@ static std::vector<Point> create_intersections(double flatten_tolerance,
     std::vector<Rect> bounds;
     bounds.reserve(edgeStore.level1_segments().size());
     for (const auto &s : edgeStore.level1_segments()) {
-      bounds.push_back(s.mSegment.bounds().adjusted(-0.5, -0.5, 0.5, 0.5));
+      bounds.push_back(s.mSegment.bounds().adjusted(-kPixelReach, -kPixelReach,
+                                                    kPixelReach, kPixelReach));
     }
 
     // Super inefficient. There should be a smarter way to not go over all
@@ -355,7 +356,10 @@ static std::vector<Point> create_intersections(double flatten_tolerance,
 
 static inline std::optional<std::pair<double, double>>
 intersect_segment_with_pixel(const Point &p0, const Point &p1, const Point &p) {
-  const double bounds[2][2] = {{p.x - 0.5, p.x + 0.5}, {p.y - 0.5, p.y + 0.5}};
+  // Has to match `round`
+  const double cx = p.x - kPixelShift.x;
+  const double cy = p.y - kPixelShift.y;
+  const double bounds[2][2] = {{cx - 0.5, cx + 0.5}, {cy - 0.5, cy + 0.5}};
   const double origin[2] = {p0.x, p0.y};
   const double delta[2] = {p1.x - p0.x, p1.y - p0.y};
 
@@ -593,7 +597,8 @@ static int process_segment(int localCount, const Segment &urSeg,
     std::vector<std::pair<double, Point>> splits;
 
     // 1. Optimized Search for existing Magnets
-    auto bb = urSeg.bounds().adjusted(-0.5, -0.5, 0.5, 0.5);
+    auto bb = urSeg.bounds().adjusted(-kPixelReach, -kPixelReach, kPixelReach,
+                                      kPixelReach);
     auto it = std::lower_bound(
         pixelSet.m_magnets.begin(), pixelSet.m_magnets.end(), bb.left(),
         [](const PointI &p, double x) { return p.x < x; });

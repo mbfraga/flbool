@@ -116,8 +116,15 @@ by switching back to the old all-active-pairs loop.
     itself, furthest one first, if they would change sides or land on it.
   - Magnets had a related problem: a segment that grazes a magnet's pixel could be
     rounded to the pixel next to it. They are now split at the magnet itself.
-  - Rounded segments can still cross in very crowded cases (20-point polygons on
-    a 30x30 grid). No wrong output was seen from that.
+- [x] Rounded segments could still cross in very crowded cases (20-point polygons
+      on a 30x30 grid: 83 of 1000 pairs).
+  - It did cause wrong output, but too little for the probe: slivers of up to
+    0.17% of the area, and open figures in 46 of the 1000 pairs.
+  - Cause: an edge through the corner of four pixels touched all of them, in
+    arbitrary order, so two edges could each connect a different diagonal.
+  - Done: pixels are offset by about 1e-6 of a pixel (`kPixelShift`), in rounding
+    and in the pixel test, so edges between grid points miss the corners. Now 0
+    crossings and 0 open figures. Covered by `snap_round_segments.t.cc`.
 - [x] `fl_boolean_op.cc:210, 220`: linear point lookup and a full status sort per
       event. This dominates dense inputs: most of the 1.2 s in the case under 1.
   - Done: binary insertion and a hash map. See Performance.
