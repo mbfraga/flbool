@@ -8,7 +8,7 @@ cleanup. Listed so that a file mostly comes after the ones it depends on.
   `- [ ] cleanup: ...`, with a line number.
 - **V** means `src/CMakeLists.txt` already marks the file as validated (`#V`).
   Some of those have had bug fixes since, so they are still listed.
-- Line counts are from `0cd6db4`. Known bugs are in `boolean-op-bugs.md`.
+- Line counts are from `0cd6db4`.
 
 ## 1. Foundations
 
@@ -312,6 +312,10 @@ cleanup. Listed so that a file mostly comes after the ones it depends on.
 - [ ] `tests/simple_boolean_ops.t.cc` (130): only writes PNGs, no assertions
 - [ ] `tests/boolean_op_winding.t.cc` (441)
 - [ ] `tests/boolean_ops_bench.t.cc` (111)
+  - note: careful when timing repeated calls. glibc may return memory to the system
+    after each one, which can make unions of 150 to 300 points look 15% slower.
+    Compare first calls, or set `MALLOC_MMAP_THRESHOLD_` and
+    `MALLOC_TRIM_THRESHOLD_`.
 
 ## 8. Test tools
 
@@ -341,6 +345,8 @@ cleanup. Listed so that a file mostly comes after the ones it depends on.
 - [ ] `conformance/cases/degenerate.cases` (98)
 - [ ] `conformance/cases/fill_rules.cases` (97)
 - [ ] `conformance/cases/precision.cases` (65)
+  - note: `circle-rotated-onto-itself` is MESSY for `a-b` and `b-a`: slivers thinner
+    than the tolerance. Accepted as rounding, only fails with `--strict`.
 - [ ] `conformance/cases/touching.cases` (106)
 
 ## 10. Build, config and docs
@@ -363,4 +369,3 @@ cleanup. Listed so that a file mostly comes after the ones it depends on.
 - [ ] `LICENSE` (165)
   - [x] bug: this is LGPLv3, but 25 file headers said MIT. Changed them to LGPLv3
         for now.
-- [ ] `plans/boolean-op-bugs.md` (118)
