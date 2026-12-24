@@ -26,6 +26,10 @@ calculateAngles(const PathGraph &g, EdgeId edgeId, Edge edge) {
     return {};
   }
 
+  // Note: nodes are rounded to the snap rounding grid, but control points are
+  // not. So if a control point is within a few pixels of its node, the angle
+  // may be mostly rounding error. That rarely matters for how edges are paired, and
+  // never for the region, so it is not worth passing the pixel size here.
   double startAngle = std::atan2(n2.mPt.y - n1.mPt.y, n2.mPt.x - n1.mPt.x);
   double endAngle = startAngle;
 
@@ -197,21 +201,14 @@ std::vector<PathGraph::EdgePath> PathGraph::findAllPaths() const {
 
     while (nodeDegrees[currentNodeId] == 2) {
       const auto &outgoing = mAdjacencyLists.outgoingEdges(currentNodeId);
-      // At a degree-2 node, there's one incoming and one outgoing edge.
-      // Find the one that isn't the reverse of the one we came in on.
-      // This is a simple but effective way to find the continuation.
-      const Edge &prevEdge = edgeById(currentEdgeId);
-      EdgeId nextEdgeId = -1;
-      for (const auto &adj : outgoing) {
-        if (edgeById(adj.mEdgeId).mTo != prevEdge.mFrom) {
-          nextEdgeId = adj.mEdgeId;
-          break;
-        }
+      // With one edge in and one out, the only way is on. That may lead right
+      // back to where the last edge started, if a figure has two edges.
+      if (outgoing.empty()) {
+        break; // Two incoming edges, which well-formed graphs do not have
       }
-      if (nextEdgeId == -1 || visitedEdges[nextEdgeId]) {
-        // eh, I think this can happen? a degree-2 node could be composed of two
-        // incoming nodes
-        break; // Should not happen in well-formed degree-2 node
+      const EdgeId nextEdgeId = outgoing.front().mEdgeId;
+      if (visitedEdges[nextEdgeId]) {
+        break; // Back at the first edge
       }
 
       visitedEdges[nextEdgeId] = true;
@@ -229,15 +226,11 @@ std::vector<PathGraph::EdgePath> PathGraph::findAllPaths() const {
 
     while (nodeDegrees[currentNodeId] == 2) {
       const auto &incoming = mAdjacencyLists.incomingEdges(currentNodeId);
-      const Edge &prevEdge = edgeById(currentEdgeId);
-      EdgeId nextEdgeId = -1;
-      for (const auto &adj : incoming) {
-        if (edgeById(adj.mEdgeId).mFrom != prevEdge.mTo) {
-          nextEdgeId = adj.mEdgeId;
-          break;
-        }
+      if (incoming.empty()) {
+        break;
       }
-      if (nextEdgeId == -1 || visitedEdges[nextEdgeId]) {
+      const EdgeId nextEdgeId = incoming.front().mEdgeId;
+      if (visitedEdges[nextEdgeId]) {
         break;
       }
 
@@ -299,7 +292,7 @@ std::vector<PathGraph::EdgePath> PathGraph::findAllPaths() const {
 
     std::vector<bool> departuresUsed(departures.size(), false);
     for (const auto &in_ep : arrivals) {
-      double best_ccw_angle = 1e9; // Initialize with a large value
+      double best_cw_angle = 1e9; // Initialize with a large value
       int best_match_idx = -1;
 
       for (size_t i = 0; i < departures.size(); ++i) {
@@ -308,25 +301,22 @@ std::vector<PathGraph::EdgePath> PathGraph::findAllPaths() const {
         }
         const auto &out_ep = departures[i];
 
-        // Calculate the angle difference in a counter-clockwise direction.
-        double ccw_diff = out_ep.angle - in_ep.angle;
-
-        // If the difference is negative, add 2*PI to wrap it around
-        // into a positive value (e.g., going from 350deg to 10deg).
-        if (ccw_diff < 0) {
-          ccw_diff += FL_PI2;
+        // Clockwise angle from the way back along the arrival. The smallest one
+        // is the sharpest turn to the left (with y up), onto the edge right next
+        // to the arrival. There is nothing in between, so figures can not cross.
+        double cw_diff = in_ep.angle + FL_PI - out_ep.angle;
+        if (cw_diff < 0) {
+          cw_diff += FL_PI2;
+        } else if (cw_diff >= FL_PI2) {
+          cw_diff -= FL_PI2;
         }
 
-        // We are looking for the smallest positive angle, which corresponds
-        // to the first available departure in the CCW direction.
-        if (ccw_diff < best_ccw_angle) {
-          best_ccw_angle = ccw_diff;
+        if (cw_diff < best_cw_angle) {
+          best_cw_angle = cw_diff;
           best_match_idx = int(i);
         }
       }
 
-      // We pair with the best match found.
-      // The angle tolerance check here would act as a maximum 'turn' angle.
       if (best_match_idx != -1) {
         departuresUsed[best_match_idx] = true;
         forwardConnections[in_ep.segment] =

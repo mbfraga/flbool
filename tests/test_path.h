@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <random>
 #include <utility>
 #include <vector>
@@ -324,6 +325,80 @@ inline bool allClosed(const TestPath &path) {
     }
   }
   return true;
+}
+
+/// Number of points where figures cross themselves or each other. Only looks at
+/// points that they share, not at crossings within curves.
+///
+/// Directions are taken from the first place on a curve that is over `distance`
+/// away, as control points can be too close to the end. Shorter curves are
+/// skipped.
+inline int crossingsAtNodes(const TestPath &path, double distance) {
+  struct Pass {
+    double in;
+    double out;
+  };
+  std::map<std::pair<double, double>, std::vector<Pass>> nodes;
+
+  auto addFigure = [&](const std::vector<Lines> &curves) {
+    for (size_t i = 0; i < curves.size(); ++i) {
+      const auto &in = curves[i];
+      const auto &out = curves[(i + 1) % curves.size()];
+      const Pt node = in.back().second;
+      auto angleTo = [node](Pt p) { return std::atan2(p.y - node.y, p.x - node.x); };
+      auto isFar = [&](Pt p) {
+        return std::hypot(p.x - node.x, p.y - node.y) > distance;
+      };
+      const auto from = std::find_if(in.rbegin(), in.rend(), [&](const auto &l) {
+        return isFar(l.first);
+      });
+      const auto to = std::find_if(out.begin(), out.end(), [&](const auto &l) {
+        return isFar(l.second);
+      });
+      if (from != in.rend() && to != out.end()) {
+        nodes[{node.x, node.y}].push_back(
+            {angleTo(from->first), angleTo(to->second)});
+      }
+    }
+  };
+
+  std::vector<Lines> figure;
+  Pt cur;
+  for (const auto &cmd : path.cmds) {
+    if (cmd.type == 'M') {
+      addFigure(figure);
+      figure.clear();
+      cur = cmd.p;
+    } else if (cmd.type != 'Z') {
+      // The move and close add nothing else, results are closed already
+      TestPath curve;
+      curve.move_to(cur.x, cur.y);
+      curve.cmds.push_back(cmd);
+      auto lines = flatten(curve);
+      if (cur.x != cmd.p.x || cur.y != cmd.p.y) {
+        lines.pop_back(); // Implicit close
+      }
+      figure.push_back(std::move(lines));
+      cur = cmd.p;
+    }
+  }
+  addFigure(figure);
+
+  int count = 0;
+  for (const auto &[node, passes] : nodes) {
+    bool isCrossed = false;
+    for (size_t i = 0; i < passes.size(); ++i) {
+      const auto [lo, hi] = std::minmax(passes[i].in, passes[i].out);
+      auto isBetween = [lo = lo, hi = hi](double angle) {
+        return angle > lo && angle < hi;
+      };
+      for (size_t j = 0; j < i; ++j) {
+        isCrossed |= isBetween(passes[j].in) != isBetween(passes[j].out);
+      }
+    }
+    count += isCrossed;
+  }
+  return count;
 }
 
 } // namespace flbool::test

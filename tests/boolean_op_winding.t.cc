@@ -571,6 +571,84 @@ TEST_CASE("[winding][random] cubics") {
   });
 }
 
+TEST_CASE("[winding][fixed] figures that meet at a point stay separate") {
+  // Petals of two curves around (100, 100)
+  for (int count : {2, 3, 4, 6}) {
+    CAPTURE(count);
+    TestPath petals;
+    for (int i = 0; i < count; ++i) {
+      const double angle = 2 * std::acos(-1.0) * i / count;
+      const double c = std::cos(angle);
+      const double s = std::sin(angle);
+      auto at = [&](double x, double y) {
+        return Pt{100 + x * c - y * s, 100 + x * s + y * c};
+      };
+      const auto c0 = at(40, -15);
+      const auto tip = at(80, 0);
+      const auto c1 = at(40, 15);
+      petals.move_to(100, 100);
+      petals.quad_to(c0.x, c0.y, tip.x, tip.y);
+      petals.quad_to(c1.x, c1.y, 100, 100);
+      petals.close();
+    }
+
+    TestPath result;
+    REQUIRE(boolean_op({&petals, &petals}, {}, &result) == 0);
+    CHECK(std::ranges::count(result.cmds, 'M', &TestPath::Cmd::type) == count);
+    CHECK(allClosed(result));
+    CHECK(crossingsAtNodes(petals, 1) == 0);
+    CHECK(crossingsAtNodes(result, 1) == 0);
+  }
+}
+
+TEST_CASE("[winding][fixed] figures with several shared points do not cross") {
+  // Triangles in a ring around (100, 100). Each also touches the next one at its
+  // outer corner, so no edge between shared points is closed by itself.
+  TestPath ring;
+  const int count = 4;
+  for (int i = 0; i < count; ++i) {
+    auto at = [](double angle, double r) {
+      return Pt{100 + r * std::cos(angle), 100 + r * std::sin(angle)};
+    };
+    const double step = 2 * std::acos(-1.0) / count;
+    // Touches the middle of the next one's side
+    const auto corner = at((i + 0.4) * step, 80);
+    const auto touch = at((i + 1) * step, 40);
+    ring.move_to(100, 100);
+    ring.line_to(at(i * step, 40).x, at(i * step, 40).y);
+    ring.line_to(corner.x, corner.y);
+    ring.line_to(touch.x, touch.y);
+    ring.line_to(at((i + 0.6) * step, 20).x, at((i + 0.6) * step, 20).y);
+    ring.close();
+  }
+  TestPath result;
+  REQUIRE(boolean_op({&ring, &ring}, {}, &result) == 0);
+  CHECK(allClosed(result));
+  CHECK(crossingsAtNodes(result, 1) == 0);
+  CHECK(worstError(ring, ring) <= 1.0);
+}
+
+TEST_CASE("[winding][random] figures do not cross at nodes") {
+  for (const double pixel : {1.0, 0.01}) {
+    CAPTURE(pixel);
+    for (unsigned seed = 1; seed <= 150; ++seed) {
+      CAPTURE(seed);
+      Random random(seed);
+      const auto a = random.curves(4, true);
+      const auto b = random.curves(4, true);
+      for (auto op : kOperators) {
+        CAPTURE(int(op));
+        BooleanOptions opts;
+        opts.m_snap_round_tolerance = pixel;
+        opts.m_operator = op;
+        TestPath result;
+        REQUIRE(boolean_op({&a, &b}, opts, &result) == 0);
+        CHECK(crossingsAtNodes(result, 3 * pixel) == 0);
+      }
+    }
+  }
+}
+
 TEST_CASE("[winding][random] figures do not depend on the scale") {
   // Scaling by a power of two is exact, so any difference comes from an epsilon
   // that does not scale. Tangents had one, which paired other edges at nodes.
