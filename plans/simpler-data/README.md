@@ -50,15 +50,16 @@ cookie in `write_to_sink`, or a missing one in `pathIdOf` and `findPiece`.
 
 ### 3. Lookups by id
 
-- [ ] `nodeById`, `edgeById` and `edgeDataById` return a static null object for ids
-      that do not exist. Find out if any caller relies on it. If not, assert and index
-      directly. The two static vectors in `AdjacencyLists` go away with the flat
-      lists.
+- [x] `nodeById`, `edgeById` and `edgeDataById` return a static null object for ids
+      that do not exist. No caller relied on it, so they assert and index directly.
+      The asserts make the total about 1% slower on average, without them it is about
+      1% faster than before. The two static vectors in `AdjacencyLists` went away
+      with the flat lists.
 
 ### 4. Small things
 
-- [ ] `fl_types.h` only has `Error`, and only `pushList` returns it, to a caller that
-      ignores it. Remove both the return value and the file.
+- [x] `fl_types.h` only has `Error`, and only `pushList` returned it, to a caller that
+      ignored it. `pushList` went away with the flat lists, and now the file too.
 - [x] Remove `rectify_min_max` and `Rect::containsPoint`, which nothing uses.
 - [x] `fl_assert.h` includes `<iostream>` in every file if asserts are on. `fprintf` is
       enough.

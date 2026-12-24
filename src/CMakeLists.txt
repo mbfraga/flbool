@@ -33,7 +33,6 @@ set (FLBOOL_PRIVATE_HEADERS
     fl_path_simplify.h
     fl_snap_round_pixels.h
     fl_stable_snap_round.h
-    fl_types.h
 )
 
 set (FLBOOL_PUBLIC_HEADERS

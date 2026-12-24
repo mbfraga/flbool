@@ -10,9 +10,9 @@
 #include <utility>
 #include <vector>
 
+#include "fl_assert.h"
 #include "fl_curve.h"
 #include "fl_geometry.h"
-#include "fl_types.h"
 
 #include "../include/flbool/fl_path_source.h"
 
@@ -64,27 +64,18 @@ struct RawGraph {
   }
 
   [[nodiscard]] const Node &nodeById(NodeId id) const {
-    if (id < 0 || size_t(id) >= mNodes.size()) {
-      static const Node nullNode{};
-      return nullNode;
-    }
-    return mNodes[id];
+    FL_ASSERT(mayHaveNode(id));
+    return mNodes[size_t(id)];
   }
 
   [[nodiscard]] const Edge &edgeById(EdgeId id) const {
-    if (id < 0 || size_t(id) >= mEdges.size()) {
-      static const Edge nullEdge{};
-      return nullEdge;
-    }
-    return mEdges[id];
+    FL_ASSERT(mayHaveEdge(id));
+    return mEdges[size_t(id)];
   }
 
   [[nodiscard]] const EdgeData &edgeDataById(EdgeId id) const {
-    if (id < 0 || size_t(id) >= mEdgeData.size()) {
-      static const EdgeData nullData{};
-      return nullData;
-    }
-    return mEdgeData[id];
+    FL_ASSERT(mayHaveEdge(id));
+    return mEdgeData[size_t(id)];
   }
 
   NodeId add_node(Point pt) {
