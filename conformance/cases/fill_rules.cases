@@ -1,0 +1,97 @@
+# Self-crossing and multiply wound operands, under every fill rule.
+
+case star-nonzero
+a M50 0 L80 95 L2 35 L98 35 L20 95 Z
+b M0 0 L100 0 L100 100 L0 100 Z
+area union 10000
+area intersection 3002.5474
+area xor 6997.4526
+area a-b 0
+area b-a 6997.4526
+
+case star-evenodd
+about The core of the star is a hole
+a M50 0 L80 95 L2 35 L98 35 L20 95 Z
+b M0 0 L100 0 L100 100 L0 100 Z
+fill a evenodd
+area union 10000
+area intersection 2075.0949
+area xor 7924.9051
+area a-b 0
+area b-a 7924.9051
+
+case star-and-square
+about The square covers some of the crossings of the star
+a M50 0 L80 95 L2 35 L98 35 L20 95 Z
+b M30 30 L70 30 L70 70 L30 70 Z
+
+case bowtie
+a M0 0 L100 100 L100 0 L0 100 Z
+b M0 40 L100 40 L100 60 L0 60 Z
+area union 5200
+area intersection 1800
+area xor 3400
+area a-b 3200
+area b-a 200
+
+case wound-twice-nonzero
+a M0 0 L100 0 L100 100 L0 100 Z M20 20 L80 20 L80 80 L20 80 Z
+b M50 -10 L70 -10 L70 110 L50 110 Z
+area union 10400
+area intersection 2000
+area xor 8400
+area a-b 8000
+area b-a 400
+
+case wound-twice-evenodd
+a M0 0 L100 0 L100 100 L0 100 Z M20 20 L80 20 L80 80 L20 80 Z
+b M50 -10 L70 -10 L70 110 L50 110 Z
+fill a evenodd
+area union 8000
+area intersection 800
+area xor 7200
+area a-b 5600
+area b-a 1600
+
+case fill-positive
+about Only the figure with a positive area counts
+a M0 0 L50 0 L50 50 L0 50 Z M100 0 L100 100 L150 100 L150 0 Z
+b M25 25 L125 25 L125 35 L25 35 Z
+fill a positive
+area union 3250
+area intersection 250
+area xor 3000
+area a-b 2250
+area b-a 750
+
+case fill-negative
+about Only the figure with a negative area counts
+a M0 0 L50 0 L50 50 L0 50 Z M100 0 L100 100 L150 100 L150 0 Z
+b M25 25 L125 25 L125 35 L25 35 Z
+fill a negative
+area union 5750
+area intersection 250
+area xor 5500
+area a-b 4750
+area b-a 750
+
+case fill-rule-per-operand
+about The same path, but the rules differ
+a M0 0 L100 0 L100 100 L0 100 Z M20 20 L80 20 L80 80 L20 80 Z
+b M0 0 L100 0 L100 100 L0 100 Z M20 20 L80 20 L80 80 L20 80 Z
+fill b evenodd
+area union 10000
+area intersection 6400
+area xor 3600
+area a-b 3600
+area b-a 0
+
+case winding-cancels
+about a covers a square once in each direction, so it is empty
+a M0 0 L50 0 L50 50 L0 50 Z M0 0 L0 50 L50 50 L50 0 Z
+b M25 25 L75 25 L75 75 L25 75 Z
+area union 2500
+area intersection 0
+area xor 2500
+area a-b 0
+area b-a 2500

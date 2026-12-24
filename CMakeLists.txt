@@ -4,6 +4,7 @@ project(flbool VERSION 0.1.0 LANGUAGES CXX)
 
 option(FL_BUILD_TESTS "Build unit tests for the library." OFF)
 option(FL_BUILD_TESTER_TOOL "Build tester tool." OFF)
+option(FL_BUILD_CONFORMANCE "Build the boolean operation case runner." OFF)
 option(FL_ENABLE_RUNTIME_ASSERTS
        "If enabled, FL_ASSERTS will stop the program even in release" ON)
 
@@ -27,6 +28,11 @@ endif()
 
 if (FL_BUILD_TESTER_TOOL)
     add_subdirectory(tools/tester)
+endif()
+
+if (FL_BUILD_CONFORMANCE)
+    enable_testing()
+    add_subdirectory(conformance)
 endif()
 
 

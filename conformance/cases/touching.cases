@@ -1,0 +1,106 @@
+# Shared edges and vertices. The union should have no seam where two shapes
+# meet, and the intersection of shapes that only touch is empty.
+
+case shared-edge
+a M0 0 L50 0 L50 50 L0 50 Z
+b M50 0 L100 0 L100 50 L50 50 Z
+area union 5000
+area intersection 0
+area xor 5000
+area a-b 2500
+area b-a 2500
+
+case shared-edge-partial
+about One edge contains the other
+a M0 0 L50 0 L50 50 L0 50 Z
+b M50 10 L100 10 L100 30 L50 30 Z
+area union 3500
+area intersection 0
+area xor 3500
+area a-b 2500
+area b-a 1000
+
+case shared-edge-diagonal
+about A rectangle cut in two along its diagonal
+a M0 0 L90 0 L90 70 Z
+b M0 0 L90 70 L0 70 Z
+area union 6300
+area intersection 0
+area xor 6300
+area a-b 3150
+area b-a 3150
+
+case shared-edge-diagonal-partial
+about One edge contains the other, on a diagonal
+a M0 0 L90 0 L90 60 Z
+b M30 20 L60 40 L30 60 Z
+area union 3300
+area intersection 0
+area xor 3300
+area a-b 2700
+area b-a 600
+
+case shared-edge-overlapping
+about Two edges on the same line, on the same side of it
+a M0 0 L50 0 L50 50 L0 50 Z
+b M20 0 L70 0 L70 30 L20 30 Z
+area union 3100
+area intersection 900
+area xor 2200
+area a-b 1600
+area b-a 600
+
+case shared-corner
+a M0 0 L50 0 L50 50 L0 50 Z
+b M50 50 L100 50 L100 100 L50 100 Z
+area union 5000
+area intersection 0
+area xor 5000
+area a-b 2500
+area b-a 2500
+
+case identical-rects
+a M0 0 L50 0 L50 50 L0 50 Z
+b M0 0 L50 0 L50 50 L0 50 Z
+area union 2500
+area intersection 2500
+area xor 0
+area a-b 0
+area b-a 0
+
+case hole-filled-exactly
+a M0 0 L100 0 L100 100 L0 100 Z M20 20 L20 80 L80 80 L80 20 Z
+b M20 20 L80 20 L80 80 L20 80 Z
+area union 10000
+area intersection 0
+area xor 10000
+area a-b 6400
+area b-a 3600
+
+case vertex-on-edge-outside
+a M0 0 L100 0 L100 100 L0 100 Z
+b M100 50 L150 20 L150 80 Z
+area union 11500
+area intersection 0
+area xor 11500
+area a-b 10000
+area b-a 1500
+
+case vertex-on-edge-inside
+a M0 0 L100 0 L100 100 L0 100 Z
+b M100 50 L50 80 L50 20 Z
+area union 10000
+area intersection 1500
+area xor 8500
+area a-b 8500
+area b-a 0
+
+case seam-within-operand
+about a is two abutting figures; the edge between them should disappear
+a M0 0 L50 0 L50 50 L0 50 Z M50 0 L100 0 L100 50 L50 50 Z
+b M25 25 L75 25 L75 75 L25 75 Z
+area union 6250
+area intersection 1250
+area xor 5000
+area a-b 3750
+area b-a 1250

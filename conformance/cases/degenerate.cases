@@ -1,0 +1,98 @@
+# Input that is unusual, but has a well-defined region. Open figures are
+# implicitly closed.
+
+case empty-operand
+a M0 0 L50 0 L50 50 L0 50 Z
+b
+area union 2500
+area intersection 0
+area xor 2500
+area a-b 2500
+area b-a 0
+
+case empty-both
+a
+b
+area union 0
+area intersection 0
+area xor 0
+area a-b 0
+area b-a 0
+
+case empty-operand-evenodd
+about a still has to be resolved: its holes are only holes under even-odd
+a M0 0 L100 0 L100 100 L0 100 Z M20 20 L80 20 L80 80 L20 80 Z
+b
+fill a evenodd
+area union 6400
+area intersection 0
+area xor 6400
+area a-b 6400
+area b-a 0
+
+case open-figures
+a M10 10 L60 10 L60 60 L10 60
+b M30 30 L80 30 L80 80 L30 80
+area union 4100
+area intersection 900
+area xor 3200
+area a-b 1600
+area b-a 1600
+
+case line-has-no-area
+a M0 0 L100 100 Z
+b M20 30 L70 30 L70 80 L20 80 Z
+area union 2500
+area intersection 0
+area xor 2500
+area a-b 0
+area b-a 2500
+
+case spike
+about An edge that goes out and comes back is not part of the region
+a M0 0 L50 0 L50 25 L80 25 L50 25 L50 50 L0 50 Z
+b M60 0 L70 0 L70 50 L60 50 Z
+area union 3000
+area intersection 0
+area xor 3000
+area a-b 2500
+area b-a 500
+
+case repeated-points
+a M10 10 L10 10 L60 10 L60 10 L60 60 L10 60 L10 60 L10 10 Z
+b M30 30 L80 30 L80 80 L30 80 Z
+area union 4100
+area intersection 900
+area xor 3200
+area a-b 1600
+area b-a 1600
+
+case point-figure
+about a has an extra figure that is only a point
+a M5 5 Z M10 10 L60 10 L60 60 L10 60 Z
+b M30 30 L80 30 L80 80 L30 80 Z
+area union 4100
+area intersection 900
+area xor 3200
+area a-b 1600
+area b-a 1600
+
+case returns-to-start
+about The figure passes through its start before it ends
+a M50 50 L0 0 L0 100 L50 50 L100 100 L100 0 L50 50 Z
+b M20 40 L80 40 L80 60 L20 60 Z
+area union 5200
+area intersection 1000
+area xor 4200
+area a-b 4000
+area b-a 200
+
+case draws-after-close
+about Without M after Z, the next figure starts where the last one did
+a M50 50 L90 50 L90 90 L50 90 Z L10 50 L10 10 Z
+b M20 20 L70 20 L70 70 L20 70 Z
+area union 4050
+area intersection 850
+area xor 3200
+area a-b 1550
+area b-a 1650

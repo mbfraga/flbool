@@ -1,0 +1,76 @@
+# Straight edges in general position. Anything should pass these.
+
+case rects-overlap
+a M10 10 L60 10 L60 60 L10 60 Z
+b M30 30 L80 30 L80 80 L30 80 Z
+area union 4100
+area intersection 900
+area xor 3200
+area a-b 1600
+area b-a 1600
+
+case rects-disjoint
+a M10 10 L20 10 L20 20 L10 20 Z
+b M60 60 L70 60 L70 70 L60 70 Z
+area union 200
+area intersection 0
+area xor 200
+area a-b 100
+area b-a 100
+
+case rect-nested
+a M0 0 L100 0 L100 100 L0 100 Z
+b M20 20 L50 20 L50 50 L20 50 Z
+area union 10000
+area intersection 900
+area xor 9100
+area a-b 9100
+area b-a 0
+
+case rects-cross
+a M40 0 L60 0 L60 100 L40 100 Z
+b M0 40 L100 40 L100 60 L0 60 Z
+area union 3600
+area intersection 400
+area xor 3200
+area a-b 1600
+area b-a 1600
+
+case hexagram
+a M0 0 L60 0 L30 60 Z
+b M0 40 L30 -20 L60 40 Z
+area union 2400
+area intersection 1200
+area xor 1200
+area a-b 600
+area b-a 600
+
+case comb-and-bar
+about Many crossings on the same two lines
+a M0 0 L90 0 L90 100 L80 100 L80 10 L70 10 L70 100 L60 100 L60 10 L50 10 L50 100 L40 100 L40 10 L30 10 L30 100 L20 100 L20 10 L10 10 L10 100 L0 100 Z
+b M-10 50 L100 50 L100 70 L-10 70 Z
+area union 6600
+area intersection 1000
+area xor 5600
+area a-b 4400
+area b-a 1200
+
+case frame-and-bar
+about A bar across a figure with a hole
+a M0 0 L100 0 L100 100 L0 100 Z M20 20 L20 80 L80 80 L80 20 Z
+b M50 -10 L70 -10 L70 110 L50 110 Z
+area union 8000
+area intersection 800
+area xor 7200
+area a-b 5600
+area b-a 1600
+
+case frame-and-island
+about An island in the hole, not touching
+a M0 0 L100 0 L100 100 L0 100 Z M20 20 L20 80 L80 80 L80 20 Z
+b M40 40 L60 40 L60 60 L40 60 Z
+area union 6800
+area intersection 0
+area xor 6800
+area a-b 6400
+area b-a 400
