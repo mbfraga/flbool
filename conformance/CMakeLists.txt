@@ -4,6 +4,7 @@ cmake_minimum_required(VERSION 3.20)
 add_library(boolcases STATIC
     boolcases.h
     format.cc
+    report.cc
     runner.cc
     verify.cc
 )

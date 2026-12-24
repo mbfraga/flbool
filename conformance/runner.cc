@@ -15,6 +15,7 @@
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
+#include <utility>
 
 #include <sys/wait.h>
 #include <unistd.h>
@@ -159,55 +160,6 @@ ResultsFile read_results(const std::string &file) {
   return out;
 }
 
-void write_svg(const fs::path &file, const Case &c, const Path &result,
-               Fill result_fill, const std::optional<Issue> &issue) {
-  Pt lo{1e300, 1e300}, hi{-1e300, -1e300};
-  for (const auto *path : {&c.a, &c.b}) {
-    for (const auto &cmd : *path) {
-      auto include = [&](Pt p) {
-        lo = {std::min(lo.x, p.x), std::min(lo.y, p.y)};
-        hi = {std::max(hi.x, p.x), std::max(hi.y, p.y)};
-      };
-      if (cmd.type == 'Q' || cmd.type == 'C') {
-        include(cmd.c0);
-      }
-      if (cmd.type == 'C') {
-        include(cmd.c1);
-      }
-      if (cmd.type != 'Z') {
-        include(cmd.p);
-      }
-    }
-  }
-  const double size = std::max({hi.x - lo.x, hi.y - lo.y, c.tolerance});
-  const double margin = size * 0.05;
-
-  std::ofstream out(file);
-  out << std::format("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"800\" "
-                     "height=\"800\" viewBox=\"{} {} {} {}\">\n",
-                     lo.x - margin, lo.y - margin, size + 2 * margin,
-                     size + 2 * margin)
-      << "<style>path { stroke-width: 1.5; vector-effect: "
-         "non-scaling-stroke }</style>\n"
-      << "<rect x=\"-50%\" y=\"-50%\" width=\"100%\" height=\"100%\" "
-         "fill=\"white\"/>\n"
-      << std::format("<path d=\"{}\" fill=\"#8888\" fill-rule=\"{}\" "
-                     "stroke=\"black\"/>\n",
-                     to_string(result), to_string(result_fill))
-      << std::format("<path d=\"{}\" fill=\"none\" stroke=\"blue\" "
-                     "stroke-dasharray=\"6 4\"/>\n",
-                     to_string(c.a))
-      << std::format("<path d=\"{}\" fill=\"none\" stroke=\"orange\" "
-                     "stroke-dasharray=\"4 6\"/>\n",
-                     to_string(c.b));
-  if (issue) {
-    out << std::format("<circle cx=\"{}\" cy=\"{}\" r=\"{}\" fill=\"none\" "
-                       "stroke=\"red\" stroke-width=\"{}\"/>\n",
-                       issue->at.x, issue->at.y, size * 0.02, size * 0.004);
-  }
-  out << "</svg>\n";
-}
-
 std::string describe(const Issue &issue) {
   if (issue.kind == Issue::Kind::Messy) {
     return std::format("MESSY   stray edge at ({:.6g}, {:.6g}), {:.3g} from "
@@ -224,6 +176,7 @@ struct Options {
   std::vector<std::string> inputs;
   std::string filter;
   std::string svg_dir;
+  std::string html_file;
   std::string write_file;
   std::string check_file;
   bool variants = false;
@@ -239,6 +192,7 @@ constexpr std::string_view kUsage =
   --variants       Also run swapped, reversed, rotated, scaled, offset versions
   --strict         Also fail because of stray edges in otherwise right results
   --svg DIR        Draw every failure to DIR
+  --html FILE      Draw every result to a page, failures first
   --write FILE     Also write the results of the library to FILE
   --check FILE     Judge the results in FILE instead of running the library
   --export         Print the selected cases, and exit
@@ -263,6 +217,8 @@ Options parse_options(int argc, char **argv) {
       out.strict = true;
     } else if (arg == "--svg") {
       out.svg_dir = value();
+    } else if (arg == "--html") {
+      out.html_file = value();
     } else if (arg == "--write") {
       out.write_file = value();
     } else if (arg == "--check") {
@@ -374,9 +330,19 @@ int judge(const std::vector<Case> &cases, const Options &options,
   if (!options.svg_dir.empty()) {
     fs::create_directories(options.svg_dir);
   }
+  std::ofstream html;
+  std::vector<ReportRow> rows;
+  if (!options.html_file.empty()) {
+    html.open(options.html_file);
+    if (!html) {
+      throw std::runtime_error(
+          std::format("cannot write {}", options.html_file));
+    }
+  }
 
   for (const auto &c : cases) {
     Tally tally{.cases = 1};
+    ReportRow report_row{.test = &c, .results = {}};
     if (written.is_open()) {
       written << std::format("case {}\n", c.name);
     }
@@ -398,6 +364,7 @@ int judge(const std::vector<Case> &cases, const Options &options,
         if (written.is_open()) {
           written << std::format("{} {}\n", to_string(op), kUnsupported);
         }
+        report_row.results.push_back({.op = op, .message = "unsupported"});
         continue;
       }
       ++tally.ops;
@@ -414,6 +381,9 @@ int judge(const std::vector<Case> &cases, const Options &options,
         }
         issue = verify(c, op, *outcome.path, fill);
         if (!issue) {
+          report_row.results.push_back({.op = op,
+                                        .status = ReportStatus::Clean,
+                                        .path = *outcome.path});
           continue;
         }
         ++(issue->kind == Issue::Kind::Wrong ? tally.wrong : tally.messy);
@@ -423,10 +393,22 @@ int judge(const std::vector<Case> &cases, const Options &options,
       std::cout << std::format("{} {}\n    {}\n", c.name, to_string(op),
                                message);
       if (!options.svg_dir.empty()) {
-        write_svg(fs::path(options.svg_dir) /
-                      std::format("{}.{}.svg", c.name, to_string(op)),
-                  c, outcome.path.value_or(Path{}), fill, issue);
+        std::ofstream svg(fs::path(options.svg_dir) /
+                          std::format("{}.{}.svg", c.name, to_string(op)));
+        svg << to_svg(c, outcome.path.value_or(Path{}), fill, issue);
       }
+      const auto status = !issue ? ReportStatus::Error
+                          : issue->kind == Issue::Kind::Wrong
+                              ? ReportStatus::Wrong
+                              : ReportStatus::Messy;
+      report_row.results.push_back({.op = op,
+                                    .status = status,
+                                    .path = outcome.path.value_or(Path{}),
+                                    .issue = issue,
+                                    .message = message});
+    }
+    if (html.is_open()) {
+      rows.push_back(std::move(report_row));
     }
 
     tally.clean_cases = tally.wrong + tally.messy + tally.error == 0;
@@ -456,6 +438,16 @@ int judge(const std::vector<Case> &cases, const Options &options,
     row(file, tally);
   }
   row("total", total);
+
+  if (html.is_open()) {
+    write_html(html, given ? options.check_file : subject.name, fill,
+               std::move(rows));
+    html.close();
+    if (!html) {
+      throw std::runtime_error(
+          std::format("cannot write {}", options.html_file));
+    }
+  }
 
   const int failed =
       total.wrong + total.error + (options.strict ? total.messy : 0);

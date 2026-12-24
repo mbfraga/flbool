@@ -13,6 +13,7 @@
 #include <istream>
 #include <map>
 #include <optional>
+#include <ostream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -94,6 +95,31 @@ std::optional<Issue> verify(const Case &c, Op op, const Path &result,
 double expected_area(const Case &c, Op op);
 /// How far `expected_area` may be from the area stated in the case
 double area_allowance(const Case &c);
+
+// report.cc
+
+enum struct ReportStatus { Skipped, Clean, Messy, Wrong, Error };
+
+struct ReportResult {
+  Op op;
+  ReportStatus status = ReportStatus::Skipped;
+  Path path = {};
+  std::optional<Issue> issue = {};
+  std::string message = {}; ///< Empty if clean
+};
+
+struct ReportRow {
+  const Case *test;
+  std::vector<ReportResult> results;
+};
+
+/// Standalone drawing of a result on top of its inputs
+std::string to_svg(const Case &c, const Path &result, Fill result_fill,
+                   const std::optional<Issue> &issue);
+
+/// Self-contained page that draws every result, worst cases first
+void write_html(std::ostream &out, std::string_view title, Fill result_fill,
+                std::vector<ReportRow> rows);
 
 // runner.cc
 

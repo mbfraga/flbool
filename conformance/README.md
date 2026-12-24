@@ -63,6 +63,11 @@ ctest --test-dir build/conformance --output-on-failure
 build/conformance/conformance/flbool_cases --variants --svg out conformance/cases
 ```
 
+`--html report.html` draws every result to a single page, not only the failures,
+and opens in any browser. It shows a dot at every vertex and counts segments, as
+a curve that was left in pieces looks like a whole one otherwise. That is not a
+failure, see above. Click on a drawing to zoom in.
+
 Every operation runs in its own process, so crashes and hangs are reported like
 any other failure. This needs a POSIX system.
 
