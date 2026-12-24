@@ -7,54 +7,37 @@
 
 #include <algorithm>
 #include <cmath>
-#include <optional>
 #include <span>
 #include <utility>
 #include <variant>
 
 namespace flbool {
 
-namespace priv {
+namespace {
 
-static std::optional<std::pair<double, double>>
-calculateAngles(const PathGraph &g, EdgeId edgeId, Edge edge) {
-  const auto &edgeData = g.rawGraph().edgeDataById(edgeId);
-  const auto &n1 = g.nodeById(edge.mFrom);
-  const auto &n2 = g.nodeById(edge.mTo);
-
-  if (!n1 || !n2) {
-    FL_ASSERT(false);
-    return {};
-  }
+/// Angle of the tangent at the start or end of an edge, in its direction
+double tangentAngle(const PathGraph &g, EdgeId edgeId, bool atStart) {
+  const auto &edge = g.edgeById(edgeId);
+  const auto &details = g.edgeDataById(edgeId).mCtrl.m_details;
+  const auto &p0 = g.nodeById(edge.mFrom).pt();
+  const auto &p1 = g.nodeById(edge.mTo).pt();
 
   // Note: nodes are rounded to the snap rounding grid, but control points are
   // not. So if a control point is within a few pixels of its node, the angle
   // may be mostly rounding error. That rarely matters for how edges are paired,
   // and never for the region, so it is not worth passing the pixel size here.
-  double startAngle = std::atan2(n2.mPt.y - n1.mPt.y, n2.mPt.x - n1.mPt.x);
-  double endAngle = startAngle;
-
-  if (edgeData.mCtrl.is_quad()) {
-    if (auto cmd = std::get_if<Bezier2::Cmds>(&edgeData.mCtrl.m_details)) {
-      Bezier2 c{n1.pt(), *cmd, n2.pt()};
-      auto tan0 = c.tangent_start();
-      auto tan1 = c.tangent_end();
-      startAngle = std::atan2(tan0.y, tan0.x);
-      endAngle = std::atan2(tan1.y, tan1.x);
-    }
-  } else if (edgeData.mCtrl.is_cubic()) {
-    if (auto cmd = std::get_if<Bezier3::Cmds>(&edgeData.mCtrl.m_details)) {
-      Bezier3 c{n1.pt(), cmd->m_p0, cmd->m_p1, n2.pt()};
-      auto tan0 = c.tangent_start();
-      auto tan1 = c.tangent_end();
-      startAngle = std::atan2(tan0.y, tan0.x);
-      endAngle = std::atan2(tan1.y, tan1.x);
-    }
+  Point tangent{p1.x - p0.x, p1.y - p0.y};
+  if (const auto *quad = std::get_if<Bezier2::Cmds>(&details)) {
+    const Bezier2 c{p0, *quad, p1};
+    tangent = atStart ? c.tangent_start() : c.tangent_end();
+  } else if (const auto *cubic = std::get_if<Bezier3::Cmds>(&details)) {
+    const Bezier3 c{p0, cubic->m_p0, cubic->m_p1, p1};
+    tangent = atStart ? c.tangent_start() : c.tangent_end();
   }
-
-  return std::make_pair(startAngle, endAngle);
+  return std::atan2(tangent.y, tangent.x);
 }
-}  // namespace priv
+
+}  // namespace
 
 PathGraph::PathGraph(RawGraph &&coreData) : mStorage{std::move(coreData)} {
   regenerateAdjacencyLists();
@@ -165,14 +148,6 @@ struct SegmentEndpoint {
   double angle;      ///< Tangent of the segment at the junction
 };
 
-double angleOf(const std::vector<Adjacency> &adjacencies, EdgeId edgeId) {
-  const auto it =
-      std::find_if(adjacencies.begin(), adjacencies.end(),
-                   [edgeId](const auto &adj) { return adj.mEdgeId == edgeId; });
-  FL_ASSERT(it != adjacencies.end());
-  return it != adjacencies.end() ? it->mAngle : 0.0;
-}
-
 }  // namespace
 
 PathGraph::EdgePaths PathGraph::findAllPaths() const {
@@ -211,7 +186,7 @@ PathGraph::EdgePaths PathGraph::findAllPaths() const {
       if (outgoing.empty()) {
         break;  // Two incoming edges, which well-formed graphs do not have
       }
-      const EdgeId nextEdgeId = outgoing.front().mEdgeId;
+      const EdgeId nextEdgeId = outgoing.front();
       if (visitedEdges[nextEdgeId]) {
         break;  // Back at the first edge
       }
@@ -234,7 +209,7 @@ PathGraph::EdgePaths PathGraph::findAllPaths() const {
       if (incoming.empty()) {
         break;
       }
-      const EdgeId nextEdgeId = incoming.front().mEdgeId;
+      const EdgeId nextEdgeId = incoming.front();
       if (visitedEdges[nextEdgeId]) {
         break;
       }
@@ -264,11 +239,9 @@ PathGraph::EdgePaths PathGraph::findAllPaths() const {
       continue;
     }
     endpoints.push_back({seg.startNode, i, true,
-                         angleOf(mAdjacencyLists.outgoingEdges(seg.startNode),
-                                 seg.edgeIds.front())});
+                         tangentAngle(*this, seg.edgeIds.front(), true)});
     endpoints.push_back({seg.endNode, i, false,
-                         angleOf(mAdjacencyLists.incomingEdges(seg.endNode),
-                                 seg.edgeIds.back())});
+                         tangentAngle(*this, seg.edgeIds.back(), false)});
   }
 
   std::sort(endpoints.begin(), endpoints.end(),
@@ -390,16 +363,8 @@ void PathGraph::addEdgeToAdjacencyLists(EdgeId edgeId,
     return;
   }
 
-  auto angles = priv::calculateAngles(*this, edgeId, edge);
-  if (!angles) {
-    FL_ASSERT(false);
-    return;
-  }
-
-  mAdjacencyLists.mOutgoingEdges[fromNodeId].push_back(
-      Adjacency{edgeId, angles->first});
-  mAdjacencyLists.mIncomingEdges[toNodeId].push_back(
-      Adjacency{edgeId, angles->second});
+  mAdjacencyLists.mOutgoingEdges[fromNodeId].push_back(edgeId);
+  mAdjacencyLists.mIncomingEdges[toNodeId].push_back(edgeId);
 }
 
 void PathGraph::regenerateAdjacencyLists() {

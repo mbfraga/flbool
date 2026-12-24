@@ -128,8 +128,7 @@ Sides findSides(const PathGraph &g) {
     const auto &incoming = lists.incomingEdges(node);
     const auto &outgoing = lists.outgoingEdges(node);
     return incoming.size() == 1 && outgoing.size() == 1 &&
-           pathIdOf(g, incoming.front().mEdgeId) ==
-               pathIdOf(g, outgoing.front().mEdgeId);
+           pathIdOf(g, incoming.front()) == pathIdOf(g, outgoing.front());
   };
 
   Sides result;
@@ -144,7 +143,7 @@ Sides findSides(const PathGraph &g) {
     result.mEdges.push_back(id);
     NodeId to = edges[size_t(id)].mTo;
     while (isInsideSide(to)) {
-      const EdgeId next = lists.outgoingEdges(to).front().mEdgeId;
+      const EdgeId next = lists.outgoingEdges(to).front();
       result.mEdges.push_back(next);
       to = edges[size_t(next)].mTo;
     }

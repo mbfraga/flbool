@@ -106,7 +106,7 @@ ChainedPieces findChains(const RawGraph &g,
     const auto &outgoing = adjacencyLists.outgoingEdges(node);
     return outgoing.size() == 1 &&
                    adjacencyLists.incomingEdges(node).size() == 1
-               ? outgoing.front().mEdgeId
+               ? outgoing.front()
                : -1;
   };
 

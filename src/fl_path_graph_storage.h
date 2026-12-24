@@ -101,27 +101,21 @@ struct RawGraph {
   std::vector<EdgeData> mEdgeData;
 };
 
-/// Edge at a node, with the angle of its tangent there
-struct Adjacency {
-  EdgeId mEdgeId = -1;
-  double mAngle = 0.0;
-};
-
 struct AdjacencyLists {
   [[nodiscard]] bool hasList(NodeId id) const {
     return id >= 0 && size_t(id) < mIncomingEdges.size();
   }
-  [[nodiscard]] const std::vector<Adjacency> &incomingEdges(NodeId id) const {
+  [[nodiscard]] const std::vector<EdgeId> &incomingEdges(NodeId id) const {
     if (id < 0 || size_t(id) >= mIncomingEdges.size()) {
-      static const std::vector<Adjacency> dummy;
+      static const std::vector<EdgeId> dummy;
       return dummy;
     }
     return mIncomingEdges[id];
   }
 
-  [[nodiscard]] const std::vector<Adjacency> &outgoingEdges(NodeId id) const {
+  [[nodiscard]] const std::vector<EdgeId> &outgoingEdges(NodeId id) const {
     if (id < 0 || size_t(id) >= mOutgoingEdges.size()) {
-      static const std::vector<Adjacency> dummy;
+      static const std::vector<EdgeId> dummy;
       return dummy;
     }
     return mOutgoingEdges[id];
@@ -133,8 +127,8 @@ struct AdjacencyLists {
     return FL_SUCCESS;
   }
 
-  std::vector<std::vector<Adjacency>> mIncomingEdges;
-  std::vector<std::vector<Adjacency>> mOutgoingEdges;
+  std::vector<std::vector<EdgeId>> mIncomingEdges;
+  std::vector<std::vector<EdgeId>> mOutgoingEdges;
 };
 
 }  // namespace flbool
