@@ -4,8 +4,8 @@ Recorded 2026-12-23 against `104f313`. Line numbers refer to that commit.
 
 **Status (2026-12-23):** checked items are fixed. All the random pairs in the
 table below now give 0 bad, as do 4800 more pairs with other seeds and point
-counts. The conformance cases (`conformance/`) have no wrong results. Still open:
-the pin search.
+counts. The conformance cases (`conformance/`) have no wrong results. Nothing
+is open.
 
 **How these were found.** A probe ran the public `boolean_op` on random shape
 pairs with all 5 operators and default options, and compared nonzero
@@ -104,12 +104,20 @@ by switching back to the old all-active-pairs loop.
 - [x] `fl_path_graph.cc`, `connectNodes`: `!fromNode` tests a pointer that is
       never null.
 - [x] `fl_types.h:37-38`: `e_FL_END_BRANCH` and `e_FL_KILL_VISIT` are both 1.
-- [ ] `fl_stable_snap_round.cc:515-541`: the pin search is commented out. No
+- [x] `fl_stable_snap_round.cc:515-541`: the pin search is commented out. No
       failure was traced to it, also not with 40-point polygons, 15-point quad
       and 10-point cubic paths. (The magnet y-reject at :614-616 is back.)
   - Do not just uncomment it: its side check (`a1 * a2 >= -1e-12`) splits when the
     pin stays on the same side after rounding. The older
     `add_segment_candidate` splits when it changes sides (`a1 * a2 <= 0`).
+  - Done: it did cause failures, but only for input points on the snap rounding
+    grid, which the probe rarely had. With integer polygons and a grid of 1, 5 of
+    9000 pairs were bad (up to 3.9% wrong), now 0. Segments now split at the pin
+    itself, furthest one first, if they would change sides or land on it.
+  - Magnets had a related problem: a segment that grazes a magnet's pixel could be
+    rounded to the pixel next to it. They are now split at the magnet itself.
+  - Rounded segments can still cross in very crowded cases (20-point polygons on
+    a 30x30 grid). No wrong output was seen from that.
 - [x] `fl_boolean_op.cc:210, 220`: linear point lookup and a full status sort per
       event. This dominates dense inputs: most of the 1.2 s in the case under 1.
   - Done: binary insertion and a hash map. See Performance.

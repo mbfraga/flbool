@@ -511,107 +511,74 @@ add_sweep_event_pair(const Point &p0, const Point &p1, const PathCookie &cookie,
   return localCount;
 }
 
+/// Adds the rounded version of `urSeg`, from `r0` to `r1`.
+///
+/// Rounding must not move the segment over a pin, so any pin that would change
+/// sides becomes a vertex. Always taking the furthest one first leaves the
+/// others on the side they were on. Pins on the rounded segment are split at as
+/// well, so that segments only touch at endpoints.
 int add_segment_candidate2(int localCount, const Segment &urSeg,
-                           PathCookie cookie, double precision,
-                           SnapRoundPixels::PixelSet &pixelSet,
+                           const Point &r0, const Point &r1, double t0,
+                           double t1, PathCookie cookie, double precision,
+                           const std::vector<PointI> &pins,
                            std::vector<StableSnapRound::SweepEvent> &output,
                            int depth = 0) {
-
-  if (depth > FL_REASONABLE_RECURSION_MAX) {
+  if (epsilon_equals(r0, r1)) {
     return localCount;
   }
 
-  Point rP0 = round(urSeg.p0());
-  Point rPn = round(urSeg.pn());
+  if (depth <= FL_REASONABLE_RECURSION_MAX) {
+    const auto bb = Rect::make_from_corners(r0, r1).adjusted(-1, -1, 1, 1);
+    auto it =
+        std::lower_bound(pins.begin(), pins.end(), bb.left(),
+                         [](const PointI &p, double x) { return p.x < x; });
 
-  auto bb = urSeg.bounds().adjusted(-0.5001, -0.5001, 0.5001, 0.5001);
-  auto it = std::lower_bound(pixelSet.m_pins.begin(), pixelSet.m_pins.end(),
-                             bb.left(),
-                             [](const PointI &p, double x) { return p.x < x; });
+    std::optional<Point> split;
+    double splitT = 0;
+    double maxArea = -1;
 
-  std::optional<double> bestT;
+    for (; it != pins.end() && it->x <= bb.right(); ++it) {
+      if (it->y < bb.top() || it->y > bb.bottom()) {
+        continue;
+      }
 
-  // for (; it != pixelSet.m_pins.end() && it->x <= bb.right(); ++it) {
-  //   if (it->y < bb.top() || it->y > bb.bottom()) {
-  //     continue;
-  //   }
+      const Point p{double(it->x), double(it->y)};
+      if (epsilon_equals(r0, p) || epsilon_equals(r1, p)) {
+        continue;
+      }
 
-  //  Point p{double(it->x), double(it->y)};
-  //  // Ignore endpoints
-  //  if (epsilon_equals(urSeg.p0(), p) || epsilon_equals(urSeg.pn(), p)) {
-  //    continue;
-  //  }
+      const auto px = intersect_segment_with_pixel(urSeg.p0(), urSeg.pn(), p);
+      if (!px) {
+        continue;
+      }
 
-  //  if (auto px =
-  //          priv::intersect_segment_with_pixel(urSeg.p0(), urSeg.pn(), p)) {
-  //    // Stability Check: Original vs Rounded
-  //    // Ensure point doesn't "flip sides" after rounding
-  //    double a1 = signed_area(urSeg.p0(), urSeg.pn(), p);
-  //    double a2 = signed_area(rP0, rPn, p);
+      const double t = (px->first + px->second) / 2.0;
+      if (t <= t0 || t >= t1) {
+        continue;
+      }
 
-  //    if (a1 * a2 >= -1e-12) {
-  //      auto t = (px->first + px->second) / 2.0;
-  //      // To keep it stable, split at the first discovered pin
-  //      if (!bestT || t < *bestT) {
-  //        bestT = t;
-  //      }
-  //    }
-  //  }
-  //}
+      const double before = signed_area(urSeg.p0(), urSeg.pn(), p);
+      const double after = signed_area(r0, r1, p);
+      if (before * after <= 0 && std::abs(after) > maxArea) {
+        maxArea = std::abs(after);
+        split = p;
+        splitT = t;
+      }
+    }
 
-  if (bestT) {
-    // Recursive Split: Split original segment at the discovered pin
-    // This discovered pin should also be promoted to a Magnet for future passes
-
-    // TODO is this branch possible? If it is, I think times need to be updated?
-
-    auto splitPt = urSeg.valueAt(*bestT);
-    double tMid =
-        std::lerp(cookie.m_time_range.t0, cookie.m_time_range.t1, *bestT);
-    double tEnd = cookie.m_time_range.t1;
-
-    cookie.m_time_range.t1 = tMid;
-    localCount =
-        add_segment_candidate2(localCount, {urSeg.p0(), splitPt}, cookie,
-                               precision, pixelSet, output, depth + 1);
-    cookie.m_time_range = {tMid, tEnd};
-    localCount =
-        add_segment_candidate2(localCount, {splitPt, urSeg.pn()}, cookie,
-                               precision, pixelSet, output, depth + 1);
-
-    // old
-    // auto splitPt = urSeg.valueAt(*bestT);
-    // auto snappedF = round(splitPt);
-    // auto snapped = PointI(static_cast<int64_t>(snappedF.x),
-    //                      static_cast<int64_t>(snappedF.y));
-    // auto it = std::lower_bound(
-    //    pixelSet.m_magnets.begin(), pixelSet.m_magnets.end(), snapped,
-    //    [](const PointI &a, const PointI &b) { return SimpleCompI{}(a, b); });
-
-    // if (it == pixelSet.m_magnets.end() || *it != snapped) {
-    //   pixelSet.m_magnets.insert(it, snapped);
-    // }
-
-    // Segment left(urSeg.p0(), snappedF);
-    // Segment right(snappedF, urSeg.pn());
-
-    // auto t1 = *bestT;
-    // auto t2 = cookie.m_time_range.t1;
-    // cookie.m_time_range.t1 = t1;
-    // localCount = add_segment_candidate2(localCount, left, cookie, precision,
-    //                                     pixelSet, output, depth + 1);
-    // cookie.m_time_range = {t1, t2};
-    // localCount = add_segment_candidate2(localCount, right, cookie, precision,
-    //                                     pixelSet, output, depth + 1);
-  } else {
-    // Finalize: No splits needed, add to store with rounded coordinates
-    if (!epsilon_equals(rP0, rPn)) {
-      localCount++;
-      StableSnapRound::SweepEvent::create_event_pair(
-          Segment(rP0 / precision, rPn / precision), {cookie}, localCount,
-          output);
+    if (split) {
+      localCount =
+          add_segment_candidate2(localCount, urSeg, r0, *split, t0, splitT,
+                                 cookie, precision, pins, output, depth + 1);
+      return add_segment_candidate2(localCount, urSeg, *split, r1, splitT, t1,
+                                    cookie, precision, pins, output, depth + 1);
     }
   }
+
+  cookie.m_time_range = {t0, t1};
+  localCount++;
+  StableSnapRound::SweepEvent::create_event_pair(
+      Segment(r0 / precision, r1 / precision), {cookie}, localCount, output);
   return localCount;
 }
 
@@ -621,7 +588,9 @@ static int process_segment(int localCount, const Segment &urSeg,
                            std::vector<StableSnapRound::SweepEvent> &events) {
 
   if constexpr (kNewProcessAlgo) {
-    std::vector<double> splitParams = {0.0, 1.0};
+    const Point r0 = round(urSeg.p0());
+    const Point r1 = round(urSeg.pn());
+    std::vector<std::pair<double, Point>> splits;
 
     // 1. Optimized Search for existing Magnets
     auto bb = urSeg.bounds().adjusted(-0.5, -0.5, 0.5, 0.5);
@@ -637,26 +606,26 @@ static int process_segment(int localCount, const Segment &urSeg,
       Point p{double(it->x), double(it->y)};
       if (auto t =
               priv::intersect_segment_with_pixel(urSeg.p0(), urSeg.pn(), p)) {
-        splitParams.push_back((t->first + t->second) / 2.0);
+        if (!epsilon_equals(p, r0) && !epsilon_equals(p, r1)) {
+          splits.push_back({(t->first + t->second) / 2.0, p});
+        }
       }
     }
 
-    // 2. Sort and unique split parameters
-    std::sort(splitParams.begin(), splitParams.end());
-    splitParams.erase(
-        std::unique(splitParams.begin(), splitParams.end(),
-                    [](double a, double b) { return std::abs(a - b) < 1e-9; }),
-        splitParams.end());
+    // 2. Sort along the segment. Magnets are used as they are: the segment may
+    // only graze the pixel, and then its own point can round to a neighbour
+    std::sort(splits.begin(), splits.end(),
+              [](const auto &a, const auto &b) { return a.first < b.first; });
+    splits.insert(splits.begin(), {0.0, r0});
+    splits.push_back({1.0, r1});
 
     // 3. Process each interval
-    for (size_t i = 0; i < splitParams.size() - 1; ++i) {
-      auto ct0 = splitParams[i];
-      auto ct1 = splitParams[i + 1];
-      cookie.m_time_range = {ct0, ct1};
-      Segment subSeg(urSeg.valueAt(ct0), urSeg.valueAt(ct1));
-
-      localCount = priv::add_segment_candidate2(localCount, subSeg, cookie,
-                                                precision, pixelSet, events);
+    for (size_t i = 0; i + 1 < splits.size(); ++i) {
+      const auto &[t0, from] = splits[i];
+      const auto &[t1, to] = splits[i + 1];
+      localCount =
+          add_segment_candidate2(localCount, urSeg, from, to, t0, t1, cookie,
+                                 precision, pixelSet.m_pins, events);
     }
     return localCount;
   }
@@ -719,49 +688,30 @@ StableSnapRound::create_sweep_event_queue(const EdgeStore &edgeStore,
 
   auto pixelCopy = edgeStore.pixel_set();
 
-  if constexpr (false) {
-    for (const auto &segSplit : edgeStore.level1_segments()) {
-      if (segSplit.mInterval.is_empty()) {
-        Segment urSeg = segSplit.mSegment.as_line()
-                            ? *segSplit.mSegment.as_line()
-                            : segSplit.mSegment.segment();
-        ct = priv::add_segment_candidate2(ct, urSeg, segSplit.mCookie,
-                                          precision, pixelCopy, result, 0);
-      } else {
-        for (auto i = segSplit.mInterval.start(); i < segSplit.mInterval.end();
-             ++i) {
-          auto subSeg = edgeStore.get_split_segment_at(i);
-          ct = priv::add_segment_candidate2(ct, *subSeg->mSegment.as_line(),
-                                            subSeg->mCookie, precision,
-                                            pixelCopy, result, 0);
-        }
-      }
-    }
-  } else {
-    // If we want to parallelize this, we need to modify the backstore since a
-    // segment may get split at any time.
+  // If we want to parallelize this, we need to modify the backstore since a
+  // segment may get split at any time.
 
-    for (const auto &segSplit : edgeStore.level1_segments()) {
-      if (segSplit.mInterval.is_empty()) {
-        auto maybeLine = segSplit.mSegment.as_line();
-        ct = priv::process_segment(
-            ct, maybeLine ? *maybeLine : segSplit.mSegment.segment(),
-            segSplit.mCookie, precision, pixelCopy, result);
-      } else {
-        for (auto i = segSplit.mInterval.start(); i < segSplit.mInterval.end();
-             ++i) {
-          auto subSeg = edgeStore.get_split_segment_at(i);
-          if (!subSeg || !subSeg->mSegment.is_line()) {
-            FL_ASSERT(false);
-            continue;
-          }
-          ct = priv::process_segment(ct, *subSeg->mSegment.as_line(),
-                                     subSeg->mCookie, precision, pixelCopy,
-                                     result);
+  for (const auto &segSplit : edgeStore.level1_segments()) {
+    if (segSplit.mInterval.is_empty()) {
+      auto maybeLine = segSplit.mSegment.as_line();
+      ct = priv::process_segment(
+          ct, maybeLine ? *maybeLine : segSplit.mSegment.segment(),
+          segSplit.mCookie, precision, pixelCopy, result);
+    } else {
+      for (auto i = segSplit.mInterval.start(); i < segSplit.mInterval.end();
+           ++i) {
+        auto subSeg = edgeStore.get_split_segment_at(i);
+        if (!subSeg || !subSeg->mSegment.is_line()) {
+          FL_ASSERT(false);
+          continue;
         }
+        ct = priv::process_segment(ct, *subSeg->mSegment.as_line(),
+                                   subSeg->mCookie, precision, pixelCopy,
+                                   result);
       }
     }
   }
+
   // for (auto r : result) {
   //     std::cout << r.event_p0().x << "," << r.event_p0().y << " -> ";
   //     std::cout << r.event_p1().x << "," << r.event_p1().y << " -- ";

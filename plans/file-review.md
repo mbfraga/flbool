@@ -56,14 +56,14 @@ cleanup. Listed so that a file mostly comes after the ones it depends on.
 - [ ] `src/fl_edge_store.cc` (350) **V**
 - [ ] `src/fl_edge_sweep_event.h` (205): TODO doubts its epsilon compare
 - [ ] `src/fl_stable_snap_round.h` (69) **V**
-- [ ] `src/fl_stable_snap_round.cc` (775) **V**: open: pin search is commented out; disabled Bentley-Ottmann sweep
+- [ ] `src/fl_stable_snap_round.cc` (775) **V**: disabled Bentley-Ottmann sweep
 
 ## 6. Boolean op
 
 - [ ] `src/fl_path_graph_cookie_util.h` (25)
 - [ ] `src/fl_path_graph_cookie_util.cc` (645): commented-out partial-match stitching
 - [ ] `src/fl_boolean_op_priv.h` (17)
-- [ ] `src/fl_boolean_op.cc` (316): open: linear point lookup and full status sort per event
+- [ ] `src/fl_boolean_op.cc` (316)
 
 ## 7. Tests
 

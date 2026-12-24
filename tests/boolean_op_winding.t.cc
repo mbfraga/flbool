@@ -175,9 +175,9 @@ constexpr BooleanOperator kOperators[] = {
     BooleanOperator::BWithoutA};
 
 /// Worst percentage, over all operators, of sample points that are on the wrong
-/// side. Points within half a unit of an input edge are skipped.
+/// side. Points within `skip` of an input edge are skipped.
 double worstError(const TestPath &a, const TestPath &b,
-                  BooleanOptions opts = {}) {
+                  BooleanOptions opts = {}, double skip = 0.5) {
   const auto linesA = flatten(a);
   const auto linesB = flatten(b);
 
@@ -202,7 +202,7 @@ double worstError(const TestPath &a, const TestPath &b,
     const double x = std::lerp(lo.x - 5, hi.x + 5, unit());
     const double y = std::lerp(lo.y - 5, hi.y + 5, unit());
     const Pt p{x, y};
-    if (!isNear(linesA, p, 0.5) && !isNear(linesB, p, 0.5)) {
+    if (!isNear(linesA, p, skip) && !isNear(linesB, p, skip)) {
       samples.push_back({p, isInside(linesA, p), isInside(linesB, p)});
     }
   }
@@ -295,6 +295,14 @@ struct Random {
 
   std::mt19937 rng;
 };
+
+/// Worst error with a snap rounding grid of 1. Points with integer coordinates
+/// are then all pins, and often within rounding distance of other edges.
+double worstErrorOnUnitGrid(const TestPath &a, const TestPath &b) {
+  BooleanOptions opts;
+  opts.m_snap_round_tolerance = 1.0;
+  return worstError(a, b, opts, 1.5);
+}
 
 void checkRandomPairs(
     const std::function<std::pair<TestPath, TestPath>(Random &)> &make,
@@ -413,6 +421,28 @@ TEST_CASE("[winding][fixed] null paths are ignored") {
   CHECK(result.cmds.empty());
   CHECK(boolean_op({nullptr, &shape}, {}, &result) == 0);
   CHECK(isInside(flatten(result), {5, 5}));
+}
+
+TEST_CASE("[winding][fixed] rounding does not move edges over pins") {
+  CHECK(worstErrorOnUnitGrid(
+      polygon({{49, 68}, {74, 34}, {35, 102}, {146, 66}, {193, 134}}),
+      polygon({{112, 77}, {176, 12}, {146, 70}, {155, 137}, {133, 17}})) <= 1.0);
+  CHECK(worstErrorOnUnitGrid(
+      polygon({{16, 80}, {70, 48}, {26, 84}, {45, 22}, {41, 72}, {61, 93}, {58, 92}, {21, 25}}),
+      polygon({{19, 59}, {70, 89}, {47, 95}, {49, 2}, {10, 24}, {36, 70}, {3, 87}, {24, 95}})) <= 1.0);
+}
+
+TEST_CASE("[winding][random] polygons on the snap rounding grid") {
+  for (int count : {5, 8, 20}) {
+    CAPTURE(count);
+    for (unsigned seed = 1; seed <= 60; ++seed) {
+      CAPTURE(seed);
+      Random random(seed);
+      const auto a = random.polygon(count, 1);
+      const auto b = random.polygon(count, 1);
+      CHECK(worstErrorOnUnitGrid(a, b) <= 1.0);
+    }
+  }
 }
 
 TEST_CASE("[winding][random] polygons, 4 points") {
