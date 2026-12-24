@@ -1,6 +1,4 @@
-cmake_minimum_required(VERSION 3.20)
-
-include("${CMAKE_SOURCE_DIR}/cmake/FetchDependencies.cmake")
+include("${PROJECT_SOURCE_DIR}/cmake/FetchDependencies.cmake")
 
 add_executable(test_flbool
     main.cc
@@ -24,3 +22,4 @@ target_link_libraries(test_flbool
         nanobench::nanobench
 )
 
+add_test(NAME unit_tests COMMAND test_flbool)

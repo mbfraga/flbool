@@ -1,6 +1,4 @@
-cmake_minimum_required(VERSION 3.20)
-
-include("${CMAKE_SOURCE_DIR}/cmake/FetchDependencies.cmake")
+include("${PROJECT_SOURCE_DIR}/cmake/FetchDependencies.cmake")
 
 set(TESTUTIL_SOURCES
     src/testutil_image_context.cc

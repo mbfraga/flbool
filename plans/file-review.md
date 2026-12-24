@@ -6,7 +6,7 @@ cleanup. Listed so that a file mostly comes after the ones it depends on.
 - Check a file once we have reviewed it and its findings are fixed or written down.
 - Put findings under the file as nested checkboxes: `- [ ] bug: ...` or
   `- [ ] cleanup: ...`, with a line number.
-- **V** means `src/CMakeLists.txt` already marks the file as validated (`#V`).
+- **V** means `src/CMakeLists.txt` marked the file as validated (`#V`).
   Some of those have had bug fixes since, so they are still listed.
 - Line counts are from `0cd6db4`.
 
@@ -309,7 +309,7 @@ cleanup. Listed so that a file mostly comes after the ones it depends on.
         and without handling edges that have no cookie, as there are none. Same
         output for 30k random ops.
   - [ ] decide: `Bezier3::closestForwardT` is now only used by its test. Keep it
-        for partial matching ("Better stitching" in `CMakeLists.txt`), or remove?
+        for partial matching ("Better stitching" in `TODO.md`), or remove?
 - [x] `src/fl_boolean_op_priv.h` (17)
   - note: nothing found. Only `fl_boolean_op.cc` and two tests use it.
 - [x] `src/fl_boolean_op.cc` (316)
@@ -328,6 +328,8 @@ cleanup. Listed so that a file mostly comes after the ones it depends on.
 
 ## 7. Tests
 
+Skipped: not worth a file by file review.
+
 - [ ] `tests/main.cc` (2)
 - [ ] `tests/snap_round_pixels.t.cc` (212)
 - [ ] `tests/snap_round_segments.t.cc`: was missing from this list
@@ -344,6 +346,8 @@ cleanup. Listed so that a file mostly comes after the ones it depends on.
 
 ## 8. Test tools
 
+Skipped: not worth a file by file review.
+
 - [ ] `tools/common/include/testutil_path_traverser.h` (61)
 - [ ] `tools/common/src/testutil_path_traverser.cc` (189)
 - [ ] `tools/common/include/testutil_path_graph_utils.h` (28)
@@ -357,6 +361,8 @@ cleanup. Listed so that a file mostly comes after the ones it depends on.
 - [ ] `tools/tester/src/main.cc` (185)
 
 ## 9. Conformance
+
+Skipped: not worth a file by file review.
 
 - [ ] `conformance/README.md` (91)
 - [ ] `conformance/boolcases.h` (117)
@@ -376,21 +382,48 @@ cleanup. Listed so that a file mostly comes after the ones it depends on.
 
 ## 10. Build, config and docs
 
-- [ ] `CMakeLists.txt` (78)
-- [ ] `cmake/FetchDependencies.cmake` (44)
-- [ ] `src/CMakeLists.txt` (97)
-- [ ] `tests/CMakeLists.txt` (24)
-- [ ] `conformance/CMakeLists.txt` (28)
-- [ ] `tools/common/CMakeLists.txt` (33)
-- [ ] `tools/tester/CMakeLists.txt` (5)
-- [ ] `tools/tester/src/CMakeLists.txt` (8)
+- [x] `CMakeLists.txt` (78)
+  - [x] bug: :17 always overwrote `CMAKE_INSTALL_PREFIX`, so
+        `-DCMAKE_INSTALL_PREFIX` was ignored. Now `<build>/install` is only the
+        default, and only if flbool is the top level project.
+  - [x] bug: without `CMAKE_BUILD_TYPE` the library was built without any
+        optimization. Now `Release` by default, if it is the top level project.
+  - [x] cleanup: :34 `ctest` did not run the unit tests.
+  - [x] cleanup: :40-75 the TODO list was mostly done items. Moved what is left to
+        `TODO.md`.
+- [x] `cmake/FetchDependencies.cmake` (44)
+  - [x] bug: :13, :30, :40 used the latest `master` of each dependency, so a build
+        could break at any time. Pinned to the versions in use.
+  - [x] cleanup: :3-8, :17-19 commented-out asmjit code.
+- [x] `src/CMakeLists.txt` (97)
+  - [x] bug: :61, :73 used `CMAKE_SOURCE_DIR`, so with `add_subdirectory(flbool)`
+        the headers were not found.
+  - [x] bug: :66 the installed library could not be used with `find_package`: no
+        config file was installed. Now there is one, also with a version, and the
+        licenses are installed too. Replaces the `export()` to the build directory.
+  - [x] cleanup: :53 `FL_ENABLE_RUNTIME_ASSERTS` was also defined for users of the
+        library, but only private headers use it.
+  - [x] cleanup: :2-3 removed the `#V` and `#T` marks, everything is reviewed.
+        :77-80 the comment described code that does not exist.
+- [x] `tests/CMakeLists.txt` (24), `conformance/CMakeLists.txt` (28),
+      `tools/common/CMakeLists.txt` (33), `tools/tester/CMakeLists.txt` (5)
+  - [x] cleanup: `cmake_minimum_required` is only needed at the top level, and
+        `CMAKE_SOURCE_DIR` is now `PROJECT_SOURCE_DIR`.
+- [x] `tools/tester/src/CMakeLists.txt` (8)
+  - note: nothing found.
 - [ ] `.clang-format` (332)
   - [x] bug: was named `.clang_format`, which clang-format does not look for.
   - [ ] cleanup: 50 of the 53 C++ files do not match it. Reformat later:
         doing it now would clash with other agents' work.
-- [ ] `.gitignore` (2)
-- [ ] `README.md` (0): empty
-- [ ] `CASES.md` (16)
-- [ ] `LICENSE` (165)
+- [x] `.gitignore` (3)
+  - note: nothing found.
+- [x] `README.md` (0)
+  - [x] cleanup: was empty.
+- [x] `CASES.md` (16)
+  - [x] cleanup: removed, its only case is `circle-rotated-onto-itself` in
+        `conformance/cases/precision.cases`.
+- [x] `LICENSE` (165)
   - [x] bug: this is LGPLv3, but 25 file headers said MIT. Changed them to LGPLv3
         for now.
+  - [x] bug: LGPLv3 only adds to the GPLv3, whose text was not in the repo. Added
+        as `COPYING`.

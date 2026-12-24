@@ -1,5 +1,3 @@
-cmake_minimum_required(VERSION 3.20)
-
 # Knows nothing about flbool, and has no dependencies
 add_library(boolcases STATIC
     boolcases.h

@@ -1,0 +1,112 @@
+# flbool
+
+A C++ library for boolean operations on 2D paths made of lines, quadratic and
+cubic Béziers: union, intersection, exclusion and both differences.
+
+- Curves stay curves: they are only flattened to find intersections, and the
+  pieces are stitched back together afterwards.
+- Intersections are found with stable snap rounding, to be robust in degenerate
+  cases such as shared edges. Points can move slightly because of it.
+- Non-zero, even-odd, positive and negative winding, separately for each operand.
+- No dependencies. The library needs C++20 to build.
+
+It is at an early stage (0.1), and the API may still change.
+
+## Example
+
+flbool has no path type of its own. Implement `IPathSource` to pass your paths,
+and `IPathSink` to receive the result:
+
+```cpp
+#include <flbool/fl_boolean_op.h>
+
+#include <iostream>
+
+struct Rect : flbool::IPathSource {
+  double x, y, size;
+  Rect(double x, double y, double size) : x(x), y(y), size(size) {}
+
+  void stream_to(flbool::IPathSink &sink) const override {
+    sink.move_to(x, y);
+    sink.line_to(x + size, y);
+    sink.line_to(x + size, y + size);
+    sink.line_to(x, y + size);
+    sink.close();
+  }
+};
+
+// Writes SVG path data
+struct SvgSink : flbool::IPathSink {
+  void move_to(double x, double y) override {
+    std::cout << "M" << x << " " << y << " ";
+  }
+  void line_to(double x, double y) override {
+    std::cout << "L" << x << " " << y << " ";
+  }
+  void quad_to(double cx, double cy, double x, double y) override {
+    std::cout << "Q" << cx << " " << cy << " " << x << " " << y << " ";
+  }
+  void cubic_to(double c0x, double c0y, double c1x, double c1y, double x,
+                double y) override {
+    std::cout << "C" << c0x << " " << c0y << " " << c1x << " " << c1y << " "
+              << x << " " << y << " ";
+  }
+  void close() override { std::cout << "Z "; }
+};
+
+int main() {
+  Rect a(0, 0, 20);
+  Rect b(10, 10, 20);
+  SvgSink sink;
+
+  flbool::BooleanOptions opts;
+  opts.m_operator = flbool::BooleanOperator::Intersection;
+  return flbool::boolean_op({&a, &b}, opts, &sink);
+}
+```
+
+`boolean_op` returns 0 on success, and -1 without writing anything if a tolerance
+or coordinate is not valid. The default tolerances are meant for units of about a
+pixel. For anything else, use `opts.with_pixel_tolerance(pixel_size)`.
+
+See `include/flbool/fl_boolean_op.h` for details and background.
+
+## Using it
+
+With CMake, either add the source to your project:
+
+```cmake
+add_subdirectory(flbool)
+target_link_libraries(app PRIVATE flbool::flbool)
+```
+
+or install it, and use `find_package(flbool)` with the same target:
+
+```sh
+cmake -S . -B build/release -DCMAKE_INSTALL_PREFIX=/path/to/prefix
+cmake --build build/release
+cmake --install build/release
+```
+
+| Option | Default | |
+| --- | --- | --- |
+| `FL_ENABLE_RUNTIME_ASSERTS` | `ON` | A failed assert stops the program, also in release builds |
+| `FL_BUILD_TESTS` | `OFF` | Unit tests and benchmarks |
+| `FL_BUILD_CONFORMANCE` | `OFF` | Boolean operation cases, see [conformance](conformance/README.md) |
+| `FL_BUILD_TESTER_TOOL` | `OFF` | Draws a few examples to PNG files |
+
+## Testing
+
+```sh
+cmake -S . -B build/tests -DFL_BUILD_TESTS=ON -DFL_BUILD_CONFORMANCE=ON
+cmake --build build/tests
+ctest --test-dir build/tests --output-on-failure
+```
+
+The unit tests use Blend2D, doctest and nanobench, which CMake downloads if they
+are not installed. The conformance cases have no dependencies.
+
+## License
+
+LGPLv3, see [LICENSE](LICENSE) and [COPYING](COPYING). Some code is adapted from
+other projects, see [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES).

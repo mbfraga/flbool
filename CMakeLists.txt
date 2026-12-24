@@ -14,7 +14,22 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-set(CMAKE_INSTALL_PREFIX "${CMAKE_BINARY_DIR}/install")
+# Defaults that only make sense when flbool is not part of another project
+if (CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
+    if (CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
+        set(CMAKE_INSTALL_PREFIX "${CMAKE_BINARY_DIR}/install"
+            CACHE PATH "Install path prefix" FORCE)
+    endif()
+
+    get_property(FL_IS_MULTI_CONFIG GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+    if (NOT CMAKE_BUILD_TYPE AND NOT FL_IS_MULTI_CONFIG)
+        set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+    endif()
+endif()
+
+if (FL_BUILD_TESTS OR FL_BUILD_CONFORMANCE)
+    enable_testing()
+endif()
 
 add_subdirectory(src)
 
@@ -31,47 +46,5 @@ if (FL_BUILD_TESTER_TOOL)
 endif()
 
 if (FL_BUILD_CONFORMANCE)
-    enable_testing()
     add_subdirectory(conformance)
 endif()
-
-
-
-## TODO
-## NEXT: Seet edge store todo in file
-##
-## - [X] Port PathGraphStorage
-## - [X] Port PathGraph -- do we make this public?
-## - [X] PathGraphCookieUtil (still missing backstore stuff
-## - [X] EdgeBackStore
-##   - [X] Level1Store generation
-##   - [X] Level1Store split methods
-## - [X] Port SnapRound Algorithm
-## - [X] Port BooleanOps Algorithm
-## - [X] isIncOut
-
-## - [X] Figure out public API users can use to pass paths
-
-## - [X] Tester utils to render results
-## - [X] Add some way of visualizing this shit?
-
-## - [X] I made modifications to stablesnapround, but now intersections are not joining correctly
-## - [X] Unit tests Base
-## - [ ] Benchmarks Base
-
-## - [ ] Validate all files via initial pass
-## - [ ] Improve README.md
-## - [ ] Define more CASES.md
-## - [ ] Unit tests (fireloom-level coverage)
-## - [ ] Benchmarks (some interesting ones)
-
-## - [X] path_graph.cc uses std::map
-
-## - [ ] Would be cool to have notation to write tests in (CASES.md)
-## - [ ] Arcs? They really feel sorta pointless
-
-## - [ ] Better stitching
-## - [ ] Better Error Handling
-## - [ ] Calculate monotonic quad to monotonic quad intersections without flattening (requires more refactoring)
-
-
