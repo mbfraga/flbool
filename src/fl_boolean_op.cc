@@ -8,8 +8,6 @@
 #include "fl_boolean_op_priv.h"
 
 #include <algorithm>
-#include <functional>
-#include <unordered_map>
 
 #include "fl_edge_store.h"
 #include "fl_geometry.h"
@@ -195,41 +193,45 @@ RawGraph boolean_op(const RawGraph &a, const RawGraph &b,
   StableSnapRound::run_partial(*edgeStore, prec, opts.m_flatten_tolerance);
   auto queue = StableSnapRound::create_sweep_event_queue(*edgeStore, prec);
 
-  std::vector<StableSnapRound::SweepEvent> status;
+  /// Left event, along with the index of its point
+  struct ActiveEvent : StableSnapRound::SweepEvent {
+    int m_point_index;
+  };
+
+  std::vector<ActiveEvent> status;
   PathGraph graph;
 
-  // Events are on the snap rounding grid, so equal points are exactly equal
-  struct PointHash {
-    size_t operator()(const Point &pt) const {
-      const auto hx = std::hash<double>{}(pt.x);
-      const auto hy = std::hash<double>{}(pt.y);
-      return hx ^ (hy + 0x9e3779b97f4a7c15ull + (hx << 6) + (hx >> 2));
-    }
-  };
-  struct PointEquals {
-    bool operator()(const Point &a, const Point &b) const {
-      return a.x == b.x && a.y == b.y;
-    }
-  };
+  // Events are sorted by point and on the snap rounding grid, so events at the
+  // same point are consecutive. Points are numbered in that order, and only get
+  // a node when they are used.
+  std::vector<NodeId> pointNodes;
+  Point currentPoint;
 
-  std::unordered_map<Point, NodeId, PointHash, PointEquals> nodeIds;
-
-  auto nodeAt = [&nodeIds, &graph](const Point &pt) {
-    const auto [it, isNew] = nodeIds.try_emplace(pt, -1);
-    if (isNew) {
-      it->second = graph.addNode(pt);
+  auto nodeAt = [&pointNodes, &graph](int pointIndex, const Point &pt) {
+    auto &nodeId = pointNodes[size_t(pointIndex)];
+    if (nodeId < 0) {
+      nodeId = graph.addNode(pt);
     }
-    return it->second;
+    return nodeId;
   };
 
   {
     for (const auto &qev : queue) {
+      const auto point = qev.event_p0();
+      if (pointNodes.empty() || point.x != currentPoint.x ||
+          point.y != currentPoint.y) {
+        pointNodes.push_back(-1);
+        currentPoint = point;
+      }
+      const int pointIndex = int(pointNodes.size()) - 1;
+
       if (qev.m_left) {
         // Status is always sorted, so only the place of the new event is needed
+        const ActiveEvent active{qev, pointIndex};
         status.insert(
             std::ranges::upper_bound(
-                status, qev, StableSnapRound::SweepEvent::StatusCompare{}),
-            qev);
+                status, active, StableSnapRound::SweepEvent::StatusCompare{}),
+            active);
       } else {
         // Find the left status
         auto indexF = std::ranges::find_if(
@@ -251,8 +253,8 @@ RawGraph boolean_op(const RawGraph &a, const RawGraph &b,
         if (inc || out) {
           [[maybe_unused]] auto const ref = qev.m_data;
 
-          const NodeId fromId = nodeAt(index.event_p0());
-          const NodeId toId = nodeAt(index.event_p1());
+          const NodeId fromId = nodeAt(index.m_point_index, index.event_p0());
+          const NodeId toId = nodeAt(pointIndex, index.event_p1());
 
           FL_ASSERT(fromId >= 0);
           FL_ASSERT(toId >= 0);

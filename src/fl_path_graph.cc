@@ -6,7 +6,6 @@
 #include "fl_path_graph.h"
 
 #include <algorithm>
-#include <map>
 
 namespace flbool {
 
@@ -188,22 +187,6 @@ bool PathGraph::isNodeConnected(NodeId nodeId) const {
          !mAdjacyList.incomingEdges(nodeId).empty();
 }
 
-void PathGraph::forEachNode(
-    const std::function<VisitRes(NodeId id, const Node &)> &op) const {
-  if (!op) {
-    FL_ASSERT(false);
-    return;
-  }
-
-  for (size_t nodeId = 0; nodeId < mStorage.mNodes.size(); ++nodeId) {
-    if (const auto &node = nodeById(nodeId)) {
-      if (op(nodeId, node) == e_FL_KILL_VISIT) {
-        return;
-      }
-    }
-  }
-}
-
 std::optional<Curve> PathGraph::curveFor(EdgeId id) const {
   const auto &edge = edgeById(id);
   if (!edge) {
@@ -296,6 +279,7 @@ struct DecomposedSegment {
 
 // Represents an endpoint of a DecomposedSegment at a junction.
 struct SegmentEndpoint {
+  NodeId nodeId;    // The junction
   int segmentIndex; // Index into the main segments vector
   bool isDeparture; // True if the segment "departs" from the junction
   double angle;     // Angle of the edge connecting to the junction
@@ -401,9 +385,9 @@ std::vector<PathGraph::EdgePath> PathGraph::findAllPaths() const {
     segments.push_back(seg);
   }
 
-  // Create a map of junction nodes and corresponding segment endpoints
-  // This map can then be used to test stitching segments across these junctions
-  std::map<NodeId, std::vector<SegmentEndpoint>> junctionMap;
+  // Collect the segment endpoints at junction nodes. Grouped by junction, these
+  // can then be used to test stitching segments across them
+  std::vector<SegmentEndpoint> endpoints;
   for (size_t i = 0; i < segments.size(); ++i) {
     const auto &seg = segments[i];
     if (seg.isClosed || seg.edgeIds.empty()) {
@@ -422,7 +406,7 @@ std::vector<PathGraph::EdgePath> PathGraph::findAllPaths() const {
             outgoing.begin(), outgoing.end(),
             [&](const Adjacency &a) { return a.mEdgeId == firstEdgeId; });
         if (it != outgoing.end()) {
-          junctionMap[seg.startNode].push_back({int(i), true, it->mAngle});
+          endpoints.push_back({seg.startNode, int(i), true, it->mAngle});
         }
       } else { // Is an arrival
         const auto &incoming = mAdjacyList.incomingEdges(seg.startNode);
@@ -430,7 +414,7 @@ std::vector<PathGraph::EdgePath> PathGraph::findAllPaths() const {
             incoming.begin(), incoming.end(),
             [&](const Adjacency &a) { return a.mEdgeId == firstEdgeId; });
         if (it != incoming.end()) {
-          junctionMap[seg.startNode].push_back({int(i), false, it->mAngle});
+          endpoints.push_back({seg.startNode, int(i), false, it->mAngle});
         }
       }
     }
@@ -447,7 +431,7 @@ std::vector<PathGraph::EdgePath> PathGraph::findAllPaths() const {
             outgoing.begin(), outgoing.end(),
             [&](const Adjacency &a) { return a.mEdgeId == lastEdgeId; });
         if (it != outgoing.end()) {
-          junctionMap[seg.endNode].push_back({int(i), true, it->mAngle});
+          endpoints.push_back({seg.endNode, int(i), true, it->mAngle});
         }
       } else { // Is an arrival
         const auto &incoming = mAdjacyList.incomingEdges(seg.endNode);
@@ -455,19 +439,29 @@ std::vector<PathGraph::EdgePath> PathGraph::findAllPaths() const {
             incoming.begin(), incoming.end(),
             [&](const Adjacency &a) { return a.mEdgeId == lastEdgeId; });
         if (it != incoming.end()) {
-          junctionMap[seg.endNode].push_back({int(i), false, it->mAngle});
+          endpoints.push_back({seg.endNode, int(i), false, it->mAngle});
         }
       }
     }
   }
 
-  std::map<int, int> forwardConnections;
-  std::map<int, int> backwardConnections;
+  std::sort(endpoints.begin(), endpoints.end(),
+            [](const SegmentEndpoint &a, const SegmentEndpoint &b) {
+              return a.nodeId != b.nodeId ? a.nodeId < b.nodeId
+                                          : a.segmentIndex < b.segmentIndex;
+            });
+
+  // Index of the connected segment for each segment, -1 if there is none
+  std::vector<int> forwardConnections(segments.size(), -1);
+  std::vector<int> backwardConnections(segments.size(), -1);
 
   // Find best connections for all junctions
-  for (auto const &[nodeId, endpoints] : junctionMap) {
+  for (size_t first = 0, last = 0; first < endpoints.size(); first = last) {
     std::vector<SegmentEndpoint> arrivals, departures;
-    for (const auto &ep : endpoints) {
+    for (; last < endpoints.size() &&
+           endpoints[last].nodeId == endpoints[first].nodeId;
+         ++last) {
+      const auto &ep = endpoints[last];
       (ep.isDeparture ? departures : arrivals).push_back(ep);
     }
 
@@ -526,8 +520,8 @@ std::vector<PathGraph::EdgePath> PathGraph::findAllPaths() const {
     // Trace backward to find the start of the full path
     std::vector<int> backwardChain;
     int current_seg_idx = i;
-    while (backwardConnections.count(current_seg_idx)) {
-      current_seg_idx = backwardConnections.at(current_seg_idx);
+    while (backwardConnections[current_seg_idx] >= 0) {
+      current_seg_idx = backwardConnections[current_seg_idx];
       if (segmentBuilt[current_seg_idx]) { // Path collision
         current_seg_idx = -1;
         break;
@@ -547,8 +541,8 @@ std::vector<PathGraph::EdgePath> PathGraph::findAllPaths() const {
 
     // Trace forward to find the rest of the path
     current_seg_idx = i;
-    while (forwardConnections.count(current_seg_idx)) {
-      current_seg_idx = forwardConnections.at(current_seg_idx);
+    while (forwardConnections[current_seg_idx] >= 0) {
+      current_seg_idx = forwardConnections[current_seg_idx];
       if (segmentBuilt[current_seg_idx]) { // Path collision
         current_seg_idx = -1;
         break;
@@ -566,7 +560,7 @@ std::vector<PathGraph::EdgePath> PathGraph::findAllPaths() const {
         segments[backwardChain.empty() ? i : backwardChain.front()];
     const auto &last_seg =
         segments[current_seg_idx == -1
-                     ? (forwardConnections.count(i) ? forwardConnections[i] : i)
+                     ? (forwardConnections[i] >= 0 ? forwardConnections[i] : i)
                      : current_seg_idx];
 
     bool segmentMatch = (&first_seg == &last_seg);

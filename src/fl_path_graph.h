@@ -5,7 +5,6 @@
 
 #pragma once
 
-#include <functional>
 #include <vector>
 
 #include "fl_path_graph_storage.h"
@@ -47,8 +46,17 @@ class PathGraph {
 
   [[nodiscard]] bool isNodeConnected(NodeId nodeId) const;
 
-  void forEachNode(
-      const std::function<VisitRes(NodeId id, const Node &)> &op) const;
+  /// Calls `op(NodeId, const Node &) -> VisitRes` for every active node
+  template <typename Op> void forEachNode(Op &&op) const {
+    for (size_t i = 0; i < mStorage.mNodes.size(); ++i) {
+      const auto nodeId = NodeId(i);
+      if (const auto &node = nodeById(nodeId)) {
+        if (op(nodeId, node) == e_FL_KILL_VISIT) {
+          return;
+        }
+      }
+    }
+  }
 
   [[nodiscard]] std::optional<Curve> curveFor(EdgeId id) const;
 

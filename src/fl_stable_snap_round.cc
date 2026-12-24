@@ -6,8 +6,8 @@
 #include "fl_stable_snap_round.h"
 #include "fl_intersect_util.h"
 
-#include <queue>
-#include <set>
+#include <algorithm>
+#include <set> // Only for the disabled kNewCreateIntersectionsAlgo
 
 namespace flbool {
 
@@ -116,18 +116,17 @@ create_intersection_queue(const std::vector<SubSegRef> &lvl1_segments) {
   return events;
 }
 
-void check_and_intersect(const IndexedSweepEvent &a_ev,
-                         const IndexedSweepEvent &b_ev,
-                         double flatten_tolerance, EdgeStore &edgeStore,
+/// Keys are indices of level 1 segments
+void check_and_intersect(int a_key, int b_key, double flatten_tolerance, EdgeStore &edgeStore,
                          std::vector<Point> &outputIntersections) {
 
   // 1. Avoid self-intersection and redundant checks
-  if (a_ev.m_key == b_ev.m_key) {
+  if (a_key == b_key) {
     return;
   }
 
-  const auto &a = edgeStore.level1_segments()[size_t(a_ev.m_key)];
-  const auto &b = edgeStore.level1_segments()[size_t(b_ev.m_key)];
+  const auto &a = edgeStore.level1_segments()[size_t(a_key)];
+  const auto &b = edgeStore.level1_segments()[size_t(b_key)];
 
   auto maybeLineA = a.mSegment.as_line();
   auto maybeLineB = b.mSegment.as_line();
@@ -146,7 +145,7 @@ void check_and_intersect(const IndexedSweepEvent &a_ev,
   // events, so a point on the true curve may miss their pixels.
   else if (maybeLineA || maybeLineB) {
     const auto &line = maybeLineA ? *maybeLineA : *maybeLineB;
-    const auto quadKey = maybeLineA ? b_ev.m_key : a_ev.m_key;
+    const auto quadKey = maybeLineA ? b_key : a_key;
 
     const auto *quadInfo =
         edgeStore.split_and_cache_quad_at(quadKey, flatten_tolerance);
@@ -168,9 +167,9 @@ void check_and_intersect(const IndexedSweepEvent &a_ev,
   // still need split the edgeStore reference for future referencing
   else {
     // Flatten quads and find intersections
-    auto segInfoA = edgeStore.split_and_cache_quad_at(size_t(a_ev.m_key),
+    auto segInfoA = edgeStore.split_and_cache_quad_at(size_t(a_key),
                                                       flatten_tolerance);
-    auto segInfoB = edgeStore.split_and_cache_quad_at(size_t(b_ev.m_key),
+    auto segInfoB = edgeStore.split_and_cache_quad_at(size_t(b_key),
                                                       flatten_tolerance);
 
     if (segInfoA && segInfoB) {
@@ -221,7 +220,8 @@ static std::vector<Point> create_intersections(double flatten_tolerance,
                            const IndexedSweepEvent &b) {
       auto key = std::minmax(a.m_key, b.m_key);
       if (scheduled.insert(key).second) {
-        check_and_intersect(a, b, flatten_tolerance, edgeStore, intersections);
+        check_and_intersect(a.m_key, b.m_key, flatten_tolerance, edgeStore,
+                            intersections);
       }
     };
 
@@ -308,9 +308,8 @@ static std::vector<Point> create_intersections(double flatten_tolerance,
   } else {
     auto queue = create_intersection_queue(edgeStore.level1_segments());
 
-    // TODO: can we replace this with something else?
-    auto status =
-        std::set<IndexedSweepEvent, IndexedSweepEvent::StatusCompare>();
+    // Sorted keys of the active segments
+    std::vector<int> status;
 
     // Coordinates are in pixels. The margin makes sure that a quad is flattened
     // if anything may snap to one of its pixels, since otherwise its chord would
@@ -326,18 +325,20 @@ static std::vector<Point> create_intersections(double flatten_tolerance,
     for (const auto &qe : queue) {
       if (qe.m_left) {
         const auto &qeBounds = bounds[size_t(qe.m_key)];
-        for (const auto &se : status) {
-          if (qeBounds.intersects(bounds[size_t(se.m_key)])) {
-            check_and_intersect(qe, se, flatten_tolerance, edgeStore,
+        for (const int key : status) {
+          if (qeBounds.intersects(bounds[size_t(key)])) {
+            check_and_intersect(qe.m_key, key, flatten_tolerance, edgeStore,
                                 intersections);
           }
         }
 
         // Add to sweepline
-        status.insert(qe);
+        status.insert(std::lower_bound(status.begin(), status.end(), qe.m_key),
+                      qe.m_key);
       } else {
         // Remove from sweepline
-        if (auto f = status.find(qe); f != status.end()) {
+        if (auto f = std::lower_bound(status.begin(), status.end(), qe.m_key);
+            f != status.end() && *f == qe.m_key) {
           status.erase(f);
         } else {
           // "SnapRound2: Status event not found";
