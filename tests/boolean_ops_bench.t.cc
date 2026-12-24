@@ -5,7 +5,6 @@
 
 #include <blend2d/blend2d.h>
 #include <doctest/doctest.h>
-#include <fmt/format.h>
 #include <nanobench.h>
 
 #include "fl_boolean_op_priv.h"
@@ -15,6 +14,7 @@
 #include "testutil_path_graph_utils.h"
 
 #include <cassert>
+#include <format>
 
 using namespace flbool;
 
@@ -37,7 +37,7 @@ void run_perf(const std::string &msg, const std::vector<RawGraph> targets,
   FL_ASSERT(targets.size() >= 2);
   int ct;
   ankerl::nanobench::Bench().warmup(kWC).minEpochIterations(10).run(
-      fmt::format("Boolean  {}: pixel_size {}", msg, pixel_size),
+      std::format("Boolean  {}: pixel_size {}", msg, pixel_size),
       [&]() { out = run_union(targets, pixel_size); });
   ankerl::nanobench::doNotOptimizeAway(ct);
 }
@@ -100,7 +100,7 @@ TEST_CASE(
           BLCircle(pos, pos, mult)));
     }
 
-    std::string msg = fmt::format("THREE with SIZE MULT:{}", mult);
+    std::string msg = std::format("THREE with SIZE MULT:{}", mult);
 
     run_perf(msg, graphs, 1);
     run_perf(msg, graphs, 2);

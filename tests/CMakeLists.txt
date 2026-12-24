@@ -16,7 +16,6 @@ target_link_libraries(test_flbool
         flbool_testing
         flbool_tester_common
         blend2d::blend2d
-        fmt::fmt
         doctest::doctest
         nanobench::nanobench
 )

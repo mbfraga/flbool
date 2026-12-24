@@ -239,7 +239,7 @@ static std::vector<Point> create_intersections(double flatten_tolerance,
             break;
           }
 
-          // std::cout << fmt::format("V0: {}, {}", it->m_key, qe.m_key)
+          // std::cout << std::format("V0: {}, {}", it->m_key, qe.m_key)
           //           << std::endl;
           maybe_check(qe, *it);
           ++it;
@@ -250,7 +250,7 @@ static std::vector<Point> create_intersections(double flatten_tolerance,
       }
 
       if (qe.m_left) {
-        // std::cout << fmt::format("L: {} ({} {} -> {} {})", qe.m_key,
+        // std::cout << std::format("L: {} ({} {} -> {} {})", qe.m_key,
         //                          qe.event_p0().x, qe.event_p0().y,
         //                          qe.event_p1().x, qe.event_p1().y)
         //           << std::endl;
@@ -264,19 +264,19 @@ static std::vector<Point> create_intersections(double flatten_tolerance,
         // std::cout << std::endl;
 
         if (it != status.begin()) {
-          // std::cout << fmt::format("C0: {}, {}", it->m_key,
+          // std::cout << std::format("C0: {}, {}", it->m_key,
           //                          std::prev(it)->m_key)
           //           << std::endl;
           maybe_check(*it, *std::prev(it));
         }
         auto next = std::next(it);
         if (next != status.end()) {
-          // std::cout << fmt::format("C1: {}, {}", it->m_key, next->m_key)
+          // std::cout << std::format("C1: {}, {}", it->m_key, next->m_key)
           //           << std::endl;
           maybe_check(*it, *next);
         }
       } else {
-        // std::cout << fmt::format("R: {} ({} {} -> {} {})", qe.m_key,
+        // std::cout << std::format("R: {} ({} {} -> {} {})", qe.m_key,
         //                          qe.event_p0().x, qe.event_p0().y,
         //                          qe.event_p1().x, qe.event_p1().y)
         //           << std::endl;
@@ -285,7 +285,7 @@ static std::vector<Point> create_intersections(double flatten_tolerance,
           auto prev = (it == status.begin()) ? status.end() : std::prev(it);
           auto next = std::next(it);
           if (prev != status.end() && next != status.end()) {
-            // std::cout << fmt::format("C2: {}, {}", prev->m_key, next->m_key)
+            // std::cout << std::format("C2: {}, {}", prev->m_key, next->m_key)
             //           << std::endl;
             maybe_check(*prev, *next);
           }

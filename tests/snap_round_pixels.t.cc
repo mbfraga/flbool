@@ -189,7 +189,7 @@ TEST_CASE("[snaproundpixelset][test_sort] SnapRoundPixelSet test_sort") {
 //     std::vector<PointI> magnets;
 //
 //     ankerl::nanobench::Bench().warmup(kWC).minEpochIterations(10).run(
-//         fmt::format("SnapRoundPixelSet two circles: precision: {}",
+//         std::format("SnapRoundPixelSet two circles: precision: {}",
 //         precision),
 //         [&]() {
 //           PathTraverser::forEachSegment(f1, [&](const Segment &seg) {

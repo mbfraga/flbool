@@ -7,10 +7,11 @@
 #include "testutil_path_traverser.h"
 
 #include <cassert>
+#include <format>
+#include <iterator>
 #include <stdexcept>
 #include <string_view>
 #include <vector>
-#include <fmt/format.h>
 
 #include <fl_geometry.h>
 
@@ -364,7 +365,7 @@ private:
 
 std::string path_to_svg(const BLPath &path)
 {
-    fmt::memory_buffer buff;
+    std::string buff;
 
     PathTraverser::traversePath(
         path.view(), [&buff](const PathTraverser::State &state) {
@@ -373,29 +374,29 @@ std::string path_to_svg(const BLPath &path)
                 break;
             case PathTraverser::Cmd::e_FIRST_MOVE_TO:
             case PathTraverser::Cmd::e_MOVE_TO:
-                fmt::format_to(std::back_inserter(buff), " M {} {}", state.mP0.x,
+                std::format_to(std::back_inserter(buff), " M {} {}", state.mP0.x,
                                state.mP0.y);
                 break;
             case PathTraverser::Cmd::e_LINE_TO:
-                fmt::format_to(std::back_inserter(buff), " L {} {}", state.mP1.x,
+                std::format_to(std::back_inserter(buff), " L {} {}", state.mP1.x,
                                state.mP1.y);
                 break;
             case PathTraverser::Cmd::e_QUAD_TO:
-                fmt::format_to(std::back_inserter(buff), " Q {} {} {} {}",
+                std::format_to(std::back_inserter(buff), " Q {} {} {} {}",
                                state.mP1.x, state.mP1.y, state.mP2.x, state.mP2.y);
                 break;
             case PathTraverser::Cmd::e_CUBIC_TO:
-                fmt::format_to(std::back_inserter(buff), " C {} {} {} {} {} {}",
+                std::format_to(std::back_inserter(buff), " C {} {} {} {} {} {}",
                                state.mP1.x, state.mP1.y, state.mP2.x, state.mP2.y,
                                state.mP3.x, state.mP3.y);
                 break;
             case PathTraverser::Cmd::e_CLOSE:
-                fmt::format_to(std::back_inserter(buff), " z");
+                std::format_to(std::back_inserter(buff), " z");
                 break;
             }
         });
 
-    return std::string(buff.data(), buff.size());
+    return buff;
 }
 
 BLPath svg_to_path(const std::string &path) {

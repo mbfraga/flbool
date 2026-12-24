@@ -30,5 +30,4 @@ target_link_libraries(flbool_tester_common
     PUBLIC
         flbool_testing
         blend2d::blend2d
-        fmt::fmt
 )
