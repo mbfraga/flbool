@@ -191,9 +191,29 @@ windings in separate arrays. In ms:
 | 37 quads, 200 units wide                   |          2.2 |       1.7 |          8.2 |       7.8 |
 | 200 short quads, 1000 units wide           |          5.1 |       5.0 |           22 |        22 |
 
-What is left for large polygons: mostly the queue again (420 ms with 1200
-points). Half of that is the final sort, which moves 88 byte events (2.7 million
-of them). Sorting small keys or indices instead may help, not tried.
+Then the final sort of the queue, again with identical output. Moving 88 byte
+events was not the main cost: sorting 24 byte keys and copying the events once was
+slower overall. Avoiding comparisons does help: points are on the snap rounding
+grid, so `sorted_queue` radix sorts them, and only compares events at the same
+point. Queues under 1024 events are still sorted directly. In ms:
+
+| Random paths (500 units wide unless noted) | Queue before | Queue now | Union before | Union now |
+|--------------------------------------------|-------------:|----------:|-------------:|----------:|
+| Polygon, 150                               |          4.6 |       3.3 |          7.5 |       6.1 |
+| Polygon, 300                               |           21 |        15 |           33 |        27 |
+| Polygon, 600                               |          100 |        87 |          175 |       163 |
+| Polygon, 1200                              |          433 |       384 |          830 |       781 |
+| Polygon, 5000 short edges, 1000 units wide |          7.3 |       5.1 |           21 |        19 |
+| 37 quads, 200 units wide                   |          3.4 |       2.4 |          7.8 |       6.8 |
+| 37 quads, 1000 units wide                  |          6.7 |       4.9 |           14 |        12 |
+| 200 short quads, 1000 units wide           |          7.9 |       6.0 |           18 |        16 |
+| 20 cubics                                  |          3.2 |       2.3 |          7.2 |       6.3 |
+
+What is left for 1200 points: 220 ms to generate the events, 150 ms to sort them.
+Much of the latter is copying to fresh memory. Reserving the event vector up front
+was tried: 3% faster there, but unions of 150 and 300 points got 15-18% slower.
+Storing one small record per segment, and only making events while sorting, may
+help more, not tried.
 
 - [x] `m_flatten_tolerance` is in snap rounding pixels, unlike the simplify and
       split tolerances. So the default of 0.01 was 1e-4 units, far finer than the

@@ -7,10 +7,16 @@
 #include "fl_intersect_util.h"
 
 #include <algorithm>
+#include <array>
+#include <bit>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
+#include <numeric>
 #include <set> // Only for the disabled kNewCreateIntersectionsAlgo
 #include <span>
+#include <utility>
+#include <vector>
 
 namespace flbool {
 
@@ -784,6 +790,99 @@ static int process_segment(int localCount, const Segment &urSeg,
   return localCount;
 }
 
+/// Sorts events by `QueueCompare`.
+///
+/// Comparing events is slow for large queues, as the outcome is unpredictable.
+/// But points are on the snap rounding grid, so they can be packed into integers
+/// and radix sorted. What is left to compare are the few events at the same
+/// point.
+static std::vector<StableSnapRound::SweepEvent>
+sorted_queue(std::vector<StableSnapRound::SweepEvent> events,
+             double precision) {
+  using SweepEvent = StableSnapRound::SweepEvent;
+
+  constexpr size_t kMinRadixSize = 1024; ///< Not worth it for less
+  constexpr int kDigitBits = 11;
+  constexpr size_t kDigits = size_t(1) << kDigitBits;
+
+  auto gridPoint = [precision](const SweepEvent &ev) {
+    const Point p = ev.event_p0();
+    return Point(std::round(p.x * precision), std::round(p.y * precision));
+  };
+
+  Point min;
+  Point max;
+  if (!events.empty()) {
+    min = max = gridPoint(events.front());
+    for (const auto &ev : events) {
+      const Point p = gridPoint(ev);
+      min = Point(std::min(min.x, p.x), std::min(min.y, p.y));
+      max = Point(std::max(max.x, p.x), std::max(max.y, p.y));
+    }
+  }
+
+  // Both coordinates have to fit in 64 bits
+  constexpr double kMaxRange = 4294967295.0;
+  const bool fits =
+      max.x - min.x <= kMaxRange && max.y - min.y <= kMaxRange;
+
+  if (events.size() < kMinRadixSize || !fits) {
+    std::sort(events.begin(), events.end(), SweepEvent::QueueCompare{});
+    return events;
+  }
+
+  struct Key {
+    uint64_t m_point; ///< x in the high bits, y in the low ones
+    size_t m_index;
+  };
+
+  const int yBits = std::bit_width(uint64_t(max.y - min.y));
+  const int bits = yBits + std::bit_width(uint64_t(max.x - min.x));
+
+  std::vector<Key> keys;
+  keys.reserve(events.size());
+  for (size_t i = 0; i < events.size(); ++i) {
+    const Point p = gridPoint(events[i]);
+    keys.push_back(
+        {(uint64_t(p.x - min.x) << yBits) | uint64_t(p.y - min.y), i});
+  }
+
+  // Sort by one digit at a time, starting with the lowest
+  std::vector<Key> sorted(keys.size());
+  for (int shift = 0; shift < bits; shift += kDigitBits) {
+    auto digit = [shift](const Key &key) {
+      return size_t(key.m_point >> shift) & (kDigits - 1);
+    };
+
+    std::array<size_t, kDigits> offsets{};
+    for (const auto &key : keys) {
+      ++offsets[digit(key)];
+    }
+    std::exclusive_scan(offsets.begin(), offsets.end(), offsets.begin(),
+                        size_t(0));
+    for (const auto &key : keys) {
+      sorted[offsets[digit(key)]++] = key;
+    }
+    std::swap(keys, sorted);
+  }
+
+  std::vector<SweepEvent> result;
+  result.reserve(events.size());
+
+  for (size_t first = 0; first < keys.size();) {
+    size_t last = first;
+    for (; last < keys.size() && keys[last].m_point == keys[first].m_point;
+         ++last) {
+      result.push_back(events[keys[last].m_index]);
+    }
+    std::sort(result.begin() + std::ptrdiff_t(first), result.end(),
+              SweepEvent::QueueCompare{});
+    first = last;
+  }
+
+  return result;
+}
+
 } // namespace priv
 
 std::vector<Point> StableSnapRound::run_partial(EdgeStore &edgeStore,
@@ -843,8 +942,7 @@ StableSnapRound::create_sweep_event_queue(const EdgeStore &edgeStore,
   //     std::cout << std::endl;
   // }
 
-  std::sort(result.begin(), result.end(), SweepEvent::QueueCompare{});
-  return result;
+  return priv::sorted_queue(std::move(result), precision);
 }
 
 } // namespace flbool
