@@ -498,6 +498,123 @@ TEST_CASE("[winding][fixed] stitching cubics of a few pixels") {
   }
 }
 
+/// Circle whose curves are mirrored around its center and/or reversed. This only
+/// changes where it starts and its direction.
+struct CircleVariant {
+  bool mirrorX;
+  bool mirrorY;
+  bool reverse;
+
+  [[nodiscard]] TestPath make(Pt center, double r) const {
+    auto path = circle(center.x, center.y, r);
+    for (auto &cmd : path.cmds) {
+      for (Pt *p : {&cmd.c0, &cmd.c1, &cmd.p}) {
+        *p = {mirrorX ? 2 * center.x - p->x : p->x,
+              mirrorY ? 2 * center.y - p->y : p->y};
+      }
+    }
+    if (!reverse) {
+      return path;
+    }
+
+    // One closed figure: M C C C C Z
+    const auto &cmds = path.cmds;
+    TestPath out;
+    out.move_to(cmds[4].p.x, cmds[4].p.y);
+    for (size_t i = 4; i > 0; --i) {
+      const auto &c = cmds[i];
+      const auto to = cmds[i - 1].p;
+      out.cubic_to(c.c1.x, c.c1.y, c.c0.x, c.c0.y, to.x, to.y);
+    }
+    out.close();
+    return out;
+  }
+};
+
+/// Calls check(a, b) for a circle and every variant of a second one, in both
+/// orders. The second one is moved by `offset`, relative to the radius.
+void forCircleVariants(
+    Pt offset,
+    const std::function<void(const TestPath &, const TestPath &)> &check,
+    unsigned count = 20) {
+  for (int variant = 0; variant < 8; ++variant) {
+    const CircleVariant v{(variant & 1) != 0, (variant & 2) != 0,
+                          (variant & 4) != 0};
+    CAPTURE(v.mirrorX);
+    CAPTURE(v.mirrorY);
+    CAPTURE(v.reverse);
+    for (unsigned seed = 1; seed <= count; ++seed) {
+      CAPTURE(seed);
+      // Not on round numbers, so that mirrored points have rounding errors
+      Random random(seed);
+      const auto c = random.point();
+      const double r = random.between(20, 250);
+      const auto a = circle(c.x, c.y, r);
+      const auto b = v.make({c.x + offset.x * r, c.y + offset.y * r}, r);
+      check(a, b);
+      check(b, a);
+    }
+  }
+}
+
+/// Whether path is a single closed figure of `count` cubics and nothing else
+void checkOneFigureOfCubics(const TestPath &path, size_t count) {
+  REQUIRE(path.cmds.size() == count + 2);
+  CHECK(path.cmds.front().type == 'M');
+  CHECK(path.cmds.back().type == 'Z');
+  CHECK(std::ranges::count(path.cmds, 'C', &TestPath::Cmd::type) ==
+        std::ptrdiff_t(count));
+}
+
+TEST_CASE("[winding][stitch] circle and its mirrored or reversed copy") {
+  // The edges overlap, so each piece of the result may come from either circle.
+  // They used to stay in pieces wherever that changed.
+  for (auto opts : {BooleanOptions{}, BooleanOptions{}.with_pixel_tolerance()}) {
+    CAPTURE(opts.m_split_quad_tolerance);
+    CAPTURE(opts.m_flatten_tolerance);
+    forCircleVariants({0, 0}, [&](const TestPath &a, const TestPath &b) {
+      for (auto op : kOperators) {
+        CAPTURE(int(op));
+        opts.m_operator = op;
+        TestPath result;
+        REQUIRE(boolean_op({&a, &b}, opts, &result) == 0);
+        if (op == BooleanOperator::Union ||
+            op == BooleanOperator::Intersection) {
+          checkOneFigureOfCubics(result, 4);
+        } else {
+          CHECK(result.cmds.empty());
+        }
+      }
+    });
+  }
+}
+
+TEST_CASE("[winding][stitch] circle and a moved, mirrored or reversed one") {
+  struct Case {
+    Pt offset;
+    size_t curves; ///< Of the union
+  };
+  // Each circle keeps 2 whole curves and 2 parts if moved along an axis, or 2
+  // whole curves and 1 part if moved along both
+  for (const auto &[offset, curves] :
+       {Case{{0.4, 0}, 8}, Case{{0, 0.4}, 8}, Case{{0.4, 0.4}, 6}}) {
+    CAPTURE(offset.x);
+    CAPTURE(offset.y);
+    forCircleVariants(offset, [&](const TestPath &a, const TestPath &b) {
+      TestPath result;
+      REQUIRE(boolean_op({&a, &b}, {}, &result) == 0);
+      checkOneFigureOfCubics(result, curves);
+    });
+    // Slower, so not with every seed
+    forCircleVariants(
+        offset,
+        [](const TestPath &a, const TestPath &b) {
+          CHECK(worstError(a, b) <= 1.0);
+        },
+        1);
+  }
+}
+
 TEST_CASE("[winding][random] stitched cubics are closed") {
   for (unsigned seed = 1; seed <= 60; ++seed) {
     CAPTURE(seed);
