@@ -5,7 +5,7 @@ operation on `BLPath`. Compared with v0.21.3 (`58ca946`). Nothing has been porte
 
 flbool stays its own library. The port is an adapted copy in a branch of Blend2D, and
 nothing here changes this repository. Improvements that flbool should have anyway are
-in [simpler data](../simpler-data/README.md) and [performance](../performance/README.md).
+in [simpler data](../archive/simpler-data/README.md) and [performance](../performance/README.md).
 Do those first, or they have to be done twice.
 
 ## Summary
@@ -76,6 +76,8 @@ These could be a first, small pull request, if upstream wants them separately.
 - [ ] Compare with flbool on random inputs. `Math::lerp` rounds differently, so results
       will not have the same bits. To find real mistakes, first compare with
       `std::lerp` in the port, and switch after that.
+- [ ] Check if any comparison for sorting can tie. `bl::quick_sort` and `std::sort` may
+      order equal elements differently, and then the results differ too.
 - [ ] Build with `BLEND2D_NO_STDCXX`, and check that no C++ runtime symbols were added.
 - [ ] Test running out of memory, and run with sanitizers.
 - [ ] Compare the speed with `flbool_bench`.
@@ -96,6 +98,23 @@ These could be a first, small pull request, if upstream wants them separately.
 
 Do not use `ArenaTree` for `SweepStatus`. It can not sum windings, and `remove` relies on
 a consistent order. Ours is not always, which is why `SweepStatus::find` has a fallback.
+
+`std::set` and `std::map` are only used by the tests, the benchmark and the conformance
+runner, which are not ported.
+
+## Algorithms
+
+Blend2D only has `lower_bound`, `insertion_sort` and `quick_sort`, in
+`support/algorithm_p.h`.
+
+| flbool | In the port |
+|--------|-------------|
+| `std::set_difference`, `std::unique` | One loop that merges the sorted pins and magnets, and skips duplicates |
+| `std::partial_sum`, `std::exclusive_scan`, `std::iota` | Loops |
+| `std::reverse` | A small helper that swaps from both ends |
+| `std::rotate` | Three calls of that helper |
+| `std::equal_range` | `bl::lower_bound`, then continue while the key is equal |
+| `std::upper_bound` | `bl::lower_bound` with another predicate |
 
 ## Geometry
 

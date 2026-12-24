@@ -2,7 +2,7 @@
 
 Data structures that are more complicated than what they are used for. Everything
 here is worth it for flbool alone. Some of it also makes a port easier, see
-[Blend2D upstream](../blend2d-upstream/README.md), but that is not a reason to do it.
+[Blend2D upstream](../../blend2d-upstream/README.md), but that is not a reason to do it.
 
 Found while comparing flbool with Blend2D at `4a46c5e`. Nothing is measured yet.
 
@@ -16,7 +16,7 @@ Found while comparing flbool with Blend2D at `4a46c5e`. Nothing is measured yet.
 
 ## Already in the performance plan
 
-[Step 3](../performance/README.md#3-fewer-allocations) has these, so they are tracked
+[Step 3](../../performance/README.md#3-fewer-allocations) has these, so they are tracked
 there and not here. They are the best place to start:
 
 - Adjacency lists in one array, instead of two vectors per node.
@@ -71,4 +71,4 @@ cookie in `write_to_sink`, or a missing one in `pathIdOf` and `findPiece`.
 - **Replacing the variants in `Curve` and `LineOrMonoQuad`.** All of their types are
   used, and `std::visit` is a good fit. Only the port needs it.
 - **A balanced tree for `SweepStatus`.** See
-  [step 5 of the performance plan](../performance/README.md#5-many-active-segments).
+  [step 5 of the performance plan](../../performance/README.md#5-many-active-segments).
