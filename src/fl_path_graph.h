@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <span>
 #include <vector>
 
 #include "fl_path_graph_storage.h"
@@ -39,13 +40,23 @@ class PathGraph {
 
   /// Path consisting of contiguous edges.
   struct EdgePath {
-    std::vector<EdgeId> mEdgeIds;
+    std::span<const EdgeId> mEdgeIds;
     bool mIsClosed = false;
+  };
+
+  /// All paths of a graph. Can be moved, but not copied.
+  struct EdgePaths {
+    EdgePaths() = default;
+    EdgePaths(EdgePaths &&) = default;
+    EdgePaths &operator=(EdgePaths &&) = default;
+
+    std::vector<EdgeId> mEdgeIds;
+    std::vector<EdgePath> mPaths;  ///< Refer to `mEdgeIds`
   };
 
   /// Splits the graph into paths that together have every edge once. They are
   /// all closed if every node has as many incoming as outgoing edges.
-  [[nodiscard]] std::vector<EdgePath> findAllPaths() const;
+  [[nodiscard]] EdgePaths findAllPaths() const;
 
   void write_to_sink(IPathSink &sink) const;
 

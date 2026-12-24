@@ -89,8 +89,8 @@ int add_path_to_graph(const BLPath &path, flbool::RawGraph &outGraph) {
 BLPath graph_to_path(const flbool::PathGraph &graph) {
   BLPath result;
 
-  auto paths = graph.findAllPaths();
-  for (const auto &p : paths) {
+  const auto paths = graph.findAllPaths();
+  for (const auto &p : paths.mPaths) {
     bool firstEdge = true;
     BLPath path;
 
