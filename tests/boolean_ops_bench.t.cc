@@ -56,6 +56,17 @@ TEST_CASE("[bench][booleanops][circles] benchmark BooleanOps on two exact"
   run_perf(msg, {a, b}, 2);
 }
 
+TEST_CASE("[bench][booleanops][circles] benchmark BooleanOps on two almost equal "
+          "circles" *
+          doctest::skip()) {
+  // Many short pieces for the stitching to deal with
+  auto a = testutil::PathGraphUtils::graph_from_circle(BLCircle(500, 500, 300));
+  auto b =
+      testutil::PathGraphUtils::graph_from_circle(BLCircle(500.01, 500, 300));
+
+  run_perf("TWO almost equal circles", {a, b}, 1);
+}
+
 TEST_CASE("[bench][booleanops][circles] benchmark BooleanOps on two overlapping"
           "circles" *
           doctest::skip()) {

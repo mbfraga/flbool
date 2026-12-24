@@ -1,0 +1,370 @@
+// Copyright (C) 2026 Martin Fraga
+// This Source Code is subject to the LGPLv3 license.
+//
+// Author: Martin B. Fraga
+
+/// Checks how well pieces of the result are joined, see `plans/stitching.md`.
+/// Whether the result is the right region is up to `boolean_op_winding.t.cc`.
+
+#include "test_path.h"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <cmath>
+#include <numbers>
+#include <string>
+#include <vector>
+
+using namespace flbool;
+using namespace flbool::test;
+
+namespace {
+
+/// How far joining may move an outline: 4 pixels of the default snap rounding
+/// grid, plus one for rounding
+constexpr double kMaxDrift = 0.05;
+
+template <typename Fn> TestPath transformed(TestPath path, Fn fn) {
+  for (auto &cmd : path.cmds) {
+    for (Pt *p : {&cmd.c0, &cmd.c1, &cmd.p}) {
+      *p = fn(*p);
+    }
+  }
+  return path;
+}
+
+TestPath moved(const TestPath &path, double x, double y) {
+  return transformed(path, [=](Pt p) { return Pt{p.x + x, p.y + y}; });
+}
+
+/// Around the origin
+TestPath rotated(const TestPath &path, double degrees) {
+  const double angle = degrees * std::numbers::pi / 180;
+  const double sin = std::sin(angle);
+  const double cos = std::cos(angle);
+  return transformed(path, [=](Pt p) {
+    return Pt{p.x * cos - p.y * sin, p.x * sin + p.y * cos};
+  });
+}
+
+/// Splits every segment at `t`. This does not change the outline.
+TestPath split(const TestPath &path, double t) {
+  auto mix = [t](Pt a, Pt b) {
+    return Pt{std::lerp(a.x, b.x, t), std::lerp(a.y, b.y, t)};
+  };
+  TestPath out;
+  Pt start, cur;
+  auto addLine = [&](Pt to) {
+    const auto mid = mix(cur, to);
+    out.line_to(mid.x, mid.y);
+    out.line_to(to.x, to.y);
+  };
+  for (const auto &c : path.cmds) {
+    switch (c.type) {
+    case 'M':
+      out.move_to(c.p.x, c.p.y);
+      start = c.p;
+      break;
+    case 'L':
+      addLine(c.p);
+      break;
+    case 'Q': {
+      const auto a = mix(cur, c.c0);
+      const auto b = mix(c.c0, c.p);
+      const auto mid = mix(a, b);
+      out.quad_to(a.x, a.y, mid.x, mid.y);
+      out.quad_to(b.x, b.y, c.p.x, c.p.y);
+      break;
+    }
+    case 'C': {
+      const auto a = mix(cur, c.c0);
+      const auto b = mix(c.c0, c.c1);
+      const auto d = mix(c.c1, c.p);
+      const auto ab = mix(a, b);
+      const auto bd = mix(b, d);
+      const auto mid = mix(ab, bd);
+      out.cubic_to(a.x, a.y, ab.x, ab.y, mid.x, mid.y);
+      out.cubic_to(bd.x, bd.y, d.x, d.y, c.p.x, c.p.y);
+      break;
+    }
+    default:
+      if (cur.x != start.x || cur.y != start.y) {
+        addLine(start);
+      }
+      out.close();
+    }
+    cur = c.type == 'Z' ? start : c.p;
+  }
+  return out;
+}
+
+TestPath run(const TestPath &a, const TestPath &b, BooleanOperator op,
+             bool stitch = true) {
+  BooleanOptions opts;
+  opts.m_operator = op;
+  opts.m_stitch = stitch;
+  TestPath result;
+  REQUIRE(boolean_op({&a, &b}, opts, &result) == 0);
+  return result;
+}
+
+int figureCount(const TestPath &path) {
+  return int(std::ranges::count(path.cmds, 'M', &TestPath::Cmd::type));
+}
+
+int segmentCount(const TestPath &path) {
+  return int(std::ranges::count_if(path.cmds, [](const auto &cmd) {
+    return cmd.type != 'M' && cmd.type != 'Z';
+  }));
+}
+
+double area(const Lines &lines) {
+  if (lines.empty()) {
+    return 0;
+  }
+  // Relative to a point of the path, for precision
+  const auto o = lines.front().first;
+  double sum = 0;
+  for (const auto &[a, b] : lines) {
+    sum += (a.x - o.x) * (b.y - o.y) - (b.x - o.x) * (a.y - o.y);
+  }
+  return std::abs(sum) / 2;
+}
+
+double length(const Lines &lines) {
+  double sum = 0;
+  for (const auto &[a, b] : lines) {
+    sum += std::hypot(b.x - a.x, b.y - a.y);
+  }
+  return sum;
+}
+
+/// Number of lines of `from` that start further than `kMaxDrift` from `to`
+int strayCount(const Lines &from, const Lines &to) {
+  int strays = 0;
+  size_t last = 0; // The next point is most likely close to the same line
+  for (const auto &line : from) {
+    size_t tried = 0;
+    while (tried < to.size() && !isNear(to[last], line.first, kMaxDrift)) {
+      last = (last + 1) % to.size();
+      ++tried;
+    }
+    strays += tried == to.size();
+  }
+  return strays;
+}
+
+/// Around the origin
+struct Shape {
+  std::string name;
+  TestPath path;
+};
+
+std::vector<Shape> shapes() {
+  TestPath cubics;
+  cubics.move_to(-70, -10);
+  cubics.cubic_to(-60, -90, 30, -60, 50, -20);
+  cubics.cubic_to(80, 30, 20, 30, 10, 60);
+  cubics.cubic_to(-20, 100, -80, 60, -70, -10);
+  cubics.close();
+
+  TestPath quads;
+  quads.move_to(-70, 0);
+  quads.quad_to(-60, -80, 20, -60);
+  quads.quad_to(90, -30, 60, 40);
+  quads.quad_to(0, 90, -70, 0);
+  quads.close();
+
+  return {{"circle", circle(0, 0, 80)},
+          {"cubics", cubics},
+          {"quads", quads},
+          {"polygon",
+           polygon({{-70, -20}, {10, -65}, {75, -5}, {30, 20}, {5, 70}})}};
+}
+
+/// Limits for shapes that almost overlap
+struct Limits {
+  int segments; ///< Of the union and of the intersection
+  int figures;  ///< Of the others. Slivers, so 0 is best
+};
+
+/// Counts depend on how coordinates round, so this tries several positions
+void checkCounts(const TestPath &a, const TestPath &b, Limits limits) {
+  for (unsigned seed = 1; seed <= 4; ++seed) {
+    CAPTURE(seed);
+    Random random(seed);
+    const auto to = random.point();
+    const auto movedA = moved(a, to.x, to.y);
+    const auto movedB = moved(b, to.x, to.y);
+    for (const bool swap : {false, true}) {
+      CAPTURE(swap);
+      for (auto op : kOperators) {
+        CAPTURE(int(op));
+        const auto result =
+            swap ? run(movedB, movedA, op) : run(movedA, movedB, op);
+        CHECK(allClosed(result));
+        if (op == BooleanOperator::Union ||
+            op == BooleanOperator::Intersection) {
+          CHECK(figureCount(result) == 1);
+          CHECK(segmentCount(result) <= limits.segments);
+        } else {
+          CHECK(figureCount(result) <= limits.figures);
+        }
+      }
+    }
+  }
+}
+
+/// Compares with the result before joining. `slivers` if the shapes almost
+/// overlap, as then parts of the outline may be removed.
+void checkSameOutline(const TestPath &a, const TestPath &b, bool slivers) {
+  for (auto op : kOperators) {
+    CAPTURE(int(op));
+    // These have to be fine enough to not matter for the distance
+    const auto result = run(a, b, op);
+    const auto stitched = flatten(result, 32);
+    const auto pieces = flatten(run(a, b, op, false), 16);
+
+    CHECK(strayCount(stitched, pieces) == 0);
+    if (!slivers) {
+      CHECK(strayCount(pieces, flatten(result, 256)) == 0);
+    }
+    CHECK(std::abs(area(stitched) - area(pieces)) <=
+          kMaxDrift * length(pieces));
+  }
+}
+
+} // namespace
+
+// The limits are well above the counts at the time of writing, which are noisy.
+// Lower them when stitching gets better.
+TEST_CASE("[stitching] number of pieces if shapes almost overlap") {
+  for (const auto &[name, shape] : shapes()) {
+    CAPTURE(name);
+
+    SUBCASE("same shape") { checkCounts(shape, shape, {5, 0}); }
+    SUBCASE("split in the middle") {
+      checkCounts(shape, split(shape, 0.5), {10, 0});
+    }
+    SUBCASE("split elsewhere") {
+      checkCounts(shape, split(shape, 0.3), {180, 180});
+    }
+    SUBCASE("both split") {
+      checkCounts(split(shape, 0.3), split(shape, 0.6), {110, 110});
+    }
+    SUBCASE("moved by much less than a pixel") {
+      checkCounts(shape, moved(shape, 1e-4, 0), {15, 10});
+    }
+    SUBCASE("moved by less than a pixel") {
+      checkCounts(shape, moved(shape, 1e-3, 0), {40, 30});
+    }
+    SUBCASE("moved by a pixel") {
+      checkCounts(shape, moved(shape, 1e-2, 0), {220, 380});
+    }
+    SUBCASE("moved by a few pixels") {
+      checkCounts(shape, moved(shape, 0.05, 0), {45, 60});
+    }
+  }
+}
+
+TEST_CASE("[stitching] number of pieces of a circle and a rotated one") {
+  const auto shape = circle(0, 0, 80);
+  for (double degrees : {1.0, 5.0, 30.0, 45.0}) {
+    CAPTURE(degrees);
+    checkCounts(shape, rotated(shape, degrees), {170, 220});
+  }
+}
+
+TEST_CASE("[stitching] joining does not move the outline") {
+  for (unsigned seed = 1; seed <= 10; ++seed) {
+    CAPTURE(seed);
+    Random random(seed);
+    SUBCASE("polygons") {
+      const auto a = random.polygon(7);
+      checkSameOutline(a, random.polygon(7), false);
+    }
+    SUBCASE("quads") {
+      const auto a = random.curves(3, false);
+      checkSameOutline(a, random.curves(3, false), false);
+    }
+    SUBCASE("cubics") {
+      const auto a = random.curves(3, true);
+      checkSameOutline(a, random.curves(3, true), false);
+    }
+    SUBCASE("almost the same cubics") {
+      const auto a = random.curves(2, true);
+      checkSameOutline(a, moved(split(a, 0.3), 0.005, 0), true);
+    }
+  }
+}
+
+TEST_CASE("[stitching] a dropped loop does not come back") {
+  // Crosses itself, and the loop above the crossing has the opposite winding.
+  // The pieces before and after it meet, and are part of the same curve.
+  TestPath path;
+  path.move_to(0, 0);
+  path.cubic_to(150, 100, -50, 100, 100, 0);
+  path.close();
+  const Pt base{50, 20};
+  const Pt loop{50, 60};
+  REQUIRE(isInside(flatten(path), base));
+  REQUIRE(isInside(flatten(path), loop));
+
+  for (const auto &other :
+       {rect(200, 200, 10, 10), path, moved(path, 0.005, 0), split(path, 0.3)}) {
+    int bases = 0;
+    int loops = 0;
+    for (auto winding : {WindingOperator::Positive, WindingOperator::Negative}) {
+      BooleanOptions opts;
+      opts.m_winding_opA = opts.m_winding_opB = winding;
+      TestPath result;
+      REQUIRE(boolean_op({&path, &other}, opts, &result) == 0);
+      const auto lines = flatten(result);
+      CHECK(isInside(lines, base) != isInside(lines, loop));
+      bases += isInside(lines, base);
+      loops += isInside(lines, loop);
+    }
+    CHECK(bases == 1);
+    CHECK(loops == 1);
+  }
+}
+
+TEST_CASE("[stitching] thin shapes are kept") {
+  // All are 3 pixels wide, which is less than joining may move an outline. But
+  // they are what the input looks like, and not a sliver between two shapes.
+  TestPath hairpin;
+  hairpin.move_to(0, 0);
+  hairpin.quad_to(50, 40, 100, 0);
+  hairpin.quad_to(50, 39.94, 0, 0);
+  hairpin.close();
+
+  const auto far = rect(200, 200, 10, 10);
+  for (const auto &shape :
+       {hairpin, rect(0, 0, 100, 0.03), polygon({{0, 0}, {100, 0}, {0, 0.03}})}) {
+    const double expectedArea = area(flatten(shape));
+    for (auto op : {BooleanOperator::Union, BooleanOperator::Exclusion,
+                    BooleanOperator::AWithoutB}) {
+      CAPTURE(int(op));
+      const auto lines = flatten(run(shape, far, op));
+      const double farArea = op == BooleanOperator::AWithoutB ? 0 : 100;
+      // Rounding moves both sides by up to half a pixel
+      CHECK(std::abs(area(lines) - farArea - expectedArea) < 1.0);
+      // The tips of the hairpin are less than half a pixel wide, so rounding
+      // closes the first few units
+      CHECK(isNear(lines, {0, 0}, 5));
+      CHECK(isNear(lines, {100, 0}, 5));
+    }
+  }
+}
+
+TEST_CASE("[stitching] rims wider than the tolerance are kept") {
+  // Two crescents, each up to 0.2 wide
+  const auto a = circle(100, 100, 80);
+  const auto b = moved(a, 0.2, 0);
+  const double expectedArea = 4 * 80 * 0.2;
+  CHECK(std::abs(area(flatten(run(a, b, BooleanOperator::AWithoutB))) -
+                 expectedArea / 2) < 0.1 * expectedArea);
+  CHECK(std::abs(area(flatten(run(a, b, BooleanOperator::BWithoutA))) -
+                 expectedArea / 2) < 0.1 * expectedArea);
+}
