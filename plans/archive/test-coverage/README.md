@@ -19,7 +19,7 @@ what is *checked*, not about reaching a percentage.
 ## Conformance cases
 
 - [x] Outlines that almost overlap within one path, see
-      [stitching within a path](../../stitching-within-a-path/README.md).
+      [stitching within a path](../stitching-within-a-path/README.md).
 - [x] Quads that almost overlap. The other cases of this kind are circles, made of
       cubics.
 - [x] Every bug fixed from now on, if it can be written as a case. This is a rule and

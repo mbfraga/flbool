@@ -12,14 +12,14 @@ What is left to do, and why. Every plan has its own directory here, with a
 
 ## Active
 
-- [Stitching within a path](stitching-within-a-path/README.md): outlines of one
-   path that almost overlap still come out in pieces
 - [Edge store](edge-store/README.md): the TODOs left in the code
 - [Release](release/README.md): what to do before the first one. Last because it
    depends on others, not because it matters least
 
 ## Not planned
 
+- **Stitching within a path.** Only helps if near copies are drawn into one path. See
+  [the measurements](archive/stitching-within-a-path/README.md).
 - **Intersecting monotonic quads without flattening.** The sweep uses the flattened
   lines, so a point on the true curve may miss their pixels. Flattening and
   intersecting is also only 15 to 26% of the time of a union of two circles. Only
