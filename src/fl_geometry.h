@@ -4,10 +4,12 @@
 // Author: Martin B. Fraga
 //
 // This code is copied/adapted from Blend2D <https://blend2d.com> and therefore
-// it is partly or wholely lincensed under Zlib
+// it is partly or wholly licensed under Zlib
+// See THIRD_PARTY_LICENSES
 
 #pragma once
 
+#include <cmath>
 #include <cstdint>
 #include <tuple>
 #include <utility>
@@ -126,12 +128,12 @@ struct Rect {
 
   /// Returns true if this contains point, inclusive.
   [[nodiscard]] inline bool containsPoint(double x, double y) const noexcept {
-    return (int(x >= this->left()) && int(y >= this->top()) &&
-            int(x <= this->right()) && int(y <= this->bottom())) > 0;
+    return x >= left() && y >= top() && x <= right() && y <= bottom();
   }
 
   /// Returns true if this intersects with other, perfect adjacency returns
-  /// false
+  /// false. Also false if either is flat (no width or height), so pad the bounds
+  /// of anything that may be a horizontal or vertical line.
   [[nodiscard]] inline bool intersects(const Rect &other) const noexcept {
     if (empty() || other.empty()) {
       return false;
@@ -141,10 +143,10 @@ struct Rect {
             top() < other.bottom() && bottom() > other.top());
   }
 
-  double x;
-  double y;
-  double w;
-  double h;
+  double x = 0.0;
+  double y = 0.0;
+  double w = 0.0;
+  double h = 0.0;
 };
 
 // clang-format off
@@ -176,15 +178,11 @@ static inline Point& operator*=(Point& a, const Point& b) noexcept { a.reset(a.x
 static inline Point& operator/=(Point& a, const Point& b) noexcept { a.reset(a.x / b.x, a.y / b.y); return a; }
 // clang-format on
 
-[[nodiscard]] inline bool bit_equals(const double &a,
-                                     const double &b) noexcept {
-  return std::bit_cast<uint64_t>(a) == std::bit_cast<uint64_t>(b);
-}
-
-/// Compares points via bit-equality
+/// Compares points exactly. Note that 0.0 and -0.0 are equal, rounding may give
+/// either.
 [[nodiscard]] static inline bool equals(const Point &a,
                                         const Point &b) noexcept {
-  return bit_equals(a.x, b.x) && bit_equals(a.y, b.y);
+  return a.x == b.x && a.y == b.y;
 }
 
 /// Use this to compare points known to have been rounded to nearest integer
@@ -271,9 +269,7 @@ length_squared_between_points(double x0, double y0, double x1, double y1) {
   return cross_product(v1, v2);
 }
 
-/// Returns true if p0 is lexicographically less than p1
-///
-/// Does not guarantee strict weak ordering
+/// Returns true if p0 is lexicographically less than p1. Points must be finite.
 [[nodiscard]] inline bool lexicographically_less(Point p0, Point p1) {
   FL_ASSERT(std::isfinite(p0.x) && std::isfinite(p0.y));
   FL_ASSERT(std::isfinite(p1.x) && std::isfinite(p1.y));

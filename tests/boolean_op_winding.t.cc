@@ -414,6 +414,21 @@ TEST_CASE("[winding][fixed] empty operands follow the operator") {
   }
 }
 
+TEST_CASE("[winding][fixed] zero and negative zero are the same point") {
+  // Rounding may give either, and edges only cancel out if their points match
+  const auto a = rect(0, 0, 20, 20);
+  const auto b = polygon({{-0.0, -0.0}, {20, -0.0}, {20, 20}, {-0.0, 20}});
+
+  for (auto op : {BooleanOperator::Exclusion, BooleanOperator::AWithoutB,
+                  BooleanOperator::BWithoutA}) {
+    BooleanOptions opts;
+    opts.m_operator = op;
+    TestPath result;
+    REQUIRE(boolean_op({&a, &b}, opts, &result) == 0);
+    CHECK(result.cmds.empty());
+  }
+}
+
 TEST_CASE("[winding][fixed] null paths are ignored") {
   const auto shape = rect(0, 0, 10, 10);
   TestPath result;

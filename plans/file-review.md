@@ -32,23 +32,81 @@ cleanup. Listed so that a file mostly comes after the ones it depends on.
   - [ ] decide: `FL_ENABLE_RUNTIME_ASSERTS` is ON by default, so a failed assert
         in a release build kills the program using the library.
         Still ON; suggested turning it off before a release.
-- [ ] `src/fl_math.h` (107) **V**
-- [ ] `src/fl_flags.h` (138) **V**
-- [ ] `src/fl_geometry.h` (267) **V**
+- [x] `src/fl_math.h` (107) **V**
+  - [x] cleanup: :66 `solve_quadratic` says `a != 0` is required, but callers do
+        pass 0. That works (one root is infinite, the other is right) unless
+        `half_b` is 0 too, which gives NaN. Return `nullopt` there and document it.
+  - [x] cleanup: :19 `FL_EPSILON_OFFSET_QUAD` is never used.
+  - [x] cleanup: :42 `rescaled_t` is `std::lerp` with the arguments reordered. It
+        has one user, everything else calls `std::lerp`.
+  - [x] cleanup: :38 `std::swap` without `<utility>`.
+  - [x] cleanup: comments: :7 "wholely lincensed", :29 mentions fireloom.
+  - note: :75 an exact tangent can round to `d < 0` and give no roots (17% of
+        random tangents tested). Harmless if a touch without a crossing needs no
+        vertex. Keep in mind for `fl_intersect_util.h`.
+  - note: :30 the 1e-10 epsilon is absolute, so past coordinates of about 1e6
+        it is an exact compare.
+- [x] `src/fl_flags.h` (138) **V**
+  - [x] cleanup: deleted. The only user was `Node`, with one flag, which is now
+        `bool mActive`.
+- [x] `src/fl_geometry.h` (267) **V**
+  - [x] bug: :185 `equals` compares bits, so `-0.0 != 0.0`. `round(-0.3)` is
+        `-0.0`, so a shared edge that snaps to an axis from both sides is not
+        matched, and zero-area pieces are left in the result. Repro: `A = rect
+        0,0 20x20` and the same rect with `-0.0` for each 0: exclusion and both
+        differences give 4-6 commands instead of none. Comparing with `==` fixes
+        it. Areas were still right in all cases tried.
+        Now has a test in `boolean_op_winding.t.cc`.
+  - [x] cleanup: :202 `round` has the comment of `epsilon_equals`. :261 says
+        `lexicographically_less` is not a strict weak order, but for finite
+        points it is. :7 "wholely lincensed".
+  - [x] cleanup: :65 a default `Rect` is uninitialized, unlike `Point`.
+  - [x] cleanup: :128 `containsPoint` casts bools to int and compares with 0.
+  - [x] cleanup: `<cmath>` is not included directly (nor `<bit>`, if
+        `bit_equals` stays).
+  - note: :135 `intersects` is false for flat rects. Fine today, the only caller
+    pads its bounds first. Added a comment.
   - [x] bug: :264 `std::tie` without `<tuple>`. With `-DNDEBUG` and asserts off
         the library does not compile; otherwise `<iostream>` in `fl_assert.h`
         hides it. `fl_curve_base_types.h:38` has the same problem.
 
 ## 2. Curves
 
-- [ ] `src/fl_bezier.h` (336) **V**
-- [ ] `src/fl_bezier.cc` (257) **V**
+- [x] `src/fl_bezier.h` (336) **V**
+  - note: splitting, reversing, derivatives and bounds match brute force on 40k
+    random quads and cubics.
+  - [x] cleanup: :26 `in_parameter_range` and :102 `Bezier2::coefficients` are
+        never used.
+  - [x] cleanup: :324 the comment says closest time. `closestForwardT` returns the
+        first time within 1e-4 of `pt`, or -1 if there is none.
+  - [x] cleanup: :11 `<cmath>` and `<utility>` are not included directly.
+  - [x] license: :6 adapted from redgeometry (MIT), but the repo does not have its
+        copyright and license text. Same for Blend2D (Zlib) in `fl_math.h`
+        and `fl_geometry.h`. Added `THIRD_PARTY_LICENSES`.
+- [x] `src/fl_bezier.cc` (257) **V**
+  - [x] bug: :234 `closestForwardT` sorts all 5 slots, including unset ones, so
+        garbage can push out real candidates. Missed 127 of 200k points on the
+        curve.
+  - [x] bug: :39 there is room for 5 candidates, but it needs 7 (5 roots and 2
+        endpoints). Aborts with asserts on, drops candidates with them off.
+        Tried on a copy: 7 zeroed slots and sorting only `m_count` finds all 200k,
+        clean under ASan/UBSan.
+  - note: neither affects results today. The only caller, `calculateMatch` in
+    `fl_path_graph_cookie_util.cc`, is only used in commented-out code.
+  - [x] cleanup: :56 says two Newton steps, the code does 3. :230 says t=0, the
+        code uses `startT`. :239 compares int with size_t.
 - [ ] `src/fl_curve_base_types.h` (133) **V**
 - [ ] `src/fl_curve.h` (205) **V**
 - [ ] `src/fl_line_or_mono_quad.h` (74) **V**
 - [ ] `src/fl_intersect_util.h` (139) **V**
+  - [ ] cleanup: :67, :103 functions defined in a header without `inline`. Links
+        only because one file includes it.
+  - [ ] check: :34, :49 `epsilon_equals` on areas, so very short segments may be
+        treated as parallel.
 - [ ] `src/fl_path_flatten.h` (87) **V**
 - [ ] `src/fl_path_simplify.h` (134) **V**
+  - [ ] cleanup: :72 `step_vector` is never used, and its last sign looks wrong
+        (`- v1`, `Bezier3::derivative_coefficients` has `+ v1`). Remove it.
 
 ## 3. Public API
 

@@ -9,6 +9,7 @@
 #include "fl_curve_base_types.h"
 #include "fl_geometry.h"
 
+#include <cmath>
 #include <vector>
 
 namespace flbool {
@@ -64,7 +65,7 @@ inline void simplify_quad_to_monotonic(Bezier2 c,
 
     auto seg = c.split_between(t0, t1);
 
-    double globalT = rescaled_t(t1, startT, endT);
+    double globalT = std::lerp(startT, endT, t1);
     output.push_back(CoordsWithT::quad_to(seg.m_p1, seg.m_p2, globalT));
   }
 }

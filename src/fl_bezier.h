@@ -5,11 +5,14 @@
 //
 // copied/adapted from redgeometry https://github.com/redplant3d/redgeometry
 // Credit to yzrmn and MIT license may apply partially or entirely
+// See THIRD_PARTY_LICENSES
 
 #pragma once
 
 #include <algorithm>
 #include <array>
+#include <cmath>
+#include <utility>
 
 #include "fl_assert.h"
 #include "fl_geometry.h"
@@ -21,12 +24,6 @@ namespace flbool {
 static constexpr bool kEvalWithDecasteljau = true;
 
 namespace BezierUtil {
-
-/// Return true if parameter is within 0 and 1
-inline constexpr bool in_parameter_range(double t,
-                                         double tolerance = FL_EPSILON) {
-  return t >= -tolerance && t <= 1.0 + tolerance;
-}
 
 /// Modifies box to enclose point at time t in curve c
 ///
@@ -98,8 +95,6 @@ struct Bezier2 {
   [[nodiscard]] inline Point p0() const { return m_p0; }
   [[nodiscard]] inline Point p1() const { return m_p1; }
   [[nodiscard]] inline Point pn() const { return m_p2; }
-
-  [[nodiscard]] std::array<Point, 3> coefficients() const;
 
   [[nodiscard]] std::pair<Point, Point> derivative_coefficients() const {
     const auto v1 = m_p1 - m_p0;
@@ -321,10 +316,11 @@ struct Bezier3 {
 
   [[nodiscard]] Point derivative_at(double t) const;
 
-  /// Get closest time to `pt` starting from `startT` and moving forward
+  /// Get the first time in [startT, 1.0] at which the curve passes by `pt`
   ///
-  /// Effectively finds points on line close to pt within threshold, and
-  /// if returns the closest one to startT, that is between startT and 1.0
+  /// Only considers `startT`, 1.0 and times where the distance to `pt` is at a
+  /// local extremum. Returns the first one within 1e-4 of `pt`, or -1.0 if there
+  /// is none.
   [[nodiscard]] double closestForwardT(Point pt, double startT) const;
 
   Point m_p0;

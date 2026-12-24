@@ -10,7 +10,6 @@
 #include <vector>
 
 #include "fl_curve.h"
-#include "fl_flags.h"
 #include "fl_geometry.h"
 
 #include "../include/flbool/fl_path_source.h"
@@ -20,24 +19,20 @@ namespace flbool {
 using NodeId = int;
 using EdgeId = int;
 
-enum Flag : std::size_t { e_EntityActive = 0 };
-
 struct Node {
   // Null constructor
   Node() = default;
-  Node(Point pt) : mPt(pt), mFlags{e_EntityActive} {}
+  Node(Point pt) : mPt(pt), mActive(true) {}
 
-  void activate() { mFlags.set(e_EntityActive); }
-  void deactivate() { mFlags.clear(e_EntityActive); }
+  void activate() { mActive = true; }
+  void deactivate() { mActive = false; }
 
   inline explicit operator bool() const { return active(); }
-  [[nodiscard]] inline bool active() const {
-    return mFlags.test(e_EntityActive);
-  }
+  [[nodiscard]] inline bool active() const { return mActive; }
   [[nodiscard]] inline const Point &pt() const { return mPt; }
 
   Point mPt;
-  Flags mFlags;
+  bool mActive = false;
 };
 
 struct Edge {

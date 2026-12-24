@@ -5,6 +5,7 @@
 //
 // copied/adapted from redgeometry https://github.com/redplant3d/redgeometry
 // Credit to yzrmn and MIT license may apply partially or entirely
+// See THIRD_PARTY_LICENSES
 
 #include "fl_bezier.h"
 
@@ -23,20 +24,23 @@ struct EvalResult {
   double dy;
 };
 
-/// We are solving quintic polynomials, so no need for more than 5 roots
+/// We are solving quintic polynomials, so there are at most 5 roots, plus the
+/// two endpoints that `closestForwardT` adds
 struct RootList {
+  static constexpr size_t kCapacity = 7;
+
   [[nodiscard]] std::span<const double> view() const {
     return {m_roots.data(), m_count};
   }
 
   void push(double r) {
-    FL_ASSERT(m_count < 5, "RootList overflow");
-    if (m_count < 5) {
+    FL_ASSERT(m_count < kCapacity, "RootList overflow");
+    if (m_count < kCapacity) {
       m_roots[m_count++] = r;
     }
   }
 
-  std::array<double, 5> m_roots;
+  std::array<double, kCapacity> m_roots{};
   size_t m_count = 0;
 };
 
@@ -53,7 +57,7 @@ struct RootList {
   return {y, dy};
 }
 
-/// Two Newton–Raphson steps to polish a root. Returns the refined value,
+/// Three Newton–Raphson steps to polish a root. Returns the refined value,
 /// clamped to [t0, t1] so the caller's interval guarantee is preserved.
 double polish_root(std::span<const double> poly, double t, double t0,
                    double t1) {
@@ -123,19 +127,6 @@ void find_roots(std::span<const double> poly, double t0, double t1,
 }
 
 } // namespace
-
-std::array<Point, 3> Bezier2::coefficients() const {
-  const auto v1 = m_p1 - m_p0;
-  const auto v2 = m_p2 - m_p1;
-
-  // qa = v2 - v1
-  // qb = v1 + v1
-  const auto qa = v2 - v1;
-  const auto qb = v1 + v1;
-  const auto qc = m_p0;
-
-  return {qa, qb, qc};
-}
 
 Point Bezier2::tangent_start() const {
   if (!epsilon_equals(m_p1, m_p0)) {
@@ -227,17 +218,18 @@ double Bezier3::closestForwardT(Point pt, double startT) const {
   RootList candidates;
   find_roots(quinticCoeffs, startT, 1.0, candidates);
 
-  // Always add the endpoints (t=0 and t=1) as candidates
+  // Always add the endpoints (startT and 1) as candidates
   candidates.push(startT);
   candidates.push(1.0);
 
-  std::sort(candidates.m_roots.begin(), candidates.m_roots.end());
+  // Only the first m_count are set
+  std::sort(candidates.m_roots.begin(),
+            candidates.m_roots.begin() + candidates.m_count);
 
-  // 6. Test all candidates to find the one with the minimum distance
+  // Return the first candidate that is close enough
   static constexpr double kTolSq = 1e-8;
 
-  for (auto i = 0; i < candidates.m_count; ++i) {
-    const double t = candidates.m_roots[i];
+  for (const double t : candidates.view()) {
     if (t < startT || t > 1.0) {
       continue;
     }

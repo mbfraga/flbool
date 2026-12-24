@@ -4,19 +4,20 @@
 // Author: Martin B. Fraga
 //
 // This code is copied/adapted from Blend2D <https://blend2d.com> and therefore
-// it is partly or wholely lincensed under Zlib
+// it is partly or wholly licensed under Zlib
+// See THIRD_PARTY_LICENSES
 
 #pragma once
 
 #include <cmath>
 #include <numbers>
 #include <optional>
+#include <utility>
 
 namespace flbool {
 
 static constexpr double FL_EPSILON = 1e-10;
 static constexpr double FL_EPSILON_FLATNESS = 1e-6;
-static constexpr double FL_EPSILON_OFFSET_QUAD = 1e-5;
 
 // Curve operations may use this as a minimum step value.
 static constexpr double FL_MIN_TIME_STEP = 1e-5;
@@ -26,7 +27,8 @@ static constexpr int FL_REASONABLE_RECURSION_MAX = 64;
 static constexpr double FL_PI = std::numbers::pi;
 static constexpr double FL_PI2 = 2 * FL_PI;
 
-/// Naive epsilon equals. In theory this is sufficient for fireloom
+/// Naive epsilon equals. The epsilon is absolute, it does not scale with the
+/// values.
 inline constexpr bool epsilon_equals(double v1, double v2,
                                      double epsilon = FL_EPSILON) {
   return std::abs(v1 - v2) <= epsilon;
@@ -37,11 +39,6 @@ inline void rectify_min_max(double &min, double &max) {
   if (max < min) {
     std::swap(min, max);
   }
-}
-
-inline double rescaled_t(double localT, double t0, double t1) {
-  // return t at some time localT between t0 and t1
-  return std::lerp(t0, t1, localT);
 }
 
 /// Solves `a * x + b = 0` for `x`.
@@ -61,9 +58,10 @@ struct QuadraticSolution {
 /// @param c
 ///
 /// @return Results are sorted such that m_x0 <= m_x1. std::nullopt if roots are
-/// complex
+/// complex, or if both `a` and `half_b` are zero.
 ///
-/// Precondition: a != 0.0
+/// If only `a` is zero, one result is infinite and the other is the root of the
+/// linear equation.
 ///
 /// References:
 /// - James F. Blinn.
@@ -71,6 +69,10 @@ struct QuadraticSolution {
 ///   IEEE Computer Graphics and Applications.
 inline std::optional<QuadraticSolution> solve_quadratic(double a, double half_b,
                                                         double c) {
+  if (a == 0 && half_b == 0) {
+    return std::nullopt;
+  }
+
   auto d = (half_b * half_b) - (a * c);
   if (d < 0) {
     return std::nullopt;

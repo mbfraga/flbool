@@ -20,7 +20,6 @@ set (FLBOOL_PRIVATE_HEADERS
     fl_curve_base_types.h         #V
     fl_edge_store.h               #V
     fl_edge_sweep_event.h
-    fl_flags.h                    #V
     fl_geometry.h                 #V
     fl_intersect_util.h           #V
     fl_line_or_mono_quad.h        #V
