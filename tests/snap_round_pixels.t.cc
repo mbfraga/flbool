@@ -7,7 +7,6 @@
 
 #include <blend2d/blend2d.h>
 #include <doctest/doctest.h>
-#include <fmt/format.h>
 
 #include <cassert>
 

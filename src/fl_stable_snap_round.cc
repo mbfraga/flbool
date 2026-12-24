@@ -6,7 +6,6 @@
 #include "fl_stable_snap_round.h"
 #include "fl_intersect_util.h"
 
-#include <fmt/format.h>
 #include <queue>
 #include <set>
 
