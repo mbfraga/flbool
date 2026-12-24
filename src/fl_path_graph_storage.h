@@ -30,7 +30,7 @@ struct Node {
   void activate() { mFlags.set(e_EntityActive); }
   void deactivate() { mFlags.clear(e_EntityActive); }
 
-  inline operator bool() const { return active(); }
+  inline explicit operator bool() const { return active(); }
   [[nodiscard]] inline bool active() const {
     return mFlags.test(e_EntityActive);
   }
@@ -50,7 +50,7 @@ struct Edge {
     mTo = -1;
   }
 
-  inline operator bool() const { return active(); }
+  inline explicit operator bool() const { return active(); }
   [[nodiscard]] inline bool active() const { return mFrom >= 0 && mTo >= 0; }
 
   NodeId mFrom = -1;

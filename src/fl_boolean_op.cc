@@ -171,10 +171,9 @@ static std::pair<bool, bool> is_inc_out(const SweepEventT &ev,
 
 RawGraph boolean_op(const RawGraph &a, const RawGraph &b,
                     const BooleanOptions &opts) {
-  if (a.mEdges.empty()) {
-    return b;
-  } else if (b.mEdges.empty()) {
-    return a;
+  // If only one is empty, the operator still decides what is left of the other
+  if (a.mEdges.empty() && b.mEdges.empty()) {
+    return {};
   }
 
   auto prec = 1.0 / opts.m_snap_round_tolerance;
@@ -281,7 +280,8 @@ RawGraph boolean_op(const RawGraph &a, const RawGraph &b,
     }
   }
 
-  return PathGraphCookieUtil::replaceCookies(graph, *edgeStore, opts.m_stitch);
+  return PathGraphCookieUtil::replaceCookies(graph, *edgeStore, opts.m_stitch,
+                                             opts.m_snap_round_tolerance);
 }
 
 int boolean_op(std::vector<const IPathSource *> paths, BooleanOptions opts,
@@ -289,6 +289,8 @@ int boolean_op(std::vector<const IPathSource *> paths, BooleanOptions opts,
   if (!result) {
     return -1;
   }
+
+  std::erase(paths, nullptr);
 
   if (paths.empty()) {
     return 0;
@@ -299,36 +301,12 @@ int boolean_op(std::vector<const IPathSource *> paths, BooleanOptions opts,
     return 0;
   }
 
-  auto it = paths.begin();
-  const IPathSource *pathA = nullptr;
-  while (it != paths.end()) {
-    auto pathPtr = *it;
-    if (pathPtr && pathPtr->number_of_commands() > 0) {
-      pathA = (*it);
-      ++it;
-      break;
-    }
-    ++it;
-  }
-
-  if (!pathA) {
-    return -1;
-  }
-
-  auto current = RawGraph::build_from_source(*pathA);
+  auto current = RawGraph::build_from_source(*paths.front());
 
   // TODO I think certain ops could be made more efficient than this.
 
-  while (it != paths.end()) {
-    auto pathPtr = *it;
-    if (!pathPtr || pathPtr->number_of_commands() == 0) {
-      it++;
-      continue;
-    }
-
-    auto tmpB = RawGraph::build_from_source(*(*it));
-    current = boolean_op(current, tmpB, opts);
-    it++;
+  for (auto it = std::next(paths.begin()); it != paths.end(); ++it) {
+    current = boolean_op(current, RawGraph::build_from_source(**it), opts);
   }
 
   PathGraph(std::move(current)).write_to_sink(*result);

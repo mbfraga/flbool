@@ -50,20 +50,24 @@ public:
       m_graph.add_edge(m_current_node_id, m_last_move_node_id,
                       CurveCtrl::make_line());
     }
+    // Drawing may continue from the start of the figure without a move_to
+    m_last_pt = m_last_move_pt;
     m_current_node_id = -1; // Reset current position
   }
 
 private:
   void connect_command(Point from, Point to, CurveCtrl &&ctrl) {
     if (m_current_node_id == -1) {
+      m_last_move_pt = from;
       m_last_move_node_id = m_graph.add_node(from);
+      m_current_node_id = m_last_move_node_id;
     }
 
     if (epsilon_equals(m_last_move_pt, to)) {
       m_graph.add_edge(m_current_node_id, m_last_move_node_id, std::move(ctrl));
 
+      // Keep the start node, the figure may continue and return to it again
       m_current_node_id = m_last_move_node_id;
-      m_last_move_node_id = -1;
     } else {
       auto targetNodeId = m_graph.add_node(to);
       m_graph.add_edge(m_current_node_id, targetNodeId, std::move(ctrl));

@@ -87,23 +87,26 @@ static constexpr int kMaxDepth = FL_REASONABLE_RECURSION_MAX;
 inline void approximate_cubic_to_quads(const Bezier3 &c, double tolerance,
                                        std::vector<CoordsWithT> &output,
                                        double t0, double t1, int depth = 0) {
-  Point cubicMid = c.value_at(0.5);
   Point pc1 = lerp(c.m_p0, c.m_p1, 0.75);
   Point pc2 = lerp(c.m_p3, c.m_p2, 0.75);
   Point quadMid = lerp(pc1, pc2, 0.5);
 
-  if (length_squared_between_points(cubicMid, quadMid) >
-          tolerance * tolerance &&
-      depth < kMaxDepth) {
+  // Note: quadMid is always exactly the midpoint of the cubic, so the error has
+  // to be measured inside of each half.
+  const Bezier2 quad0{c.m_p0, pc1, quadMid};
+  const Bezier2 quad1{quadMid, pc2, c.m_p3};
+  const double errorSq = std::max(
+      length_squared_between_points(c.value_at(0.25), quad0.value_at(0.5)),
+      length_squared_between_points(c.value_at(0.75), quad1.value_at(0.5)));
+
+  if (errorSq > tolerance * tolerance && depth < kMaxDepth) {
     auto [cLeft, cRight] = c.split_at_half();
     double midT = (t0 + t1) * 0.5;
     approximate_cubic_to_quads(cLeft, tolerance, output, t0, midT, depth + 1);
     approximate_cubic_to_quads(cRight, tolerance, output, midT, t1, depth + 1);
   } else {
-    simplify_quad_to_monotonic(Bezier2{c.m_p0, pc1, quadMid}, output, t0,
-                               (t0 + t1) * 0.5);
-    simplify_quad_to_monotonic(Bezier2{quadMid, pc2, c.m_p3}, output,
-                               (t0 + t1) * 0.5, t1);
+    simplify_quad_to_monotonic(quad0, output, t0, (t0 + t1) * 0.5);
+    simplify_quad_to_monotonic(quad1, output, (t0 + t1) * 0.5, t1);
   }
 }
 
@@ -117,9 +120,9 @@ std::vector<CoordsWithT> simplify_to_monotonic(const Bezier2 &input) {
   return out;
 }
 
-/// @param[in] tolerance - max distance between cubic and quad approximation
-///                        relative to the midpoint. This tolerance is a
-///                        heuristic.
+/// @param[in] tolerance - max distance between cubic and quad approximation,
+///                        measured at the middle of each quad. This tolerance
+///                        is a heuristic.
 std::vector<CoordsWithT> simplify_to_monotonic(const Bezier3 &input,
                                                double tolerance) {
   std::vector<CoordsWithT> out;

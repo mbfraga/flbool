@@ -18,7 +18,7 @@ namespace PathGraphCookieUtil {
 ///
 /// If Graph is available, can use its adjacency graph
 RawGraph replaceCookies(const PathGraph &g, const EdgeStore &edgeStore,
-                        bool stitchSegments);
+                        bool stitchSegments, double pixelSize);
 
 }  // namespace PathGraphCookieUtil
 

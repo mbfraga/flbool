@@ -1,0 +1,441 @@
+// Copyright (C) 2026 Martin Fraga
+// This Source Code is subject to the MIT license.
+//
+// Author: Martin B. Fraga
+
+/// Checks the public `boolean_op` against ground truth: a point is inside the
+/// result if and only if the operator says so, given whether it is inside each
+/// of the inputs (all nonzero winding).
+
+#include "flbool/fl_boolean_op.h"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <cmath>
+#include <functional>
+#include <random>
+#include <utility>
+#include <vector>
+
+using namespace flbool;
+
+namespace {
+
+struct Pt {
+  double x = 0;
+  double y = 0;
+};
+
+/// Records commands, so it can be used both as input and as output
+struct TestPath : IPathSource, IPathSink {
+  struct Cmd {
+    char type;
+    Pt c0;
+    Pt c1;
+    Pt p;
+  };
+
+  void move_to(double x, double y) override {
+    cmds.push_back({'M', {}, {}, {x, y}});
+  }
+  void line_to(double x, double y) override {
+    cmds.push_back({'L', {}, {}, {x, y}});
+  }
+  void quad_to(double c0x, double c0y, double x, double y) override {
+    cmds.push_back({'Q', {c0x, c0y}, {}, {x, y}});
+  }
+  void cubic_to(double c0x, double c0y, double c1x, double c1y, double x,
+                double y) override {
+    cmds.push_back({'C', {c0x, c0y}, {c1x, c1y}, {x, y}});
+  }
+  void close() override { cmds.push_back({'Z', {}, {}, {}}); }
+
+  size_t number_of_commands() const override { return cmds.size(); }
+  void stream_to(IPathSink &sink) const override {
+    for (const auto &c : cmds) {
+      switch (c.type) {
+      case 'M':
+        sink.move_to(c.p.x, c.p.y);
+        break;
+      case 'L':
+        sink.line_to(c.p.x, c.p.y);
+        break;
+      case 'Q':
+        sink.quad_to(c.c0.x, c.c0.y, c.p.x, c.p.y);
+        break;
+      case 'C':
+        sink.cubic_to(c.c0.x, c.c0.y, c.c1.x, c.c1.y, c.p.x, c.p.y);
+        break;
+      default:
+        sink.close();
+      }
+    }
+  }
+
+  std::vector<Cmd> cmds;
+};
+
+using Lines = std::vector<std::pair<Pt, Pt>>;
+
+/// Flattens path; open figures are implicitly closed
+Lines flatten(const TestPath &path) {
+  static constexpr int kSteps = 64;
+  Lines out;
+  Pt start, cur;
+
+  auto closeFigure = [&] {
+    if (start.x != cur.x || start.y != cur.y) {
+      out.push_back({cur, start});
+    }
+    cur = start;
+  };
+
+  for (const auto &c : path.cmds) {
+    switch (c.type) {
+    case 'M':
+      closeFigure();
+      start = cur = c.p;
+      break;
+    case 'L':
+      out.push_back({cur, c.p});
+      cur = c.p;
+      break;
+    case 'Z':
+      closeFigure();
+      break;
+    default: {
+      const Pt from = cur;
+      for (int i = 1; i <= kSteps; ++i) {
+        const double t = double(i) / kSteps;
+        const double m = 1 - t;
+        auto eval = [&](double p0, double p1, double p2, double p3) {
+          return c.type == 'Q' ? m * m * p0 + 2 * m * t * p1 + t * t * p3
+                               : m * m * m * p0 + 3 * m * m * t * p1 +
+                                     3 * m * t * t * p2 + t * t * t * p3;
+        };
+        Pt next{eval(from.x, c.c0.x, c.c1.x, c.p.x),
+                eval(from.y, c.c0.y, c.c1.y, c.p.y)};
+        out.push_back({cur, next});
+        cur = next;
+      }
+      cur = c.p;
+    }
+    }
+  }
+  closeFigure();
+  return out;
+}
+
+bool isInside(const Lines &lines, Pt q) {
+  int winding = 0;
+  for (const auto &[a, b] : lines) {
+    const double cross =
+        (b.x - a.x) * (q.y - a.y) - (b.y - a.y) * (q.x - a.x);
+    if (a.y <= q.y && b.y > q.y && cross > 0) {
+      ++winding;
+    } else if (a.y > q.y && b.y <= q.y && cross < 0) {
+      --winding;
+    }
+  }
+  return winding != 0;
+}
+
+bool isNear(const Lines &lines, Pt q, double maxDist) {
+  return std::ranges::any_of(lines, [&](const auto &line) {
+    const auto &[a, b] = line;
+    const double dx = b.x - a.x;
+    const double dy = b.y - a.y;
+    const double lenSq = dx * dx + dy * dy;
+    double t = lenSq > 0 ? ((q.x - a.x) * dx + (q.y - a.y) * dy) / lenSq : 0;
+    t = std::clamp(t, 0.0, 1.0);
+    return std::hypot(a.x + t * dx - q.x, a.y + t * dy - q.y) < maxDist;
+  });
+}
+
+bool expected(bool a, bool b, BooleanOperator op) {
+  switch (op) {
+  case BooleanOperator::Union:
+    return a || b;
+  case BooleanOperator::Intersection:
+    return a && b;
+  case BooleanOperator::Exclusion:
+    return a != b;
+  case BooleanOperator::AWithoutB:
+    return a && !b;
+  case BooleanOperator::BWithoutA:
+    return b && !a;
+  }
+  return false;
+}
+
+constexpr BooleanOperator kOperators[] = {
+    BooleanOperator::Union, BooleanOperator::Intersection,
+    BooleanOperator::Exclusion, BooleanOperator::AWithoutB,
+    BooleanOperator::BWithoutA};
+
+/// Worst percentage, over all operators, of sample points that are on the wrong
+/// side. Points within half a unit of an input edge are skipped.
+double worstError(const TestPath &a, const TestPath &b,
+                  BooleanOptions opts = {}) {
+  const auto linesA = flatten(a);
+  const auto linesB = flatten(b);
+
+  Pt lo{1e9, 1e9}, hi{-1e9, -1e9};
+  for (const auto *lines : {&linesA, &linesB}) {
+    for (const auto &line : *lines) {
+      lo = {std::min(lo.x, line.first.x), std::min(lo.y, line.first.y)};
+      hi = {std::max(hi.x, line.first.x), std::max(hi.y, line.first.y)};
+    }
+  }
+
+  struct Sample {
+    Pt p;
+    bool inA;
+    bool inB;
+  };
+  std::vector<Sample> samples;
+  // Raw engine output, as distributions differ between standard libraries
+  std::mt19937 rng(1);
+  auto unit = [&rng] { return double(rng()) / double(std::mt19937::max()); };
+  for (int i = 0; i < 1000; ++i) {
+    const double x = std::lerp(lo.x - 5, hi.x + 5, unit());
+    const double y = std::lerp(lo.y - 5, hi.y + 5, unit());
+    const Pt p{x, y};
+    if (!isNear(linesA, p, 0.5) && !isNear(linesB, p, 0.5)) {
+      samples.push_back({p, isInside(linesA, p), isInside(linesB, p)});
+    }
+  }
+  REQUIRE(!samples.empty());
+
+  double worst = 0;
+  for (auto op : kOperators) {
+    opts.m_operator = op;
+    TestPath result;
+    REQUIRE(boolean_op({&a, &b}, opts, &result) == 0);
+    const auto lines = flatten(result);
+    const auto bad = std::ranges::count_if(samples, [&](const Sample &s) {
+      return isInside(lines, s.p) != expected(s.inA, s.inB, op);
+    });
+    worst = std::max(worst, 100.0 * double(bad) / double(samples.size()));
+  }
+  return worst;
+}
+
+TestPath polygon(const std::vector<Pt> &pts) {
+  TestPath path;
+  path.move_to(pts[0].x, pts[0].y);
+  for (size_t i = 1; i < pts.size(); ++i) {
+    path.line_to(pts[i].x, pts[i].y);
+  }
+  path.close();
+  return path;
+}
+
+TestPath rect(double x, double y, double w, double h) {
+  return polygon({{x, y}, {x + w, y}, {x + w, y + h}, {x, y + h}});
+}
+
+TestPath circle(double x, double y, double r) {
+  const double k = 0.5522847498 * r;
+  TestPath p;
+  p.move_to(x + r, y);
+  p.cubic_to(x + r, y + k, x + k, y + r, x, y + r);
+  p.cubic_to(x - k, y + r, x - r, y + k, x - r, y);
+  p.cubic_to(x - r, y - k, x - k, y - r, x, y - r);
+  p.cubic_to(x + k, y - r, x + r, y - k, x + r, y);
+  p.close();
+  return p;
+}
+
+struct Random {
+  explicit Random(unsigned seed) : rng(seed) {}
+
+  double between(double lo, double hi) {
+    return lo + (hi - lo) * (double(rng()) / double(std::mt19937::max()));
+  }
+  Pt point() {
+    const double x = between(0, 200);
+    const double y = between(0, 200);
+    return {x, y};
+  }
+  /// `grid` > 0 snaps points to multiples of it, for shared points and edges
+  TestPath polygon(int count, double grid = 0) {
+    std::vector<Pt> pts;
+    for (int i = 0; i < count; ++i) {
+      auto p = point();
+      if (grid > 0) {
+        p = {std::round(p.x / grid) * grid, std::round(p.y / grid) * grid};
+      }
+      pts.push_back(p);
+    }
+    return ::polygon(pts);
+  }
+  TestPath circle() {
+    const auto c = point();
+    return ::circle(c.x, c.y, between(20, 90));
+  }
+  TestPath curves(int count, bool cubic) {
+    TestPath path;
+    const auto start = point();
+    path.move_to(start.x, start.y);
+    for (int i = 0; i < count; ++i) {
+      const auto c0 = point();
+      const auto c1 = point();
+      const auto to = i + 1 < count ? point() : start;
+      if (cubic) {
+        path.cubic_to(c0.x, c0.y, c1.x, c1.y, to.x, to.y);
+      } else {
+        path.quad_to(c0.x, c0.y, to.x, to.y);
+      }
+    }
+    path.close();
+    return path;
+  }
+
+  std::mt19937 rng;
+};
+
+void checkRandomPairs(
+    const std::function<std::pair<TestPath, TestPath>(Random &)> &make,
+    unsigned count = 60) {
+  for (unsigned seed = 1; seed <= count; ++seed) {
+    CAPTURE(seed);
+    Random random(seed);
+    const auto [a, b] = make(random);
+    CHECK(worstError(a, b) <= 1.0);
+  }
+}
+
+} // namespace
+
+TEST_CASE("[winding][fixed] rects") {
+  CHECK(worstError(rect(10, 10, 50, 50), rect(30, 30, 50, 50)) <= 1.0);
+  CHECK(worstError(rect(10, 10, 10, 10), rect(60, 60, 10, 10)) <= 1.0);
+  CHECK(worstError(rect(0, 0, 100, 100), rect(20, 20, 30, 30)) <= 1.0);
+  CHECK(worstError(rect(0, 0, 50, 50), rect(50, 10, 50, 20)) <= 1.0);
+  CHECK(worstError(rect(0, 0, 50, 50), rect(20, 0, 50, 30)) <= 1.0);
+  CHECK(worstError(rect(0, 0, 50, 50), rect(0, 0, 50, 50)) <= 1.0);
+  CHECK(worstError(rect(40, 0, 20, 100), rect(0, 40, 100, 20)) <= 1.0);
+}
+
+TEST_CASE("[winding][fixed] self-crossing star and rect") {
+  const auto star =
+      polygon({{50, 0}, {80, 95}, {2, 35}, {98, 35}, {20, 95}});
+  CHECK(worstError(star, rect(30, 30, 40, 40)) <= 1.0);
+}
+
+TEST_CASE("[winding][fixed] circles") {
+  const auto a = circle(300, 300, 250);
+  const auto b = circle(400, 400, 250);
+  CHECK(worstError(a, b) <= 1.0);
+  CHECK(worstError(a, b, BooleanOptions{}.with_pixel_tolerance(1.0)) <= 1.0);
+  CHECK(worstError(a, a) <= 1.0);
+}
+
+TEST_CASE("[winding][fixed] circle and rect") {
+  CHECK(worstError(circle(100, 100, 80), rect(0, 90, 200, 20)) <= 1.0);
+  CHECK(worstError(circle(50, 50, 50), rect(50, 50, 80, 80)) <= 1.0);
+  CHECK(worstError(circle(300, 300, 250), rect(300, 300, 400, 400)) <= 1.0);
+}
+
+TEST_CASE("[winding][fixed] figure returns to its start and continues") {
+  TestPath bowtie;
+  bowtie.move_to(50, 50);
+  bowtie.line_to(0, 0);
+  bowtie.line_to(0, 100);
+  bowtie.line_to(50, 50);
+  bowtie.line_to(100, 100);
+  bowtie.line_to(100, 0);
+  bowtie.line_to(50, 50);
+  bowtie.close();
+  CHECK(worstError(bowtie, rect(20, 40, 60, 20)) <= 1.0);
+}
+
+TEST_CASE("[winding][fixed] drawing after close without move_to") {
+  // The second figure starts at the start of the first
+  auto path = rect(50, 50, 40, 40);
+  path.line_to(10, 50);
+  path.line_to(10, 10);
+  path.close();
+  CHECK(worstError(path, rect(20, 20, 50, 50)) <= 1.0);
+}
+
+TEST_CASE("[winding][fixed] simplify tolerance limits the cubic error") {
+  // Far from a pair of quads
+  TestPath path;
+  path.move_to(0, 0);
+  path.cubic_to(300, 200, -100, 200, 200, 0);
+  path.close();
+  CHECK(worstError(path, rect(-50, 60, 300, 40)) <= 1.0);
+}
+
+TEST_CASE("[winding][fixed] empty operands follow the operator") {
+  const auto shape = rect(0, 0, 10, 10);
+  const TestPath empty;
+
+  for (auto op : kOperators) {
+    CAPTURE(int(op));
+    BooleanOptions opts;
+    opts.m_operator = op;
+
+    TestPath shapeFirst, emptyFirst, bothEmpty;
+    CHECK(boolean_op({&shape, &empty}, opts, &shapeFirst) == 0);
+    CHECK(boolean_op({&empty, &shape}, opts, &emptyFirst) == 0);
+    CHECK(boolean_op({&empty, &empty}, opts, &bothEmpty) == 0);
+
+    CHECK(isInside(flatten(shapeFirst), {5, 5}) == expected(true, false, op));
+    CHECK(isInside(flatten(emptyFirst), {5, 5}) == expected(false, true, op));
+    CHECK(bothEmpty.cmds.empty());
+  }
+}
+
+TEST_CASE("[winding][fixed] null paths are ignored") {
+  const auto shape = rect(0, 0, 10, 10);
+  TestPath result;
+  CHECK(boolean_op({nullptr}, {}, &result) == 0);
+  CHECK(result.cmds.empty());
+  CHECK(boolean_op({nullptr, &shape}, {}, &result) == 0);
+  CHECK(isInside(flatten(result), {5, 5}));
+}
+
+TEST_CASE("[winding][random] polygons, 4 points") {
+  checkRandomPairs(
+      [](Random &r) { return std::pair{r.polygon(4), r.polygon(4)}; });
+}
+
+TEST_CASE("[winding][random] polygons, 7 points") {
+  checkRandomPairs(
+      [](Random &r) { return std::pair{r.polygon(7), r.polygon(7)}; });
+}
+
+TEST_CASE("[winding][random] polygons on a grid, 5 points") {
+  checkRandomPairs(
+      [](Random &r) { return std::pair{r.polygon(5, 20), r.polygon(5, 20)}; });
+}
+
+TEST_CASE("[winding][random] polygons on a grid, 8 points") {
+  checkRandomPairs(
+      [](Random &r) { return std::pair{r.polygon(8, 20), r.polygon(8, 20)}; });
+}
+
+TEST_CASE("[winding][random] circle and polygon") {
+  checkRandomPairs(
+      [](Random &r) { return std::pair{r.circle(), r.polygon(5)}; });
+}
+
+TEST_CASE("[winding][random] circles") {
+  checkRandomPairs([](Random &r) { return std::pair{r.circle(), r.circle()}; });
+}
+
+TEST_CASE("[winding][random] quads") {
+  checkRandomPairs([](Random &r) {
+    return std::pair{r.curves(3, false), r.curves(3, false)};
+  });
+}
+
+TEST_CASE("[winding][random] cubics") {
+  checkRandomPairs([](Random &r) {
+    return std::pair{r.curves(3, true), r.curves(3, true)};
+  });
+}

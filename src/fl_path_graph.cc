@@ -83,12 +83,12 @@ std::vector<EdgeId> PathGraph::edgesBetweenNodes(NodeId fromNodeId,
 
   std::vector<EdgeId> result;
   for (const auto &adj : mAdjacyList.incomingEdges(fromNodeId)) {
-    if (auto edge = edgeById(adj.mEdgeId); edge && edge.mTo == toNodeId) {
+    if (auto edge = edgeById(adj.mEdgeId); edge && edge.mFrom == toNodeId) {
       result.push_back(adj.mEdgeId);
     }
   }
   for (const auto &adj : mAdjacyList.outgoingEdges(fromNodeId)) {
-    if (auto edge = edgeById(adj.mEdgeId); edge && edge.mFrom == toNodeId) {
+    if (auto edge = edgeById(adj.mEdgeId); edge && edge.mTo == toNodeId) {
       result.push_back(adj.mEdgeId);
     }
   }
@@ -136,7 +136,7 @@ EdgeId PathGraph::connectNodes(NodeId fromNodeId, NodeId toNodeId,
 
   const auto *fromNode = &nodeById(fromNodeId);
   const auto *toNode = &nodeById(toNodeId);
-  if (!fromNode || !toNode) {
+  if (!*fromNode || !*toNode) {
     return -1;
   }
 
@@ -197,7 +197,9 @@ void PathGraph::forEachNode(
 
   for (size_t nodeId = 0; nodeId < mStorage.mNodes.size(); ++nodeId) {
     if (const auto &node = nodeById(nodeId)) {
-      op(nodeId, node);
+      if (op(nodeId, node) == e_FL_KILL_VISIT) {
+        return;
+      }
     }
   }
 }
@@ -251,8 +253,8 @@ void PathGraph::write_to_sink(IPathSink &sink) {
             sink.quad_to(c0->x, c0->y, toPt.x, toPt.y);
           } else {
             sink.line_to(toPt.x, toPt.y);
-            break;
           }
+          break;
         }
         case CurveCmd::CUBIC: {
           if (auto cmds =
@@ -590,10 +592,11 @@ int PathGraph::innerRemoveEdge(EdgeId edgeId, NodeId originId) {
     return FL_MISS;
   }
 
-  auto &edge = mStorage.mEdges[edgeId];
+  // Copy, since deactivating the edge resets its nodes
+  const auto edge = mStorage.mEdges[edgeId];
 
   removeEdgeFromAdjacencyLists(edgeId, edge.mFrom, edge.mTo);
-  edge.deactivate();
+  mStorage.mEdges[edgeId].deactivate();
 
   if (edge.mFrom != originId && !isNodeConnected(edge.mFrom)) {
     removeNode(edge.mFrom);

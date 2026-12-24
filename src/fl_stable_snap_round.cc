@@ -71,7 +71,11 @@ struct RobustStatusComparator {
   }
 };
 
-static constexpr bool kNewCreateIntersectionsAlgo = true;
+/// The Bentley-Ottmann version is incomplete, so it misses intersections: it
+/// never queues crossings as events, which means that the status order goes
+/// stale after a crossing and new neighbours are not tested. It also orders
+/// quads by their chord. Do not enable until that is resolved.
+static constexpr bool kNewCreateIntersectionsAlgo = false;
 static constexpr bool kNewProcessAlgo = true;
 static constexpr bool kNewPixelIntersectionAlgo = true;
 
@@ -136,17 +140,26 @@ void check_and_intersect(const IndexedSweepEvent &a_ev,
     }
   }
   // 3. Case: Line vs Quad (or vice-versa)
+  //
+  // The quad has to be flattened, and intersected as such: only the flattened
+  // sub-segments (or the chord, if never flattened) make it into the sweep
+  // events, so a point on the true curve may miss their pixels.
   else if (maybeLineA || maybeLineB) {
-    auto line = maybeLineA ? maybeLineA : maybeLineB;
-    auto &quadSource = maybeLineA ? b : a;
-    auto quad = quadSource.mSegment.as_monotonic_quad();
+    const auto &line = maybeLineA ? *maybeLineA : *maybeLineB;
+    const auto quadKey = maybeLineA ? b_ev.m_key : a_ev.m_key;
 
-    auto pts = IntersectUtils::intersectQuadWithSegment(*quad, *line);
-    for (size_t i = 0; i < pts.size(); ++i) {
-      auto pt = pts.m_points[i];
-      // Ignore intersections exactly at endpoints to avoid redundant pins
-      if (!epsilon_equals(pt, quad->p0()) && !epsilon_equals(pt, quad->pn())) {
-        outputIntersections.push_back(pt);
+    const auto *quadInfo =
+        edgeStore.split_and_cache_quad_at(quadKey, flatten_tolerance);
+    if (!quadInfo) {
+      return;
+    }
+
+    for (auto i = quadInfo->mInterval.start(); i < quadInfo->mInterval.end();
+         ++i) {
+      const auto *sub = edgeStore.get_split_segment_at(int(i));
+      if (auto pt = IntersectUtils::intersection_between_segments(
+              *sub->mSegment.as_line(), line)) {
+        outputIntersections.push_back(*pt);
       }
     }
   }
@@ -154,11 +167,6 @@ void check_and_intersect(const IndexedSweepEvent &a_ev,
   // It is theoretically not hard to calculate intersections of quads, but we
   // still need split the edgeStore reference for future referencing
   else {
-    // Quick bounding box reject before heavy math
-    if (!a.mSegment.bounds().intersects(b.mSegment.bounds())) {
-      return;
-    }
-
     // Flatten quads and find intersections
     auto segInfoA = edgeStore.split_and_cache_quad_at(size_t(a_ev.m_key),
                                                       flatten_tolerance);
@@ -304,15 +312,25 @@ static std::vector<Point> create_intersections(double flatten_tolerance,
     auto status =
         std::set<IndexedSweepEvent, IndexedSweepEvent::StatusCompare>();
 
-    const auto &splitSegments = edgeStore.level1_segments();
+    // Coordinates are in pixels. The margin makes sure that a quad is flattened
+    // if anything may snap to one of its pixels, since otherwise its chord would
+    // be the one getting split.
+    std::vector<Rect> bounds;
+    bounds.reserve(edgeStore.level1_segments().size());
+    for (const auto &s : edgeStore.level1_segments()) {
+      bounds.push_back(s.mSegment.bounds().adjusted(-0.5, -0.5, 0.5, 0.5));
+    }
 
     // Super inefficient. There should be a smarter way to not go over all
     // actives every single time
     for (const auto &qe : queue) {
       if (qe.m_left) {
+        const auto &qeBounds = bounds[size_t(qe.m_key)];
         for (const auto &se : status) {
-          check_and_intersect(qe, se, flatten_tolerance, edgeStore,
-                              intersections);
+          if (qeBounds.intersects(bounds[size_t(se.m_key)])) {
+            check_and_intersect(qe, se, flatten_tolerance, edgeStore,
+                                intersections);
+          }
         }
 
         // Add to sweepline
@@ -612,7 +630,7 @@ static int process_segment(int localCount, const Segment &urSeg,
 
     for (; it != pixelSet.m_magnets.end() && it->x <= bb.right(); ++it) {
       if (it->y < bb.top() || it->y > bb.bottom()) {
-        // continue;
+        continue;
       }
 
       Point p{double(it->x), double(it->y)};

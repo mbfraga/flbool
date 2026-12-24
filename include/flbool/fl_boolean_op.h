@@ -125,8 +125,10 @@ namespace flbool {
 ///
 /// Source / Sink boolean operation function.
 ///
-/// @param[in] paths   - Paths to be operated on. Empty paths are ignored
-/// 					 If no path is provided, no-op.
+/// @param[in] paths   - Paths to be operated on. Null paths are ignored. Empty
+///                      paths are not: they are operands with no area, so e.g.
+///                      an intersection with one is empty.
+///                      If no path is provided, no-op.
 ///                      If only one path is provided, writes that path to sink.
 ///                      In the future it may be better to also consider this a
 ///                      no-op for performance

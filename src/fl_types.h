@@ -35,7 +35,7 @@ enum Error : int32_t {
 enum VisitRes {
   e_FL_CONTINUE = 0,    ///< Continue recursion
   e_FL_END_BRANCH = 1,  ///< End recursion. Children will not be visited
-  e_FL_KILL_VISIT = 1,  ///< Kill visit entirely
+  e_FL_KILL_VISIT = 2,  ///< Kill visit entirely
 };
 
 

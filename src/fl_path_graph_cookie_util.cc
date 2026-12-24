@@ -264,41 +264,85 @@ static MatchInfo simpleForward(const ChainLink &cA, const Bezier3 &bezA,
   return MatchInfo::different();
 }
 
-static bool areTriviallyContiguous(const CookiedEdge2 &frontLink,
-                                   const CookiedEdge2 &backLink) {
-  // Assumption 1: if segments with the same original path and segment are
-  // in chain, they can be merged
-  // Assumption 2: reversals can't happen without at least a T junction,
-  // which can't end up in a chain
-  // Assumption 3: self-intersections will always result in separate
-  // chains
-  return frontLink.mCookie->m_path_id == backLink.mCookie->m_path_id &&
-         frontLink.mCookie->m_curve_index == backLink.mCookie->m_curve_index;
+/// Largest part of a curve that may be missing between two stitched pieces, in
+/// pixels of the snap rounding grid.
+///
+/// Pieces that collapse into a single pixel are dropped, so consecutive pieces
+/// do not always share the exact same time. A few pixels leave room for the
+/// difference between the original curve and its flattened version.
+static constexpr double kMaxStitchGapPixels = 4.0;
+
+/// Time range of a piece along the direction in which its edge traverses the
+/// curve
+static std::optional<TimeRange> orientedTimeRange(const CookiedEdge2 &link) {
+  auto range = link.mOriginalSegment->time_range_at(link.mCookie->m_split_index,
+                                                    link.mCookie->m_time_range);
+  if (range && link.mCookie->m_reverse) {
+    return TimeRange{1.0 - range->t1, 1.0 - range->t0};
+  }
+  return range;
 }
 
-// TODO Replace with a maybeMerge method
-[[maybe_unused]] static CurveComp areContiguous(const CookiedEdge2 &frontLink,
-                                                const CookiedEdge2 &backLink) {
-  // TODO -- maybe see if curve or reverse are partially the same?
+static bool isSmallerThan(const Curve &curve, double maxSize) {
+  // Control points enclose the curve
+  return std::visit(
+      [maxSize](auto &&c) {
+        Rect box = Rect::make_from_corners(c.p0(), c.pn());
+        using T = std::decay_t<decltype(c)>;
+        if constexpr (!std::is_same_v<T, Bezier1>) {
+          box.enclose(c.p1());
+        }
+        if constexpr (std::is_same_v<T, Bezier3>) {
+          box.enclose(c.p2());
+        }
+        return box.width() <= maxSize && box.height() <= maxSize;
+      },
+      curve.data());
+}
 
-  // Check for obvious sequence (same path and curve ids)
-  if (areTriviallyContiguous(frontLink, backLink)) {
-    return CurveComp::e_SAME;
-  }
+/// Whether backLink continues the same curve right where frontLink ends.
+///
+/// Sharing a node is not enough: if the operation drops the loop of a
+/// self-crossing curve, then the pieces before and after it are connected, but
+/// merging them would bring the loop back.
+static bool areContiguous(const CookiedEdge2 &frontLink,
+                          const CookiedEdge2 &backLink, double maxGap) {
   const auto &curveA = frontLink.mOriginalSegment->m_curve;
   const auto &curveB = backLink.mOriginalSegment->m_curve;
 
-  // If curves A and B are the same or B is the reverse of A
-  //
-  // Assumption: Same as before, if they are the same curve and they
-  // connect...we assume that they can be merged. Merging MAY require
-  // flipping
-  return curveA.compare(curveB);
+  const bool isSameSource =
+      frontLink.mCookie->m_path_id == backLink.mCookie->m_path_id &&
+      frontLink.mCookie->m_curve_index == backLink.mCookie->m_curve_index;
+
+  const auto comp = isSameSource ? CurveComp::e_SAME : curveA.compare(curveB);
+  if (comp == CurveComp::e_DIFFERENT) {
+    return false;
+  }
+
+  // Both have to traverse the curve in the same direction
+  const bool isSameDirection =
+      frontLink.mCookie->m_reverse == backLink.mCookie->m_reverse;
+  if (isSameDirection != (comp == CurveComp::e_SAME)) {
+    return false;
+  }
+
+  const auto rangeA = orientedTimeRange(frontLink);
+  const auto rangeB = orientedTimeRange(backLink);
+  if (!rangeA || !rangeB) {
+    return false;
+  }
+
+  if (epsilon_equals(rangeA->t1, rangeB->t0)) {
+    return true;
+  }
+
+  const auto oriented =
+      frontLink.mCookie->m_reverse ? curveA.reversed() : curveA;
+  return isSmallerThan(oriented.split_between(rangeA->t1, rangeB->t0), maxGap);
 }
 
-bool maybeMergeFront(const ChainLink &link, Chain &chain) {
-  if (areContiguous(link.mTrackingEdge, chain.mStart.mTrackingEdge) >
-      CurveComp::e_DIFFERENT) {
+bool maybeMergeFront(const ChainLink &link, Chain &chain, double maxGap) {
+  if (areContiguous(link.mTrackingEdge, chain.mStart.mTrackingEdge, maxGap)) {
     if (!chain.mEnd) {
       chain.mEnd = chain.mStart;
     }
@@ -314,10 +358,9 @@ bool maybeMergeFront(const ChainLink &link, Chain &chain) {
   return false;
 }
 
-bool maybeMergeBack(const ChainLink &link, Chain &chain) {
+bool maybeMergeBack(const ChainLink &link, Chain &chain, double maxGap) {
   const auto &endLink = chain.mEnd ? chain.mEnd : chain.mStart;
-  if (areContiguous(endLink.mTrackingEdge, link.mTrackingEdge) >
-      CurveComp::e_DIFFERENT) {
+  if (areContiguous(endLink.mTrackingEdge, link.mTrackingEdge, maxGap)) {
     chain.mEnd = link;
     return true;
   }
@@ -429,9 +472,6 @@ static void replaceChain(const RawGraph &graph, const Chain &chain,
   auto cookieA = linkA.mCookie;
   auto cookieB = linkB.mCookie;
 
-  const auto &fromNode = graph.nodeById(edgeA.mFrom);
-  const auto &toNode = graph.nodeById(edgeB.mTo);
-
   auto timeRangeA =
       segmentA->time_range_at(cookieA->m_split_index, cookieA->m_time_range);
 
@@ -439,7 +479,8 @@ static void replaceChain(const RawGraph &graph, const Chain &chain,
       segmentB->time_range_at(cookieB->m_split_index, cookieB->m_time_range);
 
   if (!segmentA || !segmentB || !timeRangeA || !timeRangeB) {
-    pushEdge(graph, fromNode, toNode, CurveCtrl::make_line(), result, nodeMap);
+    pushEdge(graph, edgeA.mFrom, edgeB.mTo, CurveCtrl::make_line(), result,
+             nodeMap);
     return;
   }
 
@@ -461,7 +502,7 @@ static void replaceChain(const RawGraph &graph, const Chain &chain,
 
 static RawGraph reconstructCookies(const RawGraph &g,
                                    const AdjacencyLists &adjacencyList,
-                                   const EdgeStore &edgeStore) {
+                                   const EdgeStore &edgeStore, double maxGap) {
   RawGraph result;
 
   // if we don't want a linked list, we can just have incoming and outgoing
@@ -519,7 +560,7 @@ static RawGraph reconstructCookies(const RawGraph &g,
         }
 
         if (const auto &localCEdge = getLink(incAdj.mEdgeId, incEdge)) {
-          if (maybeMergeFront(localCEdge, chain)) {
+          if (maybeMergeFront(localCEdge, chain, maxGap)) {
             visited[incAdj.mEdgeId] = true;
           } else {
             // If not contiguous, this is still a candidate for a different
@@ -553,7 +594,7 @@ static RawGraph reconstructCookies(const RawGraph &g,
           break;
         }
         if (const auto &localCEdge = getLink(outAdj.mEdgeId, outEdge)) {
-          if (maybeMergeBack(localCEdge, chain)) {
+          if (maybeMergeBack(localCEdge, chain, maxGap)) {
             visited[outAdj.mEdgeId] = true;
           } else {
             // If not contiguous, this is still a candidate for a different
@@ -591,12 +632,14 @@ static RawGraph reconstructCookies(const RawGraph &g,
 
 RawGraph PathGraphCookieUtil::replaceCookies(const PathGraph &g,
                                              const EdgeStore &edgeStore,
-                                             bool stitchSegments) {
+                                             bool stitchSegments,
+                                             double pixelSize) {
   if (!stitchSegments) {
     return priv::simpleReplaceAll(g.rawGraph(), edgeStore);
   }
 
-  return priv::reconstructCookies(g.rawGraph(), g.adjacencyLists(), edgeStore);
+  return priv::reconstructCookies(g.rawGraph(), g.adjacencyLists(), edgeStore,
+                                  priv::kMaxStitchGapPixels * pixelSize);
 }
 
 } // namespace flbool

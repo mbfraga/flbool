@@ -117,16 +117,13 @@ struct Bezier2 {
     auto r = Rect::make_from_corners(m_p0, m_p2);
     auto [qqa, qqb] = derivative_coefficients();
 
-    if (qqa.x == 0 || qqa.y == 0) {
-      // flat curve
-      return r;
+    // An axis that changes linearly has no extremum, but the other one may
+    if (qqa.x != 0) {
+      BezierUtil::enclose_curve_at(*this, solve_linear(qqa.x, qqb.x), r);
     }
-
-    auto tx = solve_linear(qqa.x, qqb.x);
-    auto ty = solve_linear(qqa.y, qqb.y);
-
-    BezierUtil::enclose_curve_at(*this, tx, r);
-    BezierUtil::enclose_curve_at(*this, ty, r);
+    if (qqa.y != 0) {
+      BezierUtil::enclose_curve_at(*this, solve_linear(qqa.y, qqb.y), r);
+    }
     return r;
   }
 
@@ -154,7 +151,7 @@ struct Bezier2 {
   [[nodiscard]] inline std::pair<Bezier2, Bezier2> split_at_half() const {
     const auto p01 = (m_p0 + m_p1) * 0.5;
     const auto p12 = (m_p1 + m_p2) * 0.5;
-    const auto p012 = (p01 * p12) * 0.5;
+    const auto p012 = (p01 + p12) * 0.5;
 
     return {Bezier2{m_p0, p01, p012}, Bezier2{p012, p12, m_p2}};
   }
@@ -213,7 +210,7 @@ struct Bezier3 {
   }
 
   [[nodiscard]] inline Rect bounds() const {
-    auto r = Rect::make_from_corners(m_p0, m_p1);
+    auto r = Rect::make_from_corners(m_p0, m_p3);
     auto [qqa, qqb, qqc] = derivative_coefficients();
 
     auto r1 = solve_quadratic(qqa.x, 0.5 * qqb.x, qqc.x);
