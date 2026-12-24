@@ -25,18 +25,26 @@ private:
         m_left(isLeft), m_original_is_reverse(reverse) {}
 
 public:
-  /// Creates event pair into `out`. Does not perform sanity checks (e.g., if
-  /// segment is point)
-  static void create_event_pair(const Segment &seg, const Data &data, int key,
-                                std::vector<EdgeSweepEvent> &out) {
+  /// Creates the event at the start of `seg`, or at its end if `reverse`. Does
+  /// not perform sanity checks (e.g., if segment is point)
+  [[nodiscard]] static EdgeSweepEvent create_event(const Segment &seg,
+                                                   const Data &data, int key,
+                                                   bool reverse) {
     FL_ASSERT(!seg.is_point());
     auto ptLT = lexicographically_less(seg.p0(), seg.pn());
     int wind = 0;
     if constexpr (kUseWinding) {
       wind = ptLT ? 1 : -1;
     }
-    out.push_back(EdgeSweepEvent{seg, data, false, ptLT, key, wind});
-    out.push_back(EdgeSweepEvent{seg.reversed(), data, true, !ptLT, key, wind});
+    return {reverse ? seg.reversed() : seg, data, reverse, ptLT != reverse, key,
+            wind};
+  }
+
+  /// Creates both events of `seg` into `out`
+  static void create_event_pair(const Segment &seg, const Data &data, int key,
+                                std::vector<EdgeSweepEvent> &out) {
+    out.push_back(create_event(seg, data, key, false));
+    out.push_back(create_event(seg, data, key, true));
   }
 
   [[nodiscard]] inline bool

@@ -17,6 +17,7 @@ namespace flbool {
 
 namespace StableSnapRound {
 
+/// Rounded edge, before its sweep events are created
 struct CookiedEdge {
   Segment m_segment;
   PathCookie m_cookie;

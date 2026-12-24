@@ -209,11 +209,23 @@ point. Queues under 1024 events are still sorted directly. In ms:
 | 200 short quads, 1000 units wide           |          7.9 |       6.0 |           18 |        16 |
 | 20 cubics                                  |          3.2 |       2.3 |          7.2 |       6.3 |
 
-What is left for 1200 points: 220 ms to generate the events, 150 ms to sort them.
-Much of the latter is copying to fresh memory. Reserving the event vector up front
-was tried: 3% faster there, but unions of 150 and 300 points got 15-18% slower.
-Storing one small record per segment, and only making events while sorting, may
-help more, not tried.
+That needed 11-25% more memory, as it held two copies of the events and the keys.
+Now edges are rounded into `CookiedEdge`s first, one per edge, and events are only
+created once their order is known. Output is identical. Peak heap of one union in
+MB, and the time of the first union in a new process in ms:
+
+| Random paths (500 units wide unless noted) | Heap before radix sort | Heap with it | Heap now | Union with it | Union now |
+|--------------------------------------------|-----------------------:|-------------:|---------:|--------------:|----------:|
+| Polygon, 150                               |                    9.2 |           11 |      7.3 |           8.5 |       7.5 |
+| Polygon, 300                               |                     37 |           45 |       29 |            36 |        31 |
+| Polygon, 600                               |                    146 |          182 |      139 |           173 |       153 |
+| Polygon, 1200                              |                    582 |          721 |      543 |           791 |       710 |
+| 37 quads, 1000 units wide                  |                     25 |           27 |       21 |             - |         - |
+
+Careful when timing repeated calls: glibc may return memory to the system after each
+one, depending on the sizes of earlier allocations. That can make unions of 150 to
+300 points look 15% slower when they are not. Compare first calls, or set
+`MALLOC_MMAP_THRESHOLD_` and `MALLOC_TRIM_THRESHOLD_`.
 
 - [x] `m_flatten_tolerance` is in snap rounding pixels, unlike the simplify and
       split tolerances. So the default of 0.01 was 1e-4 units, far finer than the
