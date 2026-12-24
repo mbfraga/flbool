@@ -3,13 +3,12 @@
 //
 // Author: Martin B. Fraga
 
-#include "fl_bezier.h"
 #include "fl_curve.h"
 #include "fl_path_graph.h"
+#include "testutil_path_graph_utils.h"
 
 #include <doctest/doctest.h>
 
-#include <random>
 #include <string>
 
 using namespace flbool;
@@ -71,34 +70,6 @@ TEST_CASE("[curve] compare finds reversed curves") {
   CHECK(line.compare(quad) == CurveComp::e_DIFFERENT);
 }
 
-TEST_CASE("[bezier] closestForwardT finds points on the curve") {
-  // Raw engine output, as distributions differ between standard libraries
-  std::mt19937 rng(1);
-  auto unit = [&rng] { return double(rng()) / double(std::mt19937::max()); };
-  auto point = [&unit] {
-    const double x = unit() * 200 - 100;
-    const double y = unit() * 200 - 100;
-    return Point(x, y);
-  };
-
-  int missed = 0;
-  for (int i = 0; i < 20000; ++i) {
-    const auto p0 = point();
-    const auto p1 = point();
-    const auto p2 = point();
-    const auto p3 = point();
-    const Bezier3 cubic{p0, p1, p2, p3};
-    const double t = unit();
-    const double startT = unit() * t;
-    const double found = cubic.closestForwardT(cubic.value_at(t), startT);
-    // Can be earlier than t if the curve crosses itself there
-    if (found < startT || found > t + 1e-4) {
-      ++missed;
-    }
-  }
-  CHECK(missed == 0);
-}
-
 TEST_CASE("[path_graph] connecting a missing node fails") {
   PathGraph graph;
   const auto a = graph.addNode({0, 0});
@@ -117,4 +88,7 @@ TEST_CASE("[path_graph] quads are written once") {
   CommandSink sink;
   graph.write_to_sink(sink);
   CHECK(sink.commands == "MQLLZ");
+
+  // M, Q (2 points), L, L and Z
+  CHECK(testutil::PathGraphUtils::graph_to_path(graph).size() == 6);
 }

@@ -116,8 +116,8 @@ BLPath graph_to_path(const flbool::PathGraph &graph) {
             path.quad_to(c0->x, c0->y, toPt.x, toPt.y);
           } else {
             path.line_to(toPt);
-            break;
           }
+          break;
         }
         case flbool::CurveCmd::CUBIC: {
           if (auto cmds = std::get_if<flbool::Bezier3::Cmds>(

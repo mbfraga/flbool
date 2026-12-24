@@ -308,8 +308,9 @@ cleanup. Listed so that a file mostly comes after the ones it depends on.
   - [x] cleanup: rewritten without the unused and commented-out partial matching,
         and without handling edges that have no cookie, as there are none. Same
         output for 30k random ops.
-  - [ ] decide: `Bezier3::closestForwardT` is now only used by its test. Keep it
-        for partial matching ("Better stitching" in `TODO.md`), or remove?
+  - [x] cleanup: `Bezier3::closestForwardT` was only used by its test. Removed, with
+        its root solver and `dot_product`. For partial matching ("Better stitching"
+        in `TODO.md`) it can be found in `7a3d543`.
 - [x] `src/fl_boolean_op_priv.h` (17)
   - note: nothing found. Only `fl_boolean_op.cc` and two tests use it.
 - [x] `src/fl_boolean_op.cc` (316)
@@ -352,8 +353,8 @@ Skipped: not worth a file by file review.
 - [ ] `tools/common/src/testutil_path_traverser.cc` (189)
 - [ ] `tools/common/include/testutil_path_graph_utils.h` (28)
 - [ ] `tools/common/src/testutil_path_graph_utils.cc` (172)
-  - [ ] bug: in `graph_to_path` the `QUAD` case falls through to `CUBIC`, which
-        adds an extra line. The library had the same bug, fixed there.
+  - [x] bug: in `graph_to_path` the `QUAD` case fell through to `CUBIC`, which
+        added an extra line. Has a test in `path_graph.t.cc`.
 - [ ] `tools/common/include/testutil_image_context.h` (60)
 - [ ] `tools/common/src/testutil_image_context.cc` (152)
 - [ ] `tools/common/include/testutil_svg_parser.h` (17)

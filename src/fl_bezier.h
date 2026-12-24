@@ -14,7 +14,6 @@
 #include <cmath>
 #include <utility>
 
-#include "fl_assert.h"
 #include "fl_geometry.h"
 
 namespace flbool {
@@ -306,13 +305,6 @@ struct Bezier3 {
   [[nodiscard]] Point tangent_end() const;
 
   [[nodiscard]] Point derivative_at(double t) const;
-
-  /// Get the first time in [startT, 1.0] at which the curve passes by `pt`
-  ///
-  /// Only considers `startT`, 1.0 and times where the distance to `pt` is at a
-  /// local extremum. Returns the first one within 1e-4 of `pt`, or -1.0 if there
-  /// is none.
-  [[nodiscard]] double closestForwardT(Point pt, double startT) const;
 
   Point m_p0;
   Point m_p1;

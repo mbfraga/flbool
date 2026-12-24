@@ -217,15 +217,6 @@ inline constexpr double kPixelReach = 0.5 + 1e-6;
   return Point(std::lerp(p1.x, p2.x, t), std::lerp(p1.y, p2.y, t));
 }
 
-[[nodiscard]] inline double dot_product(double x0, double y0, double x1,
-                                        double y1) {
-  return x0 * x1 + y0 * y1;
-}
-
-[[nodiscard]] inline double dot_product(Point p1, Point p2) {
-  return dot_product(p1.x, p1.y, p2.x, p2.y);
-}
-
 [[nodiscard]] inline double cross_product(Point p1, Point p2) {
   return p1.x * p2.y - p1.y * p2.x;
 }
