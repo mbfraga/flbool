@@ -18,12 +18,15 @@ template <typename EdgeInfo> struct EdgeSweepEvent {
   static constexpr bool kUseWinding = EdgeInfo::kUseWinding;
   using Data = typename EdgeInfo::EdgeData;
 
-  EdgeSweepEvent(const Segment &originalSegment, const Data &data, bool reverse,
+  // TODO I know, inconsistent private--remove later
+private:
+  // populates edge sweep. Assumes segment is already reversed
+  EdgeSweepEvent(const Segment &segment, const Data &data, bool reverse,
                  bool isLeft, int key, int wind = 0)
-      : m_segment(reverse ? originalSegment.reversed() : originalSegment),
-        m_data(data), m_key(key), m_winding(wind), m_left(isLeft),
-        m_original_is_reverse(reverse) {}
+      : m_segment(segment), m_data(data), m_key(key), m_winding(wind),
+        m_left(isLeft), m_original_is_reverse(reverse) {}
 
+public:
   /// Creates event pair into `out`. Does not perform sanity checks (e.g., if
   /// segment is point)
   static void create_event_pair(const Segment &seg, const Data &data, int key,
@@ -35,7 +38,7 @@ template <typename EdgeInfo> struct EdgeSweepEvent {
       wind = ptLT ? 1 : -1;
     }
     out.push_back(EdgeSweepEvent{seg, data, false, ptLT, key, wind});
-    out.push_back(EdgeSweepEvent{std::move(seg), data, true, !ptLT, key, wind});
+    out.push_back(EdgeSweepEvent{seg.reversed(), data, true, !ptLT, key, wind});
   }
 
   [[nodiscard]] inline bool

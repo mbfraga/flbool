@@ -6,6 +6,8 @@
 #include "fl_stable_snap_round.h"
 #include "fl_intersect_util.h"
 
+#include <fmt/format.h>
+#include <queue>
 #include <set>
 
 namespace flbool {
@@ -31,14 +33,46 @@ struct IndexedSweepInfo {
   static const Segment &segment(const EdgeType &original) {
     return original.mSegment;
   }
-
-  static EdgeData data(const EdgeType &original) { return original.mIndex; }
-  static int winding(const EdgeType &original) { return 1; }
 };
 
 using IndexedSweepEvent = EdgeSweepEvent<IndexedSweepInfo>;
 
-static constexpr bool kNewCreateIntersectionsAlgo = false;
+/// Robust Comparator for the Sweep-Line Status Set.
+/// Uses orientation tests (signed area) to ensure the set remains valid
+/// even when segments are nearly parallel or share endpoints.
+struct RobustStatusComparator {
+  bool operator()(const IndexedSweepEvent &a,
+                  const IndexedSweepEvent &b) const {
+    if (a.m_key == b.m_key)
+      return false;
+
+    const Segment &segA = a.m_segment;
+    const Segment &segB = b.m_segment;
+
+    if (epsilon_equals(segA.p0(), segB.p0())) {
+      // Shared left endpoint: order by slope (upper segment = smaller in
+      // status)
+      double area = signed_area(segA.p0(), segA.pn(), segB.pn());
+      if (std::abs(area) > 1e-12)
+        return area > 0; // B's end is left/above A's end → A is below → A < B
+    } else if (segA.p0().x < segB.p0().x ||
+               (segA.p0().x == segB.p0().x && segA.p0().y < segB.p0().y)) {
+      // A starts earlier: is B's start above or below A?
+      double area = signed_area(segA.p0(), segA.pn(), segB.p0());
+      if (std::abs(area) > 1e-12)
+        return area > 0; // B.p0 is above A → A < B
+    } else {
+      // B starts earlier: is A's start above or below B?
+      double area = signed_area(segB.p0(), segB.pn(), segA.p0());
+      if (std::abs(area) > 1e-12)
+        return area < 0; // A.p0 is below B → A < B
+    }
+
+    return a.m_key < b.m_key;
+  }
+};
+
+static constexpr bool kNewCreateIntersectionsAlgo = true;
 static constexpr bool kNewProcessAlgo = true;
 static constexpr bool kNewPixelIntersectionAlgo = true;
 
@@ -79,58 +113,6 @@ create_intersection_queue(const std::vector<SubSegRef> &lvl1_segments) {
   return events;
 }
 
-static inline void write_segment_intersections_to(const Segment &s1,
-                                                  const Segment &s2,
-                                                  std::vector<Point> &output) {
-  if (auto pt = IntersectUtils::intersection_between_segments(s1, s2)) {
-    output.push_back(*pt);
-  }
-  return;
-}
-
-struct VerticalComparator {
-  bool operator()(const IndexedSweepEvent &a,
-                  const IndexedSweepEvent &b) const {
-    if (a.m_key == b.m_key) {
-      return false;
-    }
-
-    // Calculate y at the current sweep-line position
-    double ya = a.m_segment.y_at_x(*m_current_x);
-    double yb = b.m_segment.y_at_x(*m_current_x);
-
-    if (std::abs(ya - yb) > 1e-12) {
-      return ya < yb;
-    }
-    // Tie-breaker: use slope or key to keep the set stable
-    return a.m_key < b.m_key;
-  }
-
-  double *m_current_x; // Pointer to a variable updated by the sweep loop
-};
-
-void intersect_split_segments(const SubSegRef &a, const SubSegRef &b,
-                              EdgeStore &edgeStore,
-                              std::vector<Point> &outputIntersections) {
-  for (auto i = a.mInterval.m_start; i < a.mInterval.m_end; ++i) {
-    const auto &segA = edgeStore.get_split_segment_at(i);
-    if (!segA || !segA->mSegment.is_line()) {
-      FL_ASSERT(false);
-      continue;
-    }
-    for (auto j = b.mInterval.m_start; j < b.mInterval.m_end; ++j) {
-      const auto &segB = edgeStore.get_split_segment_at(j);
-      if (!segB || !segB->mSegment.is_line()) {
-        FL_ASSERT(false);
-        continue;
-      }
-      write_segment_intersections_to(*segA->mSegment.as_line(),
-                                     *segB->mSegment.as_line(),
-                                     outputIntersections);
-    }
-  }
-}
-
 void check_and_intersect(const IndexedSweepEvent &a_ev,
                          const IndexedSweepEvent &b_ev,
                          double flatten_tolerance, EdgeStore &edgeStore,
@@ -154,7 +136,6 @@ void check_and_intersect(const IndexedSweepEvent &a_ev,
       outputIntersections.push_back(*pt);
     }
   }
-
   // 3. Case: Line vs Quad (or vice-versa)
   else if (maybeLineA || maybeLineB) {
     auto line = maybeLineA ? maybeLineA : maybeLineB;
@@ -186,8 +167,18 @@ void check_and_intersect(const IndexedSweepEvent &a_ev,
                                                       flatten_tolerance);
 
     if (segInfoA && segInfoB) {
-      intersect_split_segments(*segInfoA, *segInfoB, edgeStore,
-                               outputIntersections);
+      for (auto i = segInfoA->mInterval.m_start; i < segInfoA->mInterval.m_end;
+           ++i) {
+        const auto &subA = edgeStore.get_split_segment_at(i);
+        for (auto j = segInfoB->mInterval.m_start;
+             j < segInfoB->mInterval.m_end; ++j) {
+          const auto &subB = edgeStore.get_split_segment_at(j);
+          if (auto pt = IntersectUtils::intersection_between_segments(
+                  *subA->mSegment.as_line(), *subB->mSegment.as_line())) {
+            outputIntersections.push_back(*pt);
+          }
+        }
+      }
     }
   }
 }
@@ -196,48 +187,126 @@ static std::vector<Point> create_intersections(double flatten_tolerance,
                                                EdgeStore &edgeStore) {
   std::vector<Point> intersections;
 
-  auto queue = create_intersection_queue(edgeStore.level1_segments());
-
-  // TODO: can we replace this with something else?
-  auto status = std::set<IndexedSweepEvent, IndexedSweepEvent::StatusCompare>();
-
-  const auto &splitSegments = edgeStore.level1_segments();
-
   if constexpr (kNewCreateIntersectionsAlgo) {
-    for (const auto &qe : queue) {
-      if (qe.m_left) {
-        auto [it, inserted] = status.insert(qe);
+    // Bentley-Ottman O((N+K) log N)
 
-        // Check ONLY immediate neighbors
-        // Above
-        if (it != status.begin()) {
-          check_and_intersect(*it, *std::prev(it), flatten_tolerance, edgeStore,
-                              intersections);
+    // 1. Build initial Event Queue (Left/Right endpoints)
+    int ct = 0;
+    std::vector<IndexedSweepEvent> events;
+    for (const auto &s : edgeStore.level1_segments()) {
+      if (const auto &seg = s.mSegment.segment(); !seg.is_point()) {
+        IndexedSweepEvent::create_event_pair(seg, ct, ct, events);
+      }
+      ++ct;
+    }
+
+    std::sort(events.begin(), events.end(), SimpleQueueCompare());
+
+    // 2. Sweep-Line Status Set
+    std::set<IndexedSweepEvent, RobustStatusComparator> status;
+    std::vector<std::set<IndexedSweepEvent, RobustStatusComparator>::iterator>
+        iterCache;
+    iterCache.resize(edgeStore.level1_segments().size(), status.end());
+
+    std::set<std::pair<int, int>> scheduled;
+
+    auto maybe_check = [&](const IndexedSweepEvent &a,
+                           const IndexedSweepEvent &b) {
+      auto key = std::minmax(a.m_key, b.m_key);
+      if (scheduled.insert(key).second) {
+        check_and_intersect(a, b, flatten_tolerance, edgeStore, intersections);
+      }
+    };
+
+    for (const auto &qe : events) {
+
+      if (qe.m_left &&
+          epsilon_equals(qe.m_segment.m_p0.x, qe.m_segment.m_p1.x)) {
+
+        double yMin = std::min(qe.m_segment.p0().y, qe.m_segment.pn().y);
+        double yMax = std::max(qe.m_segment.p0().y, qe.m_segment.pn().y);
+
+        // Create a dummy event to find the yMin start position in the status
+        // set
+        IndexedSweepEvent dummy = qe;
+        dummy.m_segment = Segment({qe.m_segment.p0().x, yMin},
+                                  {qe.m_segment.p0().x + 1.0, yMin});
+
+        auto it = status.lower_bound(dummy);
+        while (it != status.end()) {
+          // Calculate vertical position of current segment at this X
+          double currentY = it->m_segment.y_at_x(qe.m_segment.p0().x);
+          if (currentY > (yMax + 1e-11)) {
+            break;
+          }
+
+          // std::cout << fmt::format("V0: {}, {}", it->m_key, qe.m_key)
+          //           << std::endl;
+          maybe_check(qe, *it);
+          ++it;
         }
-        // Below
+        // Note: We don't insert vertical lines into status; they are
+        // instantaneous
+        continue;
+      }
+
+      if (qe.m_left) {
+        // std::cout << fmt::format("L: {} ({} {} -> {} {})", qe.m_key,
+        //                          qe.event_p0().x, qe.event_p0().y,
+        //                          qe.event_p1().x, qe.event_p1().y)
+        //           << std::endl;
+        auto [it, inserted] = status.insert(qe);
+        iterCache[qe.m_key] = it;
+
+        // std::cout << "QUEUE: ";
+        // for (auto &s : status) {
+        //   std::cout << " " << s.m_key;
+        // }
+        // std::cout << std::endl;
+
+        if (it != status.begin()) {
+          // std::cout << fmt::format("C0: {}, {}", it->m_key,
+          //                          std::prev(it)->m_key)
+          //           << std::endl;
+          maybe_check(*it, *std::prev(it));
+        }
         auto next = std::next(it);
         if (next != status.end()) {
-          check_and_intersect(*it, *next, flatten_tolerance, edgeStore,
-                              intersections);
+          // std::cout << fmt::format("C1: {}, {}", it->m_key, next->m_key)
+          //           << std::endl;
+          maybe_check(*it, *next);
         }
       } else {
-        auto it = status.find(qe);
+        // std::cout << fmt::format("R: {} ({} {} -> {} {})", qe.m_key,
+        //                          qe.event_p0().x, qe.event_p0().y,
+        //                          qe.event_p1().x, qe.event_p1().y)
+        //           << std::endl;
+        auto it = iterCache[qe.m_key];
         if (it != status.end()) {
-          // Before removing, the neighbors become adjacent. check them
           auto prev = (it == status.begin()) ? status.end() : std::prev(it);
           auto next = std::next(it);
-
           if (prev != status.end() && next != status.end()) {
-            check_and_intersect(*prev, *next, flatten_tolerance, edgeStore,
-                                intersections);
+            // std::cout << fmt::format("C2: {}, {}", prev->m_key, next->m_key)
+            //           << std::endl;
+            maybe_check(*prev, *next);
           }
           status.erase(it);
+          iterCache[qe.m_key] = status.end();
         }
       }
+      // intersection branch?
     }
 
     return intersections;
   } else {
+    auto queue = create_intersection_queue(edgeStore.level1_segments());
+
+    // TODO: can we replace this with something else?
+    auto status =
+        std::set<IndexedSweepEvent, IndexedSweepEvent::StatusCompare>();
+
+    const auto &splitSegments = edgeStore.level1_segments();
+
     // Super inefficient. There should be a smarter way to not go over all
     // actives every single time
     for (const auto &qe : queue) {
@@ -437,75 +506,92 @@ int add_segment_candidate2(int localCount, const Segment &urSeg,
   Point rP0 = round(urSeg.p0());
   Point rPn = round(urSeg.pn());
 
-  auto bb = urSeg.bounds().adjusted(-0.5, -0.5, 0.5, 0.5);
+  auto bb = urSeg.bounds().adjusted(-0.5001, -0.5001, 0.5001, 0.5001);
   auto it = std::lower_bound(pixelSet.m_pins.begin(), pixelSet.m_pins.end(),
                              bb.left(),
                              [](const PointI &p, double x) { return p.x < x; });
 
   std::optional<double> bestT;
-  PointI bestPin;
 
-  for (; it != pixelSet.m_pins.end() && it->x <= bb.right(); ++it) {
-    if (it->y < bb.top() || it->y > bb.bottom())
-      continue;
+  // for (; it != pixelSet.m_pins.end() && it->x <= bb.right(); ++it) {
+  //   if (it->y < bb.top() || it->y > bb.bottom()) {
+  //     continue;
+  //   }
 
-    Point p{double(it->x), double(it->y)};
-    // Ignore endpoints
-    if (epsilon_equals(urSeg.p0(), p) || epsilon_equals(urSeg.pn(), p)) {
-      continue;
-    }
+  //  Point p{double(it->x), double(it->y)};
+  //  // Ignore endpoints
+  //  if (epsilon_equals(urSeg.p0(), p) || epsilon_equals(urSeg.pn(), p)) {
+  //    continue;
+  //  }
 
-    if (auto px =
-            priv::intersect_segment_with_pixel(urSeg.p0(), urSeg.pn(), p)) {
-      auto t = (px->first + px->second) / 2.0;
-      // Stability Check: Original vs Rounded
-      double a1 = signed_area(urSeg.p0(), urSeg.pn(), p);
-      double a2 = signed_area(rP0, rPn, p);
+  //  if (auto px =
+  //          priv::intersect_segment_with_pixel(urSeg.p0(), urSeg.pn(), p)) {
+  //    // Stability Check: Original vs Rounded
+  //    // Ensure point doesn't "flip sides" after rounding
+  //    double a1 = signed_area(urSeg.p0(), urSeg.pn(), p);
+  //    double a2 = signed_area(rP0, rPn, p);
 
-      if (a1 * a2 >= -1e-12) {
-        // To keep it stable, split at the first discovered pin
-        if (!bestT || t < *bestT) {
-          bestT = t;
-          bestPin = *it;
-        }
-      }
-    }
-  }
+  //    if (a1 * a2 >= -1e-12) {
+  //      auto t = (px->first + px->second) / 2.0;
+  //      // To keep it stable, split at the first discovered pin
+  //      if (!bestT || t < *bestT) {
+  //        bestT = t;
+  //      }
+  //    }
+  //  }
+  //}
 
   if (bestT) {
     // Recursive Split: Split original segment at the discovered pin
     // This discovered pin should also be promoted to a Magnet for future passes
 
-    // TODO is this possible? If it is, I think times need to be updated?
+    // TODO is this branch possible? If it is, I think times need to be updated?
 
     auto splitPt = urSeg.valueAt(*bestT);
-    auto snappedF = round(splitPt);
-    auto snapped = PointI(static_cast<int64_t>(snappedF.x),
-                          static_cast<int64_t>(snappedF.y));
-    auto it = std::lower_bound(
-        pixelSet.m_magnets.begin(), pixelSet.m_magnets.end(), snapped,
-        [](const PointI &a, const PointI &b) { return SimpleCompI{}(a, b); });
+    double tMid =
+        std::lerp(cookie.m_time_range.t0, cookie.m_time_range.t1, *bestT);
+    double tEnd = cookie.m_time_range.t1;
 
-    if (it == pixelSet.m_magnets.end() || *it != snapped) {
-      pixelSet.m_magnets.insert(it, snapped);
-    }
+    cookie.m_time_range.t1 = tMid;
+    localCount =
+        add_segment_candidate2(localCount, {urSeg.p0(), splitPt}, cookie,
+                               precision, pixelSet, output, depth + 1);
+    cookie.m_time_range = {tMid, tEnd};
+    localCount =
+        add_segment_candidate2(localCount, {splitPt, urSeg.pn()}, cookie,
+                               precision, pixelSet, output, depth + 1);
 
-    Segment left(urSeg.p0(), snappedF);
-    Segment right(snappedF, urSeg.pn());
+    // old
+    // auto splitPt = urSeg.valueAt(*bestT);
+    // auto snappedF = round(splitPt);
+    // auto snapped = PointI(static_cast<int64_t>(snappedF.x),
+    //                      static_cast<int64_t>(snappedF.y));
+    // auto it = std::lower_bound(
+    //    pixelSet.m_magnets.begin(), pixelSet.m_magnets.end(), snapped,
+    //    [](const PointI &a, const PointI &b) { return SimpleCompI{}(a, b); });
 
-    auto t1 = *bestT;
-    auto t2 = cookie.m_time_range.t1;
-    cookie.m_time_range.t1 = t1;
-    localCount = add_segment_candidate2(localCount, left, cookie, precision,
-                                        pixelSet, output, depth + 1);
-    cookie.m_time_range = {t1, t2};
-    localCount = add_segment_candidate2(localCount, right, cookie, precision,
-                                        pixelSet, output, depth + 1);
+    // if (it == pixelSet.m_magnets.end() || *it != snapped) {
+    //   pixelSet.m_magnets.insert(it, snapped);
+    // }
+
+    // Segment left(urSeg.p0(), snappedF);
+    // Segment right(snappedF, urSeg.pn());
+
+    // auto t1 = *bestT;
+    // auto t2 = cookie.m_time_range.t1;
+    // cookie.m_time_range.t1 = t1;
+    // localCount = add_segment_candidate2(localCount, left, cookie, precision,
+    //                                     pixelSet, output, depth + 1);
+    // cookie.m_time_range = {t1, t2};
+    // localCount = add_segment_candidate2(localCount, right, cookie, precision,
+    //                                     pixelSet, output, depth + 1);
   } else {
     // Finalize: No splits needed, add to store with rounded coordinates
     if (!epsilon_equals(rP0, rPn)) {
-      localCount =
-          add_sweep_event_pair(rP0, rPn, cookie, localCount, precision, output);
+      localCount++;
+      StableSnapRound::SweepEvent::create_event_pair(
+          Segment(rP0 / precision, rPn / precision), {cookie}, localCount,
+          output);
     }
   }
   return localCount;
@@ -615,30 +701,49 @@ StableSnapRound::create_sweep_event_queue(const EdgeStore &edgeStore,
 
   auto pixelCopy = edgeStore.pixel_set();
 
-  // If we want to parallelize this, we need to modify the backstore since a
-  // segment may get split at any time.
-
-  for (const auto &segSplit : edgeStore.level1_segments()) {
-    if (segSplit.mInterval.is_empty()) {
-      auto maybeLine = segSplit.mSegment.as_line();
-      ct = priv::process_segment(
-          ct, maybeLine ? *maybeLine : segSplit.mSegment.segment(),
-          segSplit.mCookie, precision, pixelCopy, result);
-    } else {
-      for (auto i = segSplit.mInterval.start(); i < segSplit.mInterval.end();
-           ++i) {
-        auto subSeg = edgeStore.get_split_segment_at(i);
-        if (!subSeg || !subSeg->mSegment.is_line()) {
-          FL_ASSERT(false);
-          continue;
+  if constexpr (false) {
+    for (const auto &segSplit : edgeStore.level1_segments()) {
+      if (segSplit.mInterval.is_empty()) {
+        Segment urSeg = segSplit.mSegment.as_line()
+                            ? *segSplit.mSegment.as_line()
+                            : segSplit.mSegment.segment();
+        ct = priv::add_segment_candidate2(ct, urSeg, segSplit.mCookie,
+                                          precision, pixelCopy, result, 0);
+      } else {
+        for (auto i = segSplit.mInterval.start(); i < segSplit.mInterval.end();
+             ++i) {
+          auto subSeg = edgeStore.get_split_segment_at(i);
+          ct = priv::add_segment_candidate2(ct, *subSeg->mSegment.as_line(),
+                                            subSeg->mCookie, precision,
+                                            pixelCopy, result, 0);
         }
-        ct = priv::process_segment(ct, *subSeg->mSegment.as_line(),
-                                   subSeg->mCookie, precision, pixelCopy,
-                                   result);
+      }
+    }
+  } else {
+    // If we want to parallelize this, we need to modify the backstore since a
+    // segment may get split at any time.
+
+    for (const auto &segSplit : edgeStore.level1_segments()) {
+      if (segSplit.mInterval.is_empty()) {
+        auto maybeLine = segSplit.mSegment.as_line();
+        ct = priv::process_segment(
+            ct, maybeLine ? *maybeLine : segSplit.mSegment.segment(),
+            segSplit.mCookie, precision, pixelCopy, result);
+      } else {
+        for (auto i = segSplit.mInterval.start(); i < segSplit.mInterval.end();
+             ++i) {
+          auto subSeg = edgeStore.get_split_segment_at(i);
+          if (!subSeg || !subSeg->mSegment.is_line()) {
+            FL_ASSERT(false);
+            continue;
+          }
+          ct = priv::process_segment(ct, *subSeg->mSegment.as_line(),
+                                     subSeg->mCookie, precision, pixelCopy,
+                                     result);
+        }
       }
     }
   }
-
   // for (auto r : result) {
   //     std::cout << r.event_p0().x << "," << r.event_p0().y << " -> ";
   //     std::cout << r.event_p1().x << "," << r.event_p1().y << " -- ";

@@ -61,71 +61,71 @@ inline RawGraph circleGraph(BLCircle circ, bool reversed = false) {
 TEST_CASE("[simple_boolean_ops][two_shapes] Boolean Ops on two shapes") {
   auto op = BooleanOptions{}.with_pixel_tolerance(1.0);
 
-  // WHEN("Union on two rects") {
-  //   auto g0 = rectGraph(BLRect(10, 10, 50, 50));
-  //   auto g1 = rectGraph(BLRect(30, 30, 50, 50));
-
-  //  auto res = PathGraph(boolean_op(g0, g1, op));
-
-  //  {
-  //    testutil::ImageContext ctx("simple_union_two_rects_0", 100, 100, 2.0);
-  //    ctx.draw_raw_graph(res.rawGraph(), true);
-  //  }
-  //  {
-  //    testutil::ImageContext ctx("simple_union_two_rects_1", 100, 100, 2.0);
-  //    ctx.stroke_path(testutil::PathGraphUtils::graph_to_path(res));
-  //  }
-  //}
-
-  // WHEN("Union on two rects reversed") {
-  //   auto g0 = rectGraph(BLRect(10, 10, 50, 50), true);
-  //   auto g1 = rectGraph(BLRect(30, 30, 50, 50), true);
-
-  //  auto res = PathGraph(boolean_op(g0, g1, op));
-
-  //  {
-  //    testutil::ImageContext ctx("simple_union_two_rects_0_rev", 100,
-  //    100, 2.0); ctx.draw_raw_graph(res.rawGraph(), true);
-  //  }
-  //  {
-  //    testutil::ImageContext ctx("simple_union_two_rects_1_rev", 100,
-  //    100, 2.0);
-  //    ctx.stroke_path(testutil::PathGraphUtils::graph_to_path(res));
-  //  }
-  //}
-
-  WHEN("Union on two circles") {
-    op.m_stitch = false;
-    auto g0 = circleGraph(BLCircle(300, 300, 250));
-    auto g1 = circleGraph(BLCircle(400, 400, 250));
+  WHEN("Union on two rects") {
+    auto g0 = rectGraph(BLRect(10, 10, 50, 50));
+    auto g1 = rectGraph(BLRect(30, 30, 50, 50));
 
     auto res = PathGraph(boolean_op(g0, g1, op));
 
     {
-      testutil::ImageContext ctx("simple_union_two_circles_0", 1000, 1000, 2.0);
+      testutil::ImageContext ctx("simple_union_two_rects_0", 100, 100, 2.0);
       ctx.draw_raw_graph(res.rawGraph(), true);
     }
     {
-      testutil::ImageContext ctx("simple_union_two_circles_1", 1000, 1000, 2.0);
+      testutil::ImageContext ctx("simple_union_two_rects_1", 100, 100, 2.0);
       ctx.stroke_path(testutil::PathGraphUtils::graph_to_path(res));
     }
   }
 
-  // WHEN("Union on two circles reversed") {
-  //   auto g0 = circleGraph(BLCircle(300, 300, 250), true);
-  //   auto g1 = circleGraph(BLCircle(400, 400, 250), true);
+   WHEN("Union on two rects reversed") {
+     auto g0 = rectGraph(BLRect(10, 10, 50, 50), true);
+     auto g1 = rectGraph(BLRect(30, 30, 50, 50), true);
 
-  //  auto res = PathGraph(boolean_op(g0, g1, op));
+    auto res = PathGraph(boolean_op(g0, g1, op));
 
-  //  {
-  //    testutil::ImageContext ctx("simple_union_two_circles_0_rev", 1000, 1000,
-  //                               2.0);
-  //    ctx.draw_raw_graph(res.rawGraph(), true);
-  //  }
-  //  {
-  //    testutil::ImageContext ctx("simple_union_two_circles_1_rev", 1000, 1000,
-  //                               2.0);
-  //    ctx.stroke_path(testutil::PathGraphUtils::graph_to_path(res));
-  //  }
-  //}
+    {
+      testutil::ImageContext ctx("simple_union_two_rects_0_rev", 100,
+      100, 2.0); ctx.draw_raw_graph(res.rawGraph(), true);
+    }
+    {
+      testutil::ImageContext ctx("simple_union_two_rects_1_rev", 100,
+      100, 2.0);
+      ctx.stroke_path(testutil::PathGraphUtils::graph_to_path(res));
+    }
+  }
+
+   WHEN("Union on two circles") {
+     auto g0 = circleGraph(BLCircle(300, 300, 250));
+     auto g1 = circleGraph(BLCircle(400, 400, 250));
+
+    auto res = PathGraph(boolean_op(g0, g1, op));
+
+    {
+      testutil::ImageContext ctx("simple_union_two_circles_0", 1000,
+      1000, 2.0); ctx.draw_raw_graph(res.rawGraph(), true);
+    }
+    {
+      testutil::ImageContext ctx("simple_union_two_circles_1", 1000,
+      1000, 2.0);
+      ctx.stroke_path(testutil::PathGraphUtils::graph_to_path(res));
+    }
+  }
+
+   WHEN("Union on two circles reversed") {
+     auto g0 = circleGraph(BLCircle(300, 300, 250), true);
+     auto g1 = circleGraph(BLCircle(400, 400, 250), true);
+
+    auto res = PathGraph(boolean_op(g0, g1, op));
+
+    {
+      testutil::ImageContext ctx("simple_union_two_circles_0_rev", 1000, 1000,
+                                 2.0);
+      ctx.draw_raw_graph(res.rawGraph(), true);
+    }
+    {
+      testutil::ImageContext ctx("simple_union_two_circles_1_rev", 1000, 1000,
+                                 2.0);
+      ctx.stroke_path(testutil::PathGraphUtils::graph_to_path(res));
+    }
+  }
 }
