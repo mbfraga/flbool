@@ -39,35 +39,8 @@ double tangentAngle(const PathGraph &g, EdgeId edgeId, bool atStart) {
 
 }  // namespace
 
-PathGraph::PathGraph(RawGraph &&coreData) : mStorage{std::move(coreData)} {
-  regenerateAdjacencyLists();
-}
-
-NodeId PathGraph::addNode(Point pt) {
-  auto res = mStorage.add_node(pt);
-  if (res >= 0) {
-    mAdjacencyLists.pushList();
-  }
-  return res;
-}
-
-EdgeId PathGraph::connectNodes(NodeId fromNodeId,
-                               NodeId toNodeId,
-                               CurveCtrl &&ctrl) {
-  if (fromNodeId == toNodeId && (ctrl.is_noop() || ctrl.is_line())) {
-    return -1;
-  }
-
-  if (!nodeById(fromNodeId) || !nodeById(toNodeId)) {
-    return -1;
-  }
-
-  auto newId = mStorage.add_edge(fromNodeId, toNodeId, std::move(ctrl));
-
-  addEdgeToAdjacencyLists(newId, fromNodeId, toNodeId);
-
-  return newId;
-}
+PathGraph::PathGraph(RawGraph &&coreData)
+    : mStorage{std::move(coreData)}, mAdjacencyLists{mStorage} {}
 
 void PathGraph::write_to_sink(IPathSink &sink) const {
   const auto edgePaths = findAllPaths();
@@ -153,14 +126,11 @@ struct SegmentEndpoint {
 PathGraph::EdgePaths PathGraph::findAllPaths() const {
   std::vector<bool> visitedEdges(mStorage.mEdges.size(), false);
 
-  // === PHASE 1: PRE-COMPUTATION - CALCULATE NODE DEGREES ===
-  std::vector<int> nodeDegrees(mStorage.mNodes.size(), 0);
-  for (const auto &edge : mStorage.mEdges) {
-    if (edge) {
-      nodeDegrees[edge.mFrom]++;
-      nodeDegrees[edge.mTo]++;
-    }
-  }
+  auto isJunction = [this](NodeId id) {
+    return mAdjacencyLists.incomingEdges(id).size() +
+               mAdjacencyLists.outgoingEdges(id).size() !=
+           2;
+  };
 
   std::vector<DecomposedSegment> segments;
   std::vector<EdgeId> segmentEdges;  // Of all segments, one after the other
@@ -179,8 +149,8 @@ PathGraph::EdgePaths PathGraph::findAllPaths() const {
     visitedEdges[i] = true;
     segmentEdges.push_back(currentEdgeId);
 
-    while (nodeDegrees[currentNodeId] == 2) {
-      const auto &outgoing = mAdjacencyLists.outgoingEdges(currentNodeId);
+    while (!isJunction(currentNodeId)) {
+      const auto outgoing = mAdjacencyLists.outgoingEdges(currentNodeId);
       // With one edge in and one out, the only way is on. That may lead right
       // back to where the last edge started, if a figure has two edges.
       if (outgoing.empty()) {
@@ -204,8 +174,8 @@ PathGraph::EdgePaths PathGraph::findAllPaths() const {
     currentNodeId = edgeById(i).mFrom;
     currentEdgeId = i;
 
-    while (nodeDegrees[currentNodeId] == 2) {
-      const auto &incoming = mAdjacencyLists.incomingEdges(currentNodeId);
+    while (!isJunction(currentNodeId)) {
+      const auto incoming = mAdjacencyLists.incomingEdges(currentNodeId);
       if (incoming.empty()) {
         break;
       }
@@ -346,40 +316,6 @@ PathGraph::EdgePaths PathGraph::findAllPaths() const {
   }
 
   return result;
-}
-
-void PathGraph::addEdgeToAdjacencyLists(EdgeId edgeId,
-                                        NodeId fromNodeId,
-                                        NodeId toNodeId) {
-  if (!mAdjacencyLists.hasList(fromNodeId) ||
-      !mAdjacencyLists.hasList(toNodeId)) {
-    FL_ASSERT(false, "Nodes not in adjacency list");
-    return;
-  }
-
-  const auto &edge = edgeById(edgeId);
-  if (!edge) {
-    FL_ASSERT(false, "Edge does not exist");
-    return;
-  }
-
-  mAdjacencyLists.mOutgoingEdges[fromNodeId].push_back(edgeId);
-  mAdjacencyLists.mIncomingEdges[toNodeId].push_back(edgeId);
-}
-
-void PathGraph::regenerateAdjacencyLists() {
-  AdjacencyLists newList;
-  newList.mIncomingEdges.resize(mStorage.mNodes.size());
-  newList.mOutgoingEdges.resize(mStorage.mNodes.size());
-  std::swap(mAdjacencyLists, newList);
-
-  auto edgeId = 0;
-  for (const auto &edge : mStorage.mEdges) {
-    if (edge) {
-      addEdgeToAdjacencyLists(edgeId, edge.mFrom, edge.mTo);
-    }
-    edgeId++;
-  }
 }
 
 }  // namespace flbool

@@ -6,9 +6,12 @@
 #include "fl_path_graph_storage.h"
 
 #include <cmath>
+#include <cstddef>
+#include <numeric>
 #include <utility>
 #include <variant>
 
+#include "fl_assert.h"
 #include "fl_curve.h"
 
 namespace flbool {
@@ -136,6 +139,31 @@ bool RawGraph::is_within(double limit) const {
     }
   }
   return true;
+}
+
+AdjacencyLists::AdjacencyLists(const RawGraph &graph)
+    : mIncoming(graph, &Edge::mTo), mOutgoing(graph, &Edge::mFrom) {}
+
+AdjacencyLists::Lists::Lists(const RawGraph &graph, NodeId Edge::*node)
+    : mStarts(graph.mNodes.size() + 1, 0) {
+  // Count the edges of each node, and add them up to where its list ends
+  size_t count = 0;
+  for (const auto &edge : graph.mEdges) {
+    if (edge) {
+      FL_ASSERT(graph.mayHaveNode(edge.*node));
+      ++mStarts[size_t(edge.*node)];
+      ++count;
+    }
+  }
+  std::partial_sum(mStarts.begin(), mStarts.end(), mStarts.begin());
+
+  // Fill the lists from the back, which moves the ends to the starts
+  mEdges.resize(count);
+  for (size_t i = graph.mEdges.size(); i-- > 0;) {
+    if (const auto &edge = graph.mEdges[i]) {
+      mEdges[--mStarts[size_t(edge.*node)]] = EdgeId(i);
+    }
+  }
 }
 
 }  // namespace flbool

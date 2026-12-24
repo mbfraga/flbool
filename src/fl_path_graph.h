@@ -12,10 +12,11 @@
 
 namespace flbool {
 
+/// Graph that does not change anymore, with the edges of every node
 class PathGraph {
  public:
   PathGraph() = default;
-  PathGraph(RawGraph &&coreData);
+  explicit PathGraph(RawGraph &&coreData);
 
   [[nodiscard]] inline const Node &nodeById(NodeId id) const {
     return mStorage.nodeById(id);
@@ -26,12 +27,6 @@ class PathGraph {
   [[nodiscard]] inline const EdgeData &edgeDataById(EdgeId id) const {
     return mStorage.edgeDataById(id);
   }
-
-  NodeId addNode(Point pt);
-
-  /// Returns -1 if a node does not exist, or if the edge would be a line that
-  /// has no length
-  EdgeId connectNodes(NodeId fromNodeId, NodeId toNodeId, CurveCtrl &&ctrl);
 
   [[nodiscard]] inline const RawGraph &rawGraph() const { return mStorage; }
   [[nodiscard]] inline const AdjacencyLists &adjacencyLists() const {
@@ -59,13 +54,6 @@ class PathGraph {
   [[nodiscard]] EdgePaths findAllPaths() const;
 
   void write_to_sink(IPathSink &sink) const;
-
- private:
-  void addEdgeToAdjacencyLists(EdgeId edgeId,
-                               NodeId fromNodeId,
-                               NodeId toNodeId);
-
-  void regenerateAdjacencyLists();
 
  private:
   RawGraph mStorage;

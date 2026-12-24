@@ -5,6 +5,8 @@
 
 #pragma once
 
+#include <cstddef>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -101,34 +103,41 @@ struct RawGraph {
   std::vector<EdgeData> mEdgeData;
 };
 
-struct AdjacencyLists {
-  [[nodiscard]] bool hasList(NodeId id) const {
-    return id >= 0 && size_t(id) < mIncomingEdges.size();
+/// Incoming and outgoing edges of every node, in the order of the graph.
+///
+/// Built once for the whole graph, so that they only need a few allocations.
+class AdjacencyLists {
+ public:
+  AdjacencyLists() = default;
+  explicit AdjacencyLists(const RawGraph &graph);
+
+  [[nodiscard]] std::span<const EdgeId> incomingEdges(NodeId id) const {
+    return mIncoming.edgesOf(id);
   }
-  [[nodiscard]] const std::vector<EdgeId> &incomingEdges(NodeId id) const {
-    if (id < 0 || size_t(id) >= mIncomingEdges.size()) {
-      static const std::vector<EdgeId> dummy;
-      return dummy;
+  [[nodiscard]] std::span<const EdgeId> outgoingEdges(NodeId id) const {
+    return mOutgoing.edgesOf(id);
+  }
+
+ private:
+  struct Lists {
+    Lists() = default;
+    /// @param[in] node - which node of an edge has it in its list
+    Lists(const RawGraph &graph, NodeId Edge::*node);
+
+    [[nodiscard]] std::span<const EdgeId> edgesOf(NodeId id) const {
+      if (id < 0 || size_t(id) + 1 >= mStarts.size()) {
+        return {};
+      }
+      const auto start = mStarts[size_t(id)];
+      return std::span(mEdges).subspan(start, mStarts[size_t(id) + 1] - start);
     }
-    return mIncomingEdges[id];
-  }
 
-  [[nodiscard]] const std::vector<EdgeId> &outgoingEdges(NodeId id) const {
-    if (id < 0 || size_t(id) >= mOutgoingEdges.size()) {
-      static const std::vector<EdgeId> dummy;
-      return dummy;
-    }
-    return mOutgoingEdges[id];
-  }
+    std::vector<EdgeId> mEdges;   ///< Sorted by node
+    std::vector<size_t> mStarts;  ///< By node, and the end of the last one
+  };
 
-  int pushList() {
-    mIncomingEdges.emplace_back();
-    mOutgoingEdges.emplace_back();
-    return FL_SUCCESS;
-  }
-
-  std::vector<std::vector<EdgeId>> mIncomingEdges;
-  std::vector<std::vector<EdgeId>> mOutgoingEdges;
+  Lists mIncoming;
+  Lists mOutgoing;
 };
 
 }  // namespace flbool

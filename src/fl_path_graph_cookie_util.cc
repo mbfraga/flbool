@@ -103,7 +103,7 @@ ChainedPieces findChains(const RawGraph &g,
   // The edge after a node if that has one edge in and one out, otherwise -1.
   // Nodes with more edges have to stay.
   auto edgeAfter = [&](NodeId node) {
-    const auto &outgoing = adjacencyLists.outgoingEdges(node);
+    const auto outgoing = adjacencyLists.outgoingEdges(node);
     return outgoing.size() == 1 &&
                    adjacencyLists.incomingEdges(node).size() == 1
                ? outgoing.front()

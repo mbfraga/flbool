@@ -12,6 +12,7 @@
 
 #include <string>
 #include <utility>
+#include <vector>
 
 using namespace flbool;
 using namespace flbool::test;
@@ -73,20 +74,15 @@ TEST_CASE("[curve] compare finds reversed curves") {
   CHECK(line.compare(quad) == CurveComp::e_DIFFERENT);
 }
 
-TEST_CASE("[path_graph] connecting a missing node fails") {
-  PathGraph graph;
-  const auto a = graph.addNode({0, 0});
-  CHECK(graph.connectNodes(a, 7, CurveCtrl::make_line()) == -1);
-}
-
 TEST_CASE("[path_graph] quads are written once") {
-  PathGraph graph;
-  const auto a = graph.addNode({0, 0});
-  const auto b = graph.addNode({10, 0});
-  const auto c = graph.addNode({5, 10});
-  graph.connectNodes(a, b, CurveCtrl::make_quad({5, -5}));
-  graph.connectNodes(b, c, CurveCtrl::make_line());
-  graph.connectNodes(c, a, CurveCtrl::make_line());
+  RawGraph raw;
+  const auto a = raw.add_node({0, 0});
+  const auto b = raw.add_node({10, 0});
+  const auto c = raw.add_node({5, 10});
+  raw.add_edge(a, b, CurveCtrl::make_quad({5, -5}));
+  raw.add_edge(b, c, CurveCtrl::make_line());
+  raw.add_edge(c, a, CurveCtrl::make_line());
+  const PathGraph graph(std::move(raw));
 
   CommandSink sink;
   graph.write_to_sink(sink);
@@ -121,4 +117,36 @@ TEST_CASE("[path_graph] paths do not change on the way through a graph") {
       }
     }
   }
+}
+
+TEST_CASE("[path_graph] adjacency lists keep the order of the edges") {
+  RawGraph graph;
+  for (int i = 0; i < 4; ++i) {
+    graph.add_node({double(i), 0});
+  }
+  for (const auto &[from, to] :
+       {std::pair{2, 0}, {0, 2}, {2, 0}, {0, 3}, {2, 2}}) {
+    graph.add_edge(from, to, CurveCtrl::make_line());
+  }
+
+  using Ids = std::vector<EdgeId>;
+  const AdjacencyLists lists(graph);
+  auto incoming = [&](NodeId id) {
+    const auto edges = lists.incomingEdges(id);
+    return Ids(edges.begin(), edges.end());
+  };
+  auto outgoing = [&](NodeId id) {
+    const auto edges = lists.outgoingEdges(id);
+    return Ids(edges.begin(), edges.end());
+  };
+  CHECK(incoming(0) == Ids{0, 2});
+  CHECK(outgoing(0) == Ids{1, 3});
+  CHECK(incoming(1).empty());
+  CHECK(outgoing(1).empty());
+  CHECK(incoming(2) == Ids{1, 4});
+  CHECK(outgoing(2) == Ids{0, 2, 4});
+  CHECK(incoming(3) == Ids{3});
+  CHECK(outgoing(3).empty());
+  CHECK(incoming(-1).empty());
+  CHECK(outgoing(4).empty());
 }

@@ -125,8 +125,8 @@ int pathIdOf(const PathGraph &g, EdgeId id) {
 Sides findSides(const PathGraph &g) {
   const auto &lists = g.adjacencyLists();
   auto isInsideSide = [&](NodeId node) {
-    const auto &incoming = lists.incomingEdges(node);
-    const auto &outgoing = lists.outgoingEdges(node);
+    const auto incoming = lists.incomingEdges(node);
+    const auto outgoing = lists.outgoingEdges(node);
     return incoming.size() == 1 && outgoing.size() == 1 &&
            pathIdOf(g, incoming.front()) == pathIdOf(g, outgoing.front());
   };
