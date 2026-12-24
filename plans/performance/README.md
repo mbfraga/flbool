@@ -1,0 +1,181 @@
+# Performance
+
+Where the time goes, measured at `3a7a9c6`, and what to do about it. Nothing in
+`src/` has changed yet. The first fixes were tried in a copy, see
+[the prototype](prototype.patch).
+
+## Summary
+
+- There is no single hot spot. In most cases 45 to 75% of the time is finding
+  intersections and creating the queue, spread over sorting, looking up pixels and
+  allocating memory.
+- Four small fixes, with the same results to the last bit, save 7% on average and
+  21% with 2500 small shapes.
+- Two steps are quadratic in the number of segments that are active at the same
+  time: finding intersections and the sweep. That is what makes large inputs slow.
+- Compiler options are not the answer, see [below](#not-worth-it).
+- `flbool_bench --compare` can be wrong by a lot on a machine that changes its clock
+  speed. Fix that first, or the other steps can not be judged.
+
+## Measurements
+
+Ryzen 9950X3D, GCC 16, `-O3`, asserts on. In CPU cycles of the program itself, as
+times were not usable: two runs of the same build differed by up to 2x, while the
+spread that `flbool_bench` shows was mostly below 1%. In cycles, two runs differ by
+less than 1% in most cases, and by up to 4% in the smallest.
+
+### Steps
+
+Percentage of the total. `read` is at most 2%.
+
+| Case | kcycles | split | intersect | queue | sweep | slivers | stitch | write |
+|------|--------:|------:|----------:|------:|------:|--------:|-------:|------:|
+| `base/polygon/many/overlap` |   9996 |  4 | 30 | 32 | 12 |  3 |  7 | 10 |
+| `base/quads/few/overlap`    |   1036 |  1 | 15 | 43 | 22 |  4 |  9 |  5 |
+| `base/cubics/many/overlap`  |  59851 |  8 | 34 | 35 | 12 |  2 |  5 |  4 |
+| `circles/radius_100`        |    245 | 13 | 16 | 34 | 20 |  4 |  9 |  5 |
+| `glyphs/union_shifted`      |  20391 |  1 | 25 | 49 | 14 |  2 |  5 |  3 |
+| `paths/30`                  |  25181 |  8 | 20 | 45 | 14 |  3 |  7 |  0 |
+| `comb/50`                   |  39850 |  0 |  5 | 17 | 19 | 15 | 10 | 34 |
+| `small_in_large/2500`       | 311683 |  6 | 48 | 19 | 15 |  1 |  6 |  4 |
+
+### Allocations
+
+| Case | split | intersect | queue | sweep | slivers | stitch | write |
+|------|------:|----------:|------:|------:|--------:|-------:|------:|
+| `base/cubics/many/overlap` | 20042 | 17771 |  51152 |  31877 |   66 |  42 |   2588 |
+| `glyphs/union_shifted`     |  1189 |  3263 |  22024 |  10232 |  976 | 160 |   1240 |
+| `comb/50`                  |   431 |    59 |   2018 |  40133 | 1024 | 264 | 157967 |
+| `small_in_large/2500`      | 90061 | 40060 | 200016 | 200141 |    7 |  61 |  35062 |
+
+### Scaling
+
+Mcycles. "Bars" are horizontal bars that are all active at once, crossed by one
+vertical bar. It is the worst case, and not in `flbool_bench` yet.
+
+| Input | intersect | sweep | the rest | total |
+|-------|----------:|------:|---------:|------:|
+| Two zigzag polygons, 16000 points each |  27 |   8 |  45 |  80 |
+| 1600 circles in a square               |  87 |  25 |  72 | 183 |
+| 4900 circles in a square               | 349 |  91 | 247 | 687 |
+| 1000 bars                              |  32 |  19 |  19 |  69 |
+| 4000 bars                              | 452 | 247 |  90 | 789 |
+
+Four times as many bars take 14 times as long to intersect, and 13 times as long to
+sweep. Polygons with few active segments scale almost linearly.
+
+### Prototype
+
+Change of the total in cycles, compared with an unchanged build:
+
+| Case | 1: active list | 2: small events | 3: no duplicates | 4: reuse splits | All |
+|------|-----:|-----:|-----:|-----:|-----:|
+| Unchanged build again, average |        |       |       |       | -0.6% |
+| Average of all 32 cases     |  -1.1% | -0.9% | -2.5% | -3.1% |  -6.8% |
+| `base/polygon/many/overlap` |   0.0% | -0.3% | -4.8% | -1.5% |  -8.2% |
+| `base/cubics/many/overlap`  |  +0.7% | -0.4% | -0.1% | -1.4% |  -2.5% |
+| `glyphs/union_shifted`      |  -0.2% | +0.4% | -4.8% | -1.8% |  -8.1% |
+| `circles/equal`             |  -1.0% | +0.1% | -8.4% | -5.2% | -13.6% |
+| `small_in_large/2500`       | -17.2% | -2.5% | -3.1% | -3.3% | -21.0% |
+
+With 4000 bars, intersecting takes 74% less and the total 43% less. The results of
+all 32 benchmark cases have the same bits as before, and the unit tests and
+conformance cases pass.
+
+## Weak points
+
+1. **The active list** (`create_intersections`). Every new segment is compared with
+   all active ones. For each, it looks up a `Rect` elsewhere in memory and checks if
+   that is empty, and x, although active segments always overlap in x. Adding and
+   removing also shifts the sorted list.
+2. **Sorting for intersections** (`create_intersection_queue`). Sorts whole
+   `EdgeSweepEvent`s, but only needs a point, a key and the side.
+3. **Duplicate pixels** (`addEndpoint`). Consecutive segments share an endpoint, so
+   almost every pixel is added twice, and then sorted.
+4. **`process_segment`** allocates a vector of splits for every segment. Reusing one
+   leaves 8 allocations in the queue step, instead of thousands.
+5. **Pixel lookups** (`PixelIndex::visit_near`). At least two per segment, for magnets
+   and for pins, and two more for each time it is split. Each does divisions and a
+   binary search per column.
+6. **The sweep status** (`SweepStatus`). Each event shifts three vectors, and right
+   events sum the windings of all segments after theirs.
+7. **Adjacency lists**. Two vectors per node, so two allocations or more for almost
+   every node. They are made in the sweep, and again for the result and after
+   removing slivers.
+8. **`findAllPaths`** makes three vectors per piece between junctions, and two per
+   junction. With many junctions, as in the comb, that is a third of the total.
+9. **Slivers** in the comb take 15%, mostly in `findSliverEdges`, which searches
+   sorted sides for each side.
+10. **Nested vectors in the edge store**. Time ranges per curve, sub-ranges per piece,
+    and a temporary vector for each quad that is split or flattened.
+
+## Steps
+
+One commit each. Compare cycles before and after, and drop the change if it does not
+help. Steps 2, 3 and 5 must not change any result. If step 4 or 6 does, look at why.
+
+### 1. Measure reliably
+
+- [ ] Let `flbool_bench` count cycles with `perf_event_open` where that is allowed,
+      and fall back to time. Unprivileged programs can count their own by default.
+- [ ] Add the bars, as `active/1000` and `active/4000`.
+- [ ] Add an option that prints a hash of every result, to check that a change keeps
+      them the same.
+
+### 2. The four small fixes
+
+All in the prototype, which applies with `git apply`. About 7% on average.
+
+- [ ] Active list: keep top, bottom and key together, only compare y, and remove by
+      swapping with the last one. The order does not matter, as pixels are sorted
+      later. Coordinates so large that the margin is lost to rounding may compare a
+      few more pairs, which is harmless.
+- [ ] Small events for the intersection queue.
+- [ ] Skip a pixel if it is the same as the last one that was added.
+- [ ] Reuse the vector of splits. The prototype has a `thread_local` one to keep it
+      short, pass it as an argument instead.
+
+### 3. Fewer allocations
+
+- [ ] Adjacency lists in one array, sorted by node, built once after the sweep. Or
+      room for one edge per node in place, as most nodes have one in and one out.
+- [ ] `findAllPaths`: keep the edges of all segments in one vector, and refer to parts
+      of it. Expected to help the comb most, up to 34% is spent there.
+- [ ] Flatten and simplify into a vector that is reused.
+- [ ] Flat time ranges in the edge store. This answers the third item of
+      [the edge store plan](../edge-store/README.md), so remove it there.
+
+### 4. Pixel lookups
+
+The queue is the largest step in most cases, and the small fixes only take a little
+off it.
+
+- [ ] Measure how many pixels and columns a lookup visits, before changing anything.
+- [ ] Try one index for magnets and pins, with a flag, and look up once per segment.
+      `add_segment_candidate` can then reuse the pins that were found.
+- [ ] Skip the binary search for short segments, which are within one column.
+
+### 5. Many active segments
+
+Only matters with thousands of active segments. The list of step 2 is still
+quadratic, but about 4 times faster.
+
+- [ ] Intersections: divide the active list into horizontal bands, and only compare
+      segments in the same ones. Needs a rule for pairs that share several bands.
+- [ ] Sweep: sum fewer windings, by keeping sums per block of the status. A balanced
+      tree is the usual answer, but probably slower for the common small status.
+
+### 6. Many paths
+
+- [ ] `boolean_op` combines paths one by one, so the first is processed again for each
+      of the others. For union, combining them in pairs should help. Not measured,
+      and it can change results, as points are rounded in another order.
+
+## Not worth it
+
+- **Asserts off**: 1% on average, about the same as noise. Still planned for
+  [the release](../release/README.md), but not for speed.
+- **`-march=native`**: 4%, and not possible for a library that others distribute.
+- **Link time optimization**: 5% slower on average.
+- **Threads**: not before the steps above. Most cases take less than 20 ms, and
+  flattening on demand changes the edge store while intersecting.
