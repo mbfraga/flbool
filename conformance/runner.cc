@@ -18,8 +18,10 @@
 #include <stdexcept>
 #include <utility>
 
+#ifndef __EMSCRIPTEN__
 #include <sys/wait.h>
 #include <unistd.h>
+#endif
 
 namespace boolcases {
 
@@ -27,8 +29,10 @@ namespace {
 
 namespace fs = std::filesystem;
 
+#ifndef __EMSCRIPTEN__
 constexpr unsigned kTimeoutSeconds = 10;
 constexpr int kUnsupportedStatus = 3;
+#endif
 constexpr std::string_view kUnsupported = "unsupported";
 
 struct Outcome {
@@ -36,6 +40,24 @@ struct Outcome {
   std::string error;  ///< Set if there is no path, unless unsupported
   bool unsupported = false;
 };
+
+#ifdef __EMSCRIPTEN__
+
+/// WebAssembly has no processes, so a crash or a hang stops the whole run
+Outcome run_isolated(const Subject &subject, const Case &c, Op op) {
+  try {
+    if (const auto path = subject.run(c, op)) {
+      return {path, {}};
+    }
+    return {{}, "the library reported an error"};
+  } catch (const Unsupported &) {
+    return {{}, {}, true};
+  } catch (const std::exception &e) {
+    return {{}, std::format("exception: {}", e.what())};
+  }
+}
+
+#else
 
 /// Runs in a child process, so that a crash or a hang only fails one operation
 Outcome run_isolated(const Subject &subject, const Case &c, Op op) {
@@ -106,6 +128,8 @@ Outcome run_isolated(const Subject &subject, const Case &c, Op op) {
   }
   return {{}, output};
 }
+
+#endif
 
 using Results = std::map<std::string, std::map<Op, Outcome>, std::less<>>;
 

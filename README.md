@@ -210,6 +210,25 @@ cmake --install build/release
 | `FL_BUILD_CONFORMANCE` | `OFF` | Boolean operation cases, see [conformance](conformance/README.md) |
 | `FL_BUILD_TESTER_TOOL` | `OFF` | Draws a few examples to PNG files |
 
+### WebAssembly
+
+flbool compiles with [Emscripten](https://emscripten.org), as a static library:
+
+```sh
+emcmake cmake -S . -B build/wasm -DCMAKE_CXX_FLAGS=-fwasm-exceptions
+cmake --build build/wasm
+```
+
+- Use `-fwasm-exceptions` for everything that is linked together, as Emscripten disables
+  exceptions by default.
+- Link the program with `-sALLOW_MEMORY_GROWTH`, as large paths can need more than the
+  16 MB it has otherwise.
+
+Without both, the program aborts if memory runs out, instead of getting
+`FLBOOL_OUT_OF_MEMORY`.
+
+There are no JavaScript bindings yet.
+
 ## Testing
 
 ```sh
@@ -230,6 +249,9 @@ Comparing also shows which benchmarks have another result than before.
 
 On x86-64, also run the `tests-fma` preset after changing how points are compared or
 sorted. It lets the compiler use fused multiply-adds, which round differently.
+
+The `tests-wasm` preset runs the same tests as WebAssembly, in Node.js. Only configuring
+it is different: `emcmake cmake --preset tests-wasm`.
 
 Presets need CMake 3.21; `CMakePresets.json` lists the options they set. The unit
 tests use Blend2D and doctest, which CMake downloads if they are not

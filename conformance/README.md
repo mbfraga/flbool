@@ -76,7 +76,8 @@ vertex and counts segments, as a curve that was left in pieces looks like a whol
 one otherwise. That is not a failure, see above. Click on a drawing to zoom in.
 
 Every operation runs in its own process, so crashes and hangs are reported like
-any other failure. This needs a POSIX system.
+any other failure. This needs a POSIX system. As WebAssembly there are no
+processes, so a crash or a hang stops the whole run there.
 
 ## Random cases
 

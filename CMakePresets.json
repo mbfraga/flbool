@@ -29,6 +29,15 @@
       }
     },
     {
+      "name": "tests-wasm",
+      "inherits": "tests",
+      "displayName": "The same as WebAssembly, configure it with emcmake",
+      "cacheVariables": {
+        "CMAKE_CXX_FLAGS": "-fwasm-exceptions",
+        "CMAKE_EXE_LINKER_FLAGS": "-sALLOW_MEMORY_GROWTH -sNODERAWFS"
+      }
+    },
+    {
       "name": "conformance",
       "inherits": "base",
       "displayName": "Conformance cases only, no dependencies",
@@ -38,6 +47,7 @@
   "buildPresets": [
     { "name": "tests", "configurePreset": "tests" },
     { "name": "tests-fma", "configurePreset": "tests-fma" },
+    { "name": "tests-wasm", "configurePreset": "tests-wasm" },
     { "name": "conformance", "configurePreset": "conformance" }
   ],
   "testPresets": [
@@ -49,6 +59,11 @@
     {
       "name": "tests-fma",
       "configurePreset": "tests-fma",
+      "output": { "outputOnFailure": true }
+    },
+    {
+      "name": "tests-wasm",
+      "configurePreset": "tests-wasm",
       "output": { "outputOnFailure": true }
     },
     {
