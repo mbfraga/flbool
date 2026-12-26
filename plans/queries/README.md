@@ -30,7 +30,7 @@ One function answers most questions, depending on the operator:
 Of a path as it is drawn, without resolving it. Both are exact for quads and cubics.
 
 - [ ] Signed area. The area of a self-overlapping path is that of `boolean_op` with only
-      that path, see [single path](../single-path/README.md).
+      that path, see [single path](../archive/single-path/README.md).
 - [ ] Bounds, from `Curve::bounds`. Control points are not part of them.
 
 ### 3. Point in path

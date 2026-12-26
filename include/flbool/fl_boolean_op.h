@@ -50,8 +50,11 @@ namespace flbool {
 ///                      an intersection with one is empty. Open figures are
 ///                      implicitly closed.
 ///                      If no path is provided, no-op.
-///                      If only one path is provided, writes that path to sink
-///                      unchanged, so the winding operator is not applied.
+///                      If only one path is provided, the operator is ignored
+///                      and the path is resolved: `m_winding_opA` decides what
+///                      is inside, and only the outline of that is left. So the
+///                      result does not cross itself, and looks the same with
+///                      any fill rule except `Negative`.
 ///                      With more than two paths, each one is combined with the
 ///                      result of the ones before it. The first is A and the
 ///                      second is B, then the result is A and the third is B,
@@ -65,11 +68,10 @@ namespace flbool {
 /// what
 ///         is wrong with the input, and nothing is written to `result`.
 ///         Coordinates are not valid if they are NaN, infinite or over 1e14
-///         times the snap round tolerance. Those of a single path are not
-///         checked. Internal failures are not reported: the result is still
-///         written, but may be wrong in places. In debug builds of the library,
-///         or if it is built with `FL_ENABLE_RUNTIME_ASSERTS`, they stop the
-///         program instead.
+///         times the snap round tolerance. Internal failures are not reported:
+///         the result is still written, but may be wrong in places. In debug
+///         builds of the library, or if it is built with
+///         `FL_ENABLE_RUNTIME_ASSERTS`, they stop the program instead.
 BooleanStatus boolean_op(std::vector<const IPathSource *> paths,
                          BooleanOptions opts,
                          IPathSink *result);

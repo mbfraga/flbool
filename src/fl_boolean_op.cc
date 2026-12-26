@@ -346,11 +346,6 @@ BooleanStatus boolean_op(std::vector<const IPathSource *> paths,
     return BooleanStatus::Ok;
   }
 
-  if (paths.size() == 1) {
-    paths.front()->stream_to(*result);
-    return BooleanStatus::Ok;
-  }
-
   // Further out, doubles are too coarse for the pixels and results get wrong.
   // Cross products must not overflow either.
   const double maxCoord = std::min(1e14 * opts.m_snap_round_tolerance, 1e150);
@@ -358,6 +353,12 @@ BooleanStatus boolean_op(std::vector<const IPathSource *> paths,
   auto current = RawGraph::build_from_source(*paths.front());
   if (!current.is_within(maxCoord)) {
     return BooleanStatus::InvalidCoordinate;
+  }
+
+  if (paths.size() == 1) {
+    // Resolve it by adding nothing to it
+    opts.m_operator = BooleanOperator::Union;
+    current = boolean_op(current, RawGraph{}, opts);
   }
 
   // TODO I think certain ops could be made more efficient than this.

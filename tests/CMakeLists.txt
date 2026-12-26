@@ -7,6 +7,7 @@ add_executable(test_flbool
     edge_store.t.cc
     path_graph.t.cc
     simple_boolean_ops.t.cc
+    single_path.t.cc
     snap_round_pixels.t.cc
     snap_round_segments.t.cc
     stitching.t.cc

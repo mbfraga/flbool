@@ -12,7 +12,6 @@ What is left to do, and why. Every plan has its own directory here, with a
 
 ## Active
 
-- [Single path](single-path/README.md): remove self-intersections of a path
 - [Source tracking](source-tracking/README.md): which original curve a segment comes from
 - [C API](c-api/README.md): for C and other languages
 - [Clipping open paths](line-clipping/README.md): cut lines with a shape

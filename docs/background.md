@@ -72,8 +72,6 @@ seem a bit unnecessary.
 - I would like to make a C api for this library.
 - I would also like to allow the option to compile with blend2d in order to use its
   primitives and provide a more ergonomic API for use in blend2d.
-- A single path is written unchanged. It may be better to make that a no-op, for
-  performance.
 - With more than two paths, there may be room for optimization if any operations can
   be performed by simply combining all secondary paths, but most common operations
   lead to incorrect (unexpected) results.
