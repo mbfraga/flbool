@@ -23,11 +23,11 @@ namespace priv {
 /// figure if there is one.
 class GraphBuilder : public IPathSink {
  public:
-  GraphBuilder(RawGraph &g, int pathIndex)
-      : m_graph(g), m_path_index(pathIndex) {}
+  GraphBuilder(RawGraph &g, int pathIndex, OpenFigures openFigures)
+      : m_graph(g), m_path_index(pathIndex), m_open_figures(openFigures) {}
 
   void move_to(double x, double y) override {
-    close_figure(-1);
+    finish_figure();
     ++m_command;
     m_last_pt = {x, y};
     m_last_move_pt = m_last_pt;
@@ -61,8 +61,14 @@ class GraphBuilder : public IPathSink {
 
   void close() override { close_figure(m_command++); }
 
-  /// Only areas are operated on, so open figures are implicitly closed.
-  /// `command` is -1 for those, as no command draws the line.
+  /// Has to be called at the end, as the last figure may have been left open
+  void finish_figure() {
+    if (m_open_figures == OpenFigures::Close) {
+      close_figure(-1);  // No command draws the line
+    }
+  }
+
+ private:
   void close_figure(int command) {
     // Connect current position back to last move position
     if (m_current_node_id != -1 && m_last_move_node_id != -1 &&
@@ -75,7 +81,6 @@ class GraphBuilder : public IPathSink {
     m_current_node_id = -1;  // Reset current position
   }
 
- private:
   void connect_command(Point from, Point to, const CurveCtrl &ctrl) {
     const EdgeData data{ctrl, {m_path_index, m_command++}};
     if (m_current_node_id == -1) {
@@ -86,7 +91,7 @@ class GraphBuilder : public IPathSink {
 
     // Exact, as the size of the grid is not known here. Otherwise `close` adds
     // a line, however short it is.
-    if (equals(m_last_move_pt, to)) {
+    if (m_open_figures == OpenFigures::Close && equals(m_last_move_pt, to)) {
       m_graph.add_edge(m_current_node_id, m_last_move_node_id, data);
 
       // Keep the start node, the figure may continue and return to it again
@@ -100,6 +105,7 @@ class GraphBuilder : public IPathSink {
 
   RawGraph &m_graph;
   int m_path_index;
+  OpenFigures m_open_figures;
   int m_command = 0;  ///< Index of the next one
   Point m_last_pt;
   Point m_last_move_pt;
@@ -110,11 +116,13 @@ class GraphBuilder : public IPathSink {
 
 }  // namespace priv
 
-RawGraph RawGraph::build_from_source(const IPathSource &source, int pathIndex) {
+RawGraph RawGraph::build_from_source(const IPathSource &source,
+                                     int pathIndex,
+                                     OpenFigures openFigures) {
   RawGraph result;
-  priv::GraphBuilder builder(result, pathIndex);
+  priv::GraphBuilder builder(result, pathIndex, openFigures);
   source.stream_to(builder);
-  builder.close_figure(-1);
+  builder.finish_figure();
   return result;
 }
 

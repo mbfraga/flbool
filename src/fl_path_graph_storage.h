@@ -79,11 +79,20 @@ struct GraphBase {
   std::vector<Edge> mEdges;
 };
 
+/// What to do with figures that do not end with a `close`
+enum struct OpenFigures {
+  Close,  ///< Only areas are operated on, so close them as well
+  Keep,   ///< Only `close` leads back to the node where a figure starts. If it
+         ///< is there already, that is a line without length.
+};
+
 /// Graph of a path, where every edge is a curve
 struct RawGraph : GraphBase {
   /// @param[in] pathIndex - for the sources of the edges
-  [[nodiscard]] static RawGraph build_from_source(const IPathSource &source,
-                                                  int pathIndex = -1);
+  [[nodiscard]] static RawGraph build_from_source(
+      const IPathSource &source,
+      int pathIndex = -1,
+      OpenFigures openFigures = OpenFigures::Close);
 
   /// Whether no coordinate is NaN or further than `limit` from 0
   [[nodiscard]] bool is_within(double limit) const;

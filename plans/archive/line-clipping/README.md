@@ -36,42 +36,43 @@ Splitting and rounding are the same as now, but the rest is simpler than for are
 4. Sort the pieces by curve and time, and join those that follow each other. Cookies have
    all of that. There is no graph to traverse, and direction and order are kept.
 
-## Design notes
-
-Worked out but not implemented or tried yet:
-
-- Lines are path 0 and the area is path 1. Equal segments are sorted by key, so lines then
-  come before edges of the area, and still see their windings. The windings of lines are
-  summed separately and can be ignored.
-- `SweepStatus` only needs a function for the windings on both sides of a segment, split
-  off from `take_inc_out`. Clipping can have its own small loop over the queue, so the one
-  for areas does not change. A piece is inside if either side is.
-- Collect all pieces, also those that are dropped, and sort them by curve and time. Kept
-  pieces that are next to each other then belong together, without comparing times.
-- `GraphBuilder` without closing: only `close` leads back to the start node, with a line
-  of no length if it is there already. So a figure is closed if its last edge ends at the
-  node where the first one starts.
-- Write the result as a `RawGraph` with separate nodes for each figure, which
-  `PathGraph::write_to_sink` keeps in order.
-- Use `m_winding_opA` for the area, as it is the only operand with a winding.
-
 ## Steps
 
-- [ ] Prototype, to find out if the sweep can be shared. `take_inc_out` skips segments
+- [x] Prototype, to find out if the sweep can be shared. `take_inc_out` skips segments
       without a winding and handles equal ones as one, but here every line has to be
       looked at, also if it is on top of another one. Stop and reconsider if that makes
       the sweep for areas harder to read or slower.
-- [ ] Decide about lines on the outline, see below.
-- [ ] Join pieces. A line that crosses itself is split there, and has to be whole again.
-- [ ] Tests: inside and outside together have the length of the original, a line through
+- [x] Decide about lines on the outline, see below.
+- [x] Join pieces. A line that crosses itself is split there, and has to be whole again.
+- [x] Tests: inside and outside together have the length of the original, a line through
       a hole, through a corner, along an edge, closed figures, and one that touches the
       outline without crossing.
 - [ ] Conformance cases, if the checker can be extended without much effort. It compares
-      regions, so this would be a separate check.
+      regions, so this would be a separate check. **Not done.** The checker only
+      looks at which side of an outline a point is, so lines would need another checker, format
+      and runner. A test compares random lines with the truth instead: every part is on the
+      right side, and both sides together have the length of the original.
 
-## To decide
+## Decisions
 
-- **Lines on the outline**: count them as inside, so that every part is in exactly one of
-  the two results.
-- **Closed figures in `lines`**: they are outlines, so the closing line is clipped as
-  well. If the start is kept, join the last piece with the first.
+- **Lines on the outline** are inside, so that every part is in exactly one of the two
+  results.
+- **Closed figures in `lines`** are closed outlines. They stay closed if nothing is cut off,
+  and otherwise a part can go on over the start. Only `close` closes a figure: one that ends
+  where it starts stays open.
+- **The area uses `m_winding_opA`**, as it is the only operand with a winding.
+- **Several figures and curves keep their order and direction.** Crossings between lines leave
+  no trace in the result.
+- Not in the C API. That was planned before this, and nothing needs it yet.
+
+## Results
+
+- The loop for areas in `sweep` did not change. Lines have a small one of their own, with
+  the lines as path 0. Equal segments are sorted by path, so lines on an outline come first
+  and still see the windings of the outline.
+- `SweepStatus::take_inc_out` was split, so that `sides_of` can be used for both.
+- Dropped pieces are kept until the end. So pieces that are next to each other in the sorted
+  list belong together, without comparing times or points.
+- **`boolean_op` takes about 0.8% longer**, with the same results to the last bit. GCC does
+  not inline the methods of `SweepStatus` anymore, as they are called from two places.
+  Moving it to a header has the same effect. Not worth compiler-specific attributes.

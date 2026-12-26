@@ -3,6 +3,7 @@
 A C++ library for boolean operations on 2D paths made of lines, quadratic and
 cubic Béziers: union, intersection, exclusion and both differences.
 
+- Lines and curves can be clipped with a shape, without closing them.
 - Curves stay curves: they are only flattened to find intersections, and the
   pieces are stitched back together afterwards.
 - Intersections are found with stable snap rounding, to be robust in degenerate
@@ -71,6 +72,9 @@ int main() {
 tolerance or coordinate is not valid, it returns which of them it was, without
 writing anything. The default tolerances are meant for units of about a
 pixel. For anything else, use `opts.with_pixel_tolerance(pixel_size)`.
+
+`clip_lines` is a separate function for paths that are not areas, such as roads on a
+map. It keeps the parts of them that are inside or outside of a shape.
 
 ### From C
 

@@ -78,4 +78,29 @@ FLBOOL_API BooleanStatus boolean_op(std::vector<const IPathSource *> paths,
                                     BooleanOptions opts,
                                     IPathSink *result);
 
+/// Cuts lines and curves with an area, and writes the parts of them that are
+/// inside or outside of it into `result`.
+///
+/// Together, both sides have every part of `lines` exactly once. The order and
+/// direction of `lines` are kept, and curves are only split where they cross
+/// the outline. As in `boolean_op`, points are rounded, and parts smaller than
+/// that are dropped.
+///
+/// @param[in] lines   - Figures are not filled. Open ones stay open, and closed
+///                      ones are closed outlines: their closing line is clipped
+///                      too, and they stay closed if nothing is cut off.
+/// @param[in] area    - Always an area, so open figures are implicitly closed
+/// @param[in] side    - Which parts to keep
+/// @param[in] opts    - Only for the tolerances, and `m_winding_opA` is the
+///                      winding operator of `area`
+/// @param[out] result - The path of `IPathSink::source` is always 0, for
+///                      `lines`
+///
+/// @return The same as `boolean_op`
+FLBOOL_API BooleanStatus clip_lines(const IPathSource &lines,
+                                    const IPathSource &area,
+                                    ClipSide side,
+                                    const BooleanOptions &opts,
+                                    IPathSink *result);
+
 }  // namespace flbool

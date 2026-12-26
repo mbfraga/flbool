@@ -135,14 +135,6 @@ double area(const Lines &lines) {
   return std::abs(sum) / 2;
 }
 
-double length(const Lines &lines) {
-  double sum = 0;
-  for (const auto &[a, b] : lines) {
-    sum += std::hypot(b.x - a.x, b.y - a.y);
-  }
-  return sum;
-}
-
 /// Number of lines of `from` that start further than `kMaxDrift` from `to`
 int strayCount(const Lines &from, const Lines &to) {
   int strays = 0;

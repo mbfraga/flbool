@@ -4,6 +4,7 @@ set(FLBOOL_SOURCES
     fl_bezier.cc
     fl_boolean_op.cc
     fl_c_api.cc
+    fl_clip_lines.cc
     fl_curve_follower.cc
     fl_edge_store.cc
     fl_path_graph.cc

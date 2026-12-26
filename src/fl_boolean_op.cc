@@ -127,19 +127,33 @@ class SweepStatus {
     m_sums.resize((m_windings.size() + kBlockSize - 1) / kBlockSize);
   }
 
-  /// Whether the result has the segment at `index` as an incoming or
-  /// outgoing edge.
-  ///
-  /// `index` has to be the first of its equal segments. They are handled as
-  /// one, so their windings are reset and the others are not added again.
-  std::pair<bool, bool> take_inc_out(std::ptrdiff_t index,
-                                     const BooleanOptions &opts) {
-    const auto first = size_t(index);
-    if (m_windings[first].m_a == 0 && m_windings[first].m_b == 0) {
-      // Quickly reject inactive segments
-      return {false, false};
-    }
+  /// Winding numbers of a region, or how much a segment changes them
+  struct Windings {
+    int m_a = 0;  ///< 0 for segments of path B
+    int m_b = 0;  ///< 0 for segments of path A
 
+    Windings &operator+=(const Windings &other) {
+      m_a += other.m_a;
+      m_b += other.m_b;
+      return *this;
+    }
+    Windings &operator-=(const Windings &other) {
+      m_a -= other.m_a;
+      m_b -= other.m_b;
+      return *this;
+    }
+  };
+
+  /// Regions on both sides of equal segments, which are handled as one
+  struct Sides {
+    Windings m_before;
+    Windings m_after;
+    size_t m_end;  ///< Index after the last of the segments
+  };
+
+  /// @param[in] index - the first of the equal segments
+  [[nodiscard]] Sides sides_of(std::ptrdiff_t index) const {
+    const auto first = size_t(index);
     auto last = first + 1;
     while (last < m_events.size() &&
            m_events[last]->event_segment_equals(*m_events[first])) {
@@ -160,9 +174,27 @@ class SweepStatus {
 
     Windings before = after;
     for (size_t i = first; i < last; ++i) {
-      const Windings taken = std::exchange(m_windings[i], {});
-      m_sums[i / kBlockSize] -= taken;
-      before -= taken;
+      before -= m_windings[i];
+    }
+    return {before, after, last};
+  }
+
+  /// Whether the result has the segment at `index` as an incoming or
+  /// outgoing edge.
+  ///
+  /// `index` has to be the first of its equal segments. They are handled as
+  /// one, so their windings are reset and the others are not added again.
+  std::pair<bool, bool> take_inc_out(std::ptrdiff_t index,
+                                     const BooleanOptions &opts) {
+    const auto first = size_t(index);
+    if (m_windings[first].m_a == 0 && m_windings[first].m_b == 0) {
+      // Quickly reject inactive segments
+      return {false, false};
+    }
+
+    const auto [before, after, end] = sides_of(index);
+    for (size_t i = first; i < end; ++i) {
+      m_sums[i / kBlockSize] -= std::exchange(m_windings[i], {});
     }
 
     // The result has an edge if only one side of the segments is inside of it
@@ -178,22 +210,6 @@ class SweepStatus {
 
  private:
   static constexpr size_t kBlockSize = 64;
-
-  struct Windings {
-    int m_a = 0;  ///< 0 for segments of path B
-    int m_b = 0;  ///< 0 for segments of path A
-
-    Windings &operator+=(const Windings &other) {
-      m_a += other.m_a;
-      m_b += other.m_b;
-      return *this;
-    }
-    Windings &operator-=(const Windings &other) {
-      m_a -= other.m_a;
-      m_b -= other.m_b;
-      return *this;
-    }
-  };
 
   static bool is_before(const SweepEvent *a, const SweepEvent *b) {
     return SweepEvent::StatusCompare{}(*a, *b);
@@ -302,6 +318,66 @@ CookieGraph sweep(const std::vector<StableSnapRound::SweepEvent> &queue,
   return CookieGraph(std::move(graph));
 }
 
+std::vector<LinePiece> sweep_lines(
+    const std::vector<StableSnapRound::SweepEvent> &queue,
+    const EdgeStore &edgeStore,
+    WindingOperator areaWinding,
+    ClipSide side) {
+  std::vector<const StableSnapRound::SweepEvent *> leftEvents(queue.size() / 2 +
+                                                              1);
+  SweepStatus status;
+  std::vector<LinePiece> result;
+
+  for (const auto &qev : queue) {
+    auto &left = leftEvents[size_t(qev.key())];
+    if (qev.m_left) {
+      left = &qev;
+      status.insert(qev);
+      continue;
+    }
+
+    const auto statusIndex = left ? status.find(*left) : -1;
+    if (statusIndex < 0) {
+      FL_ASSERT(false);
+      continue;
+    }
+
+    // Equal segments are sorted by path. So lines on the outline come before
+    // it, and it is still in the status.
+    const auto &cookie = left->m_cookie;
+    const auto range = edgeStore.time_range_at(cookie);
+    if (cookie.m_path_id == 0 && range) {
+      const auto sides = status.sides_of(statusIndex);
+      const bool isInside = is_inside(sides.m_before.m_b, areaWinding) ||
+                            is_inside(sides.m_after.m_b, areaWinding);
+      auto from = left->event_p0();
+      auto to = left->event_p1();
+      if (left->m_original_is_reverse) {
+        std::swap(from, to);
+      }
+      result.push_back({cookie.m_curve_index, *range, from, to,
+                        isInside == (side == ClipSide::Inside)});
+    }
+    status.erase(statusIndex);
+  }
+  return result;
+}
+
+bool has_valid_tolerances(const BooleanOptions &opts) {
+  // Written so that NaN is rejected too. The inverse of the snap round
+  // tolerance is infinite if it is too small.
+  return opts.m_snap_round_tolerance > 0 &&
+         std::isfinite(opts.m_snap_round_tolerance) &&
+         std::isfinite(1.0 / opts.m_snap_round_tolerance) &&
+         opts.m_flatten_tolerance > 0;
+}
+
+double max_coordinate(const BooleanOptions &opts) {
+  // Further out, doubles are too coarse for the pixels and results get wrong.
+  // Cross products must not overflow either.
+  return std::min(1e14 * opts.m_snap_round_tolerance, 1e150);
+}
+
 RawGraph boolean_op(const RawGraph &a,
                     const RawGraph &b,
                     const BooleanOptions &opts) {
@@ -330,18 +406,9 @@ BooleanStatus boolean_op(std::vector<const IPathSource *> paths,
     return BooleanStatus::NoResult;
   }
 
-  // Written so that NaN is rejected too. The inverse of the snap round
-  // tolerance is infinite if it is too small.
-  if (!(opts.m_snap_round_tolerance > 0) ||
-      !std::isfinite(opts.m_snap_round_tolerance) ||
-      !std::isfinite(1.0 / opts.m_snap_round_tolerance) ||
-      !(opts.m_flatten_tolerance > 0)) {
+  if (!has_valid_tolerances(opts)) {
     return BooleanStatus::InvalidTolerance;
   }
-
-  // Further out, doubles are too coarse for the pixels and results get wrong.
-  // Cross products must not overflow either.
-  const double maxCoord = std::min(1e14 * opts.m_snap_round_tolerance, 1e150);
 
   // TODO I think certain ops could be made more efficient than this.
 
@@ -352,7 +419,7 @@ BooleanStatus boolean_op(std::vector<const IPathSource *> paths,
       continue;
     }
     auto next = RawGraph::build_from_source(*paths[i], int(i));
-    if (!next.is_within(maxCoord)) {
+    if (!next.is_within(max_coordinate(opts))) {
       return BooleanStatus::InvalidCoordinate;
     }
     if (++count == 1) {

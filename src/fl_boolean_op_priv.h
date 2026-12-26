@@ -31,4 +31,27 @@ EdgeStore create_edge_store(const RawGraph &a,
 CookieGraph sweep(const std::vector<StableSnapRound::SweepEvent> &queue,
                   const BooleanOptions &opts);
 
+/// Part of a curve that is clipped, between two places where it is split
+struct LinePiece {
+  int m_curve_index;
+  TimeRange m_range;  ///< Along the curve
+  Point m_from;       ///< In the direction of the curve
+  Point m_to;
+  bool m_is_kept;
+};
+
+/// The same for lines that are clipped, instead of an area. They have to be the
+/// first path of the edge store, and the area the second one. Returns all
+/// pieces, in no particular order.
+std::vector<LinePiece> sweep_lines(
+    const std::vector<StableSnapRound::SweepEvent> &queue,
+    const EdgeStore &edgeStore,
+    WindingOperator areaWinding,
+    ClipSide side);
+
+[[nodiscard]] bool has_valid_tolerances(const BooleanOptions &opts);
+
+/// Largest coordinate that an operation can handle
+[[nodiscard]] double max_coordinate(const BooleanOptions &opts);
+
 }  // namespace flbool

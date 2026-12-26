@@ -97,8 +97,11 @@ inline Pt pointOn(Pt from, const TestPath::Cmd &cmd, double t) {
           eval(from.y, cmd.c0.y, cmd.c1.y, cmd.p.y)};
 }
 
-/// Flattens path; open figures are implicitly closed
-inline Lines flatten(const TestPath &path, int steps = 64) {
+/// Flattens path. Open figures are implicitly closed, unless `closeOpen` is
+/// false.
+inline Lines flatten(const TestPath &path,
+                     int steps = 64,
+                     bool closeOpen = true) {
   Lines out;
   Pt start, cur;
 
@@ -112,7 +115,9 @@ inline Lines flatten(const TestPath &path, int steps = 64) {
   for (const auto &c : path.cmds) {
     switch (c.type) {
       case 'M':
-        closeFigure();
+        if (closeOpen) {
+          closeFigure();
+        }
         start = cur = c.p;
         break;
       case 'L':
@@ -133,8 +138,18 @@ inline Lines flatten(const TestPath &path, int steps = 64) {
       }
     }
   }
-  closeFigure();
+  if (closeOpen) {
+    closeFigure();
+  }
   return out;
+}
+
+inline double length(const Lines &lines) {
+  double sum = 0;
+  for (const auto &[a, b] : lines) {
+    sum += std::hypot(b.x - a.x, b.y - a.y);
+  }
+  return sum;
 }
 
 inline bool isInside(const Lines &lines,

@@ -24,6 +24,9 @@ enum struct BooleanOperator {
   BWithoutA,
 };
 
+/// Which parts of clipped lines to keep. Those on the outline are inside.
+enum struct ClipSide { Inside, Outside };
+
 /// Whether an operation succeeded, or what was wrong with its input.
 enum struct BooleanStatus {
   Ok,
