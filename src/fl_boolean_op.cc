@@ -378,6 +378,21 @@ double max_coordinate(const BooleanOptions &opts) {
   return std::min(1e14 * opts.m_snap_round_tolerance, 1e150);
 }
 
+CookieGraph create_result_graph(EdgeStore &edgeStore,
+                                const RawGraph &a,
+                                const RawGraph &b,
+                                const BooleanOptions &opts) {
+  StableSnapRound::run_partial(edgeStore, opts.m_flatten_tolerance);
+  auto graph = sweep(StableSnapRound::create_sweep_event_queue(
+                         edgeStore, 1.0 / opts.m_snap_round_tolerance),
+                     opts);
+
+  if (opts.m_stitch && opts.m_remove_slivers) {
+    graph = remove_slivers(std::move(graph), a, b, opts);
+  }
+  return graph;
+}
+
 RawGraph boolean_op(const RawGraph &a,
                     const RawGraph &b,
                     const BooleanOptions &opts) {
@@ -387,32 +402,21 @@ RawGraph boolean_op(const RawGraph &a,
   }
 
   auto edgeStore = create_edge_store(a, b, opts);
-  StableSnapRound::run_partial(edgeStore, opts.m_flatten_tolerance);
-  auto graph = sweep(StableSnapRound::create_sweep_event_queue(
-                         edgeStore, 1.0 / opts.m_snap_round_tolerance),
-                     opts);
-
-  if (opts.m_stitch && opts.m_remove_slivers) {
-    graph = remove_slivers(std::move(graph), a, b, opts);
-  }
+  const auto graph = create_result_graph(edgeStore, a, b, opts);
   return PathGraphCookieUtil::replaceCookies(graph, edgeStore, opts.m_stitch,
                                              opts.m_snap_round_tolerance);
 }
 
-BooleanStatus boolean_op(std::vector<const IPathSource *> paths,
-                         BooleanOptions opts,
-                         IPathSink *result) {
-  if (!result) {
-    return BooleanStatus::NoResult;
-  }
-
+BooleanStatus prepare_last_step(const std::vector<const IPathSource *> &paths,
+                                BooleanOptions &opts,
+                                RawGraph &a,
+                                RawGraph &b) {
   if (!has_valid_tolerances(opts)) {
     return BooleanStatus::InvalidTolerance;
   }
 
   // TODO I think certain ops could be made more efficient than this.
 
-  RawGraph current;
   int count = 0;
   for (size_t i = 0; i < paths.size(); ++i) {
     if (!paths[i]) {
@@ -423,23 +427,37 @@ BooleanStatus boolean_op(std::vector<const IPathSource *> paths,
       return BooleanStatus::InvalidCoordinate;
     }
     if (++count == 1) {
-      current = std::move(next);
-    } else {
-      current = boolean_op(current, next, opts);
+      a = std::move(next);
+      continue;
+    }
+    if (count > 2) {
+      a = boolean_op(a, b, opts);
       // The direction of the result says nothing about the winding of the
       // inputs
       opts.m_winding_opA = WindingOperator::NonZero;
     }
+    b = std::move(next);
   }
 
   if (count == 1) {
     // Resolve it by adding nothing to it
     opts.m_operator = BooleanOperator::Union;
-    current = boolean_op(current, RawGraph{}, opts);
   }
-
-  PathGraph(std::move(current)).write_to_sink(*result);
   return BooleanStatus::Ok;
+}
+
+BooleanStatus boolean_op(std::vector<const IPathSource *> paths,
+                         BooleanOptions opts,
+                         IPathSink *result) {
+  if (!result) {
+    return BooleanStatus::NoResult;
+  }
+  RawGraph a, b;
+  const auto status = prepare_last_step(paths, opts, a, b);
+  if (status == BooleanStatus::Ok) {
+    PathGraph(boolean_op(a, b, opts)).write_to_sink(*result);
+  }
+  return status;
 }
 
 }  // namespace flbool

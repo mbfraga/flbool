@@ -11,6 +11,7 @@ set(FLBOOL_SOURCES
     fl_path_graph_storage.cc
     fl_path_graph_cookie_util.cc
     fl_path_graph_slivers.cc
+    fl_queries.cc
     fl_stable_snap_round.cc
 )
 
@@ -42,6 +43,7 @@ set (FLBOOL_PUBLIC_HEADERS
     ${PROJECT_SOURCE_DIR}/include/flbool/fl_boolean_op.h
     ${PROJECT_SOURCE_DIR}/include/flbool/fl_export.h
     ${PROJECT_SOURCE_DIR}/include/flbool/fl_path_source.h
+    ${PROJECT_SOURCE_DIR}/include/flbool/fl_queries.h
     ${PROJECT_SOURCE_DIR}/include/flbool/flbool.h
 )
 

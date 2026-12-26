@@ -18,6 +18,21 @@ RawGraph boolean_op(const RawGraph &a,
                     const RawGraph &b,
                     const BooleanOptions &opts);
 
+/// Reads all paths, and does all steps but the last one: what is left is to
+/// combine `a` and `b`, with the operator and windings that are then in `opts`.
+/// Null paths are ignored, and a single one is combined with nothing.
+BooleanStatus prepare_last_step(const std::vector<const IPathSource *> &paths,
+                                BooleanOptions &opts,
+                                RawGraph &a,
+                                RawGraph &b);
+
+/// All of an operation except for stitching. The graph has no edges if the
+/// result is empty.
+CookieGraph create_result_graph(EdgeStore &edgeStore,
+                                const RawGraph &a,
+                                const RawGraph &b,
+                                const BooleanOptions &opts);
+
 // Steps of the above, only separate so that they can be timed
 
 /// Splits the curves of both paths into lines and monotonic quads

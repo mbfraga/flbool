@@ -8,6 +8,7 @@ add_executable(test_flbool
     curve_follower.t.cc
     edge_store.t.cc
     path_graph.t.cc
+    queries.t.cc
     simple_boolean_ops.t.cc
     single_path.t.cc
     source_tracking.t.cc
