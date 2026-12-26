@@ -9,7 +9,6 @@
 #include <array>
 #include <cstddef>
 #include <optional>
-#include <variant>
 #include <vector>
 
 #include "fl_boolean_op_priv.h"
@@ -21,33 +20,6 @@
 namespace flbool {
 
 namespace {
-
-Curve curveOf(const RawGraph &graph, EdgeId id) {
-  const auto &details = graph.edgeDataById(id).mCtrl.m_details;
-  const auto p0 = graph.nodeById(graph.edgeById(id).mFrom).pt();
-  const auto pn = graph.nodeById(graph.edgeById(id).mTo).pt();
-  if (const auto *quad = std::get_if<Bezier2::Cmds>(&details)) {
-    return Curve::make_quad(p0, *quad, pn);
-  }
-  if (const auto *cubic = std::get_if<Bezier3::Cmds>(&details)) {
-    return Curve::make_cubic(p0, cubic->m_p0, cubic->m_p1, pn);
-  }
-  return Curve::make_line(p0, pn);
-}
-
-/// Null if there are no edges
-std::optional<Rect> boundsOf(const RawGraph &graph) {
-  std::optional<Rect> result;
-  for (EdgeId id = 0; graph.mayHaveEdge(id); ++id) {
-    const auto box = curveOf(graph, id).bounds();
-    if (!result) {
-      result = box;
-    }
-    result->enclose(box.top_left());
-    result->enclose(box.bottom_right());
-  }
-  return result;
-}
 
 /// How often a curve crosses the ray from `pt` along the x axis upwards
 /// (towards larger y), minus how often it does so downwards
@@ -103,13 +75,9 @@ BooleanStatus has_area(const std::vector<const IPathSource *> &paths,
     return status;
   }
 
-  if (opts.m_operator == BooleanOperator::Intersection) {
-    const auto boundsA = boundsOf(a);
-    const auto boundsB = boundsOf(b);
-    if (!boundsA || !boundsB || !boundsA->intersects(*boundsB)) {
-      *result = false;
-      return status;
-    }
+  if (is_trivially_empty(a, b, opts)) {
+    *result = false;
+    return status;
   }
   auto edgeStore = create_edge_store(a, b, opts);
   *result =
@@ -128,7 +96,7 @@ double signed_area(const IPathSource &path) {
   const auto origin = graph.mNodes.front().pt();
   double sum = 0;
   for (EdgeId id = 0; graph.mayHaveEdge(id); ++id) {
-    const auto c = curveOf(graph, id).to_cubic();
+    const auto c = curve_of(graph, id).to_cubic();
     const auto p0 = c.p0() - origin;
     const auto p1 = c.p1() - origin;
     const auto p2 = c.p2() - origin;
@@ -142,7 +110,7 @@ double signed_area(const IPathSource &path) {
 }
 
 std::optional<PathBounds> bounds(const IPathSource &path) {
-  const auto box = boundsOf(RawGraph::build_from_source(path));
+  const auto box = bounds_of(RawGraph::build_from_source(path));
   if (!box) {
     return {};
   }
@@ -153,7 +121,7 @@ int winding_at(const IPathSource &path, double x, double y) {
   const auto graph = RawGraph::build_from_source(path);
   int result = 0;
   for (EdgeId id = 0; graph.mayHaveEdge(id); ++id) {
-    result += crossingsOf(curveOf(graph, id).to_cubic(), {x, y});
+    result += crossingsOf(curve_of(graph, id).to_cubic(), {x, y});
   }
   return result;
 }

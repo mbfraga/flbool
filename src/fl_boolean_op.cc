@@ -10,10 +10,13 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <optional>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "fl_assert.h"
+#include "fl_curve.h"
 #include "fl_edge_store.h"
 #include "fl_geometry.h"
 #include "fl_path_graph.h"
@@ -378,11 +381,49 @@ CookieGraph create_result_graph(EdgeStore &edgeStore,
   return graph;
 }
 
+Curve curve_of(const RawGraph &graph, EdgeId id) {
+  const auto &details = graph.edgeDataById(id).mCtrl.m_details;
+  const auto p0 = graph.nodeById(graph.edgeById(id).mFrom).pt();
+  const auto pn = graph.nodeById(graph.edgeById(id).mTo).pt();
+  if (const auto *quad = std::get_if<Bezier2::Cmds>(&details)) {
+    return Curve::make_quad(p0, *quad, pn);
+  }
+  if (const auto *cubic = std::get_if<Bezier3::Cmds>(&details)) {
+    return Curve::make_cubic(p0, cubic->m_p0, cubic->m_p1, pn);
+  }
+  return Curve::make_line(p0, pn);
+}
+
+std::optional<Rect> bounds_of(const RawGraph &graph) {
+  std::optional<Rect> result;
+  for (EdgeId id = 0; graph.mayHaveEdge(id); ++id) {
+    const auto box = curve_of(graph, id).bounds();
+    if (!result) {
+      result = box;
+    }
+    result->enclose(box.top_left());
+    result->enclose(box.bottom_right());
+  }
+  return result;
+}
+
+bool is_trivially_empty(const RawGraph &a,
+                        const RawGraph &b,
+                        const BooleanOptions &opts) {
+  if (opts.m_operator != BooleanOperator::Intersection) {
+    return false;
+  }
+  const auto boundsA = bounds_of(a);
+  const auto boundsB = bounds_of(b);
+  return !boundsA || !boundsB || !boundsA->intersects(*boundsB);
+}
+
 RawGraph boolean_op(const RawGraph &a,
                     const RawGraph &b,
                     const BooleanOptions &opts) {
   // If only one is empty, the operator still decides what is left of the other
-  if (a.mEdges.empty() && b.mEdges.empty()) {
+  if ((a.mEdges.empty() && b.mEdges.empty()) ||
+      is_trivially_empty(a, b, opts)) {
     return {};
   }
 
@@ -400,7 +441,9 @@ BooleanStatus prepare_last_step(const std::vector<const IPathSource *> &paths,
     return BooleanStatus::InvalidTolerance;
   }
 
-  // TODO I think certain ops could be made more efficient than this.
+  // Paths are combined one by one on purpose, also for unions. Faster ways
+  // leave more pieces where outlines almost overlap, see "Many paths" in
+  // plans/performance/README.md.
 
   int count = 0;
   for (size_t i = 0; i < paths.size(); ++i) {

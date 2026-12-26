@@ -5,10 +5,13 @@
 
 #pragma once
 
+#include <optional>
 #include <vector>
 
 #include "../include/flbool/fl_base_types.h"
+#include "fl_curve.h"
 #include "fl_edge_store.h"
+#include "fl_geometry.h"
 #include "fl_path_graph.h"
 #include "fl_stable_snap_round.h"
 
@@ -29,6 +32,22 @@ namespace flbool {
   }
   return false;
 }
+
+[[nodiscard]] Curve curve_of(const RawGraph &graph, EdgeId id);
+
+/// Box around the curves, not the control points. Null if there are no edges.
+[[nodiscard]] std::optional<Rect> bounds_of(const RawGraph &graph);
+
+/// Whether the result is empty for sure, without computing it: an intersection
+/// of paths with bounds that do not overlap.
+///
+/// Rounding can not change that. It keeps the order of coordinates, so outlines
+/// can meet, but not cross. This relies on the outside of a path never being
+/// inside of it, which is true for every `WindingOperator`. Inverse fills would
+/// break it.
+[[nodiscard]] bool is_trivially_empty(const RawGraph &a,
+                                      const RawGraph &b,
+                                      const BooleanOptions &opts);
 
 RawGraph boolean_op(const RawGraph &a,
                     const RawGraph &b,

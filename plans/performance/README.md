@@ -180,21 +180,54 @@ results in those rare cases.
 
 ### 6. Many paths
 
-Deferred until there is a real use with many paths.
+**Decided: paths are combined one by one, also for unions.** Read this before trying
+another way. Reconsider it if there is a real use with many paths where time matters more
+than clean results, or if slivers between more than two paths can be removed.
 
-`boolean_op` combines paths one by one, so the first is processed again for each of
-the others. For union, combining them in pairs should help. The gain is probably
-modest: `paths/30` takes 4.2 times as long as `paths/10`, where linear would be about
-3 times.
+`boolean_op` processes the first path again for each of the others, so a union of many
+paths does a lot of work twice. There are four ways around that:
 
-- It can change results, as points are rounded in another order. They should not get
-  worse, since each path goes through fewer operations.
-- `m_winding_opA` is only for the first path, so pairs of the others need
-  `m_winding_opB` for both.
-- Not as an option: callers can not tell which one they need, and both would have to be
-  tested. They can already combine paths in pairs themselves.
-- A single sweep over all paths would round only once, but is a much larger change, as
-  the code assumes two paths.
+| Way | Problem |
+|-----|---------|
+| Merge all other paths into one operand | **Wrong results.** With a non-zero winding, figures in opposite directions cancel out |
+| Resolve every path, merge them, and resolve that | Slivers are only removed between two paths. Outlines that almost overlap leave gaps and many short pieces |
+| One sweep over all paths, each with its own winding | The same problem with slivers, see [the prototype](../later/README.md#one-sweep). Also a larger change |
+| Combine them in pairs, then the results in pairs | Only for unions. Points are rounded in another order, so results change, and slightly more gaps are left |
+
+Merging can only work for unions. The other operators depend on which path is which:
+intersecting and excluding need to know how many paths are at a point, and differences
+their order.
+
+Averages of 10 random inputs with default options, at `daca682`. "Commands" is the size of
+the result, and figures are its outlines and holes:
+
+| Union of | Way | Figures | Commands | Time |
+|----------|-----|--------:|---------:|-----:|
+| 100 random circles             | One by one        | 15.9 | 314 | 107 ms |
+|                                | Pairs             | 15.9 | 314 |  22 ms |
+|                                | Resolve and merge | 15.9 | 314 | 9.6 ms |
+| 20 almost equal circles        | One by one        |    1 |   6 | 4.4 ms |
+|                                | Pairs             |    1 |   6 | 5.2 ms |
+|                                | Resolve and merge |    1 | 152 |  13 ms |
+| 64 tiles, exact edges          | One by one        |    1 |  34 | 0.8 ms |
+|                                | Pairs             |    1 |  34 | 0.5 ms |
+|                                | Resolve and merge |    1 |  34 | 0.3 ms |
+| 64 tiles, off by up to 0.01    | One by one        | 18.5 | 195 | 3.5 ms |
+|                                | Pairs             | 19.8 | 211 | 1.2 ms |
+|                                | Resolve and merge | 25.1 | 251 | 0.5 ms |
+
+So the gain can be large, but the results are worse for shapes that nearly touch, which is
+common in drawings. The library can not tell cheaply if that is the case.
+
+Skia is careful in the same way. `SkOpBuilder` resolves and merges only if all operations
+are unions, and every path is convex or has bounds that do not overlap those of the paths
+before it. Otherwise it combines two at a time.
+
+- **Not as an option**: callers can not tell which one they need, and all would have to be
+  tested.
+- **Callers that know their shapes can do it already.** For unions, combine them in pairs.
+  Or resolve every path with its own `boolean_op`, write all results into one path, and
+  resolve that as non-zero. Results always have the same direction, so nothing cancels out.
 
 ## Results
 

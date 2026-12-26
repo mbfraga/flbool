@@ -96,6 +96,50 @@ TEST_CASE("[queries] has_area: number of paths, and invalid input") {
   CHECK(has_area({&a, &bad}, {}, &result) == BooleanStatus::InvalidCoordinate);
 }
 
+TEST_CASE("[queries] intersections of shapes that are next to each other") {
+  const auto square = rect(0, 0, 10, 10);
+  for (const double gap : {0.0, 1e-9, 0.004, 0.006, 1000.0}) {
+    CAPTURE(gap);
+    const auto next = circle(10 + gap + 5, 5, 5);
+    const auto crossing = rect(5, 0, 20, 10);
+    for (const auto winding :
+         {WindingOperator::NonZero, WindingOperator::EvenOdd,
+          WindingOperator::Positive, WindingOperator::Negative}) {
+      BooleanOptions opts;
+      opts.m_operator = BooleanOperator::Intersection;
+      opts.m_winding_opA = opts.m_winding_opB = winding;
+      for (const bool removeSlivers : {true, false}) {
+        opts.m_remove_slivers = removeSlivers;
+        // Also if only the first two do not overlap
+        for (const auto &paths : std::vector<std::vector<const IPathSource *>>{
+                 {&square, &next},
+                 {&next, &square},
+                 {&square, &next, &crossing}}) {
+          TestPath result;
+          CHECK(boolean_op(paths, opts, &result) == BooleanStatus::Ok);
+          CHECK(result.cmds.empty());
+          CHECK(!hasArea(paths, opts));
+        }
+      }
+    }
+  }
+
+  // A single path is resolved, whatever the operator is
+  BooleanOptions opts;
+  opts.m_operator = BooleanOperator::Intersection;
+  TestPath result;
+  CHECK(boolean_op({&square}, opts, &result) == BooleanStatus::Ok);
+  CHECK(!result.cmds.empty());
+
+  // Invalid input is still reported, also after an empty result
+  const auto far = rect(100, 0, 10, 10);
+  const auto bad = rect(0, 0, std::nan(""), 10);
+  result.cmds.clear();
+  CHECK(boolean_op({&square, &far, &bad}, opts, &result) ==
+        BooleanStatus::InvalidCoordinate);
+  CHECK(result.cmds.empty());
+}
+
 TEST_CASE("[queries][random] has_area is the same as an empty result") {
   int emptyCount = 0;
   for (unsigned seed = 1; seed <= 300; ++seed) {

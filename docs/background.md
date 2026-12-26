@@ -71,9 +71,9 @@ seem a bit unnecessary.
 - I want to remove unnecessary code, remove as much temporary data as possible.
 - I would also like to allow the option to compile with blend2d in order to use its
   primitives and provide a more ergonomic API for use in blend2d.
-- With more than two paths, there may be room for optimization if any operations can
-  be performed by simply combining all secondary paths, but most common operations
-  lead to incorrect (unexpected) results.
+- With more than two paths, combining several at once would be faster, but gives worse or
+  even wrong results, also for unions. See
+  [what was tried](../plans/performance/README.md#6-many-paths) first.
 - There is definitely a better API than `boolean_op`, but for now it works well
   enough.
 
