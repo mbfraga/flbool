@@ -12,6 +12,8 @@
 #include <utility>
 #include <vector>
 
+#include "../include/flbool/fl_path_source.h"
+
 #include "fl_curve.h"
 #include "fl_curve_base_types.h"
 #include "fl_line_or_mono_quad.h"
@@ -30,11 +32,17 @@ struct SubSegRef {
   PathCookie mCookie;
 };
 
+/// Curve of a path, before it is split
+struct OriginalCurve {
+  Curve m_curve;
+  SegmentSource m_source;
+};
+
 /// Original curves of both paths, and what they are split into. Allows to find
 /// the part of a curve that a cookie refers to.
 struct PathStoreContainer {
   SnapRoundPixels::PixelSet m_pixels;
-  std::array<std::vector<Curve>, kPathCount> m_curves;  ///< By path id
+  std::array<std::vector<OriginalCurve>, kPathCount> m_curves;  ///< By path id
 
   /// Every split of a curve, in the time of that curve
   std::vector<TimeRange> m_time_ranges;
@@ -100,7 +108,7 @@ class EdgeStore {
   }
 
   /// Original curve that a cookie refers to, or null if there is none
-  const Curve *curve_at(const PathCookie &cookie) const;
+  const OriginalCurve *curve_at(const PathCookie &cookie) const;
 
   /// Part of the original curve that a cookie refers to
   std::optional<TimeRange> time_range_at(const PathCookie &cookie) const;

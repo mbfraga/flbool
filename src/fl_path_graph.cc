@@ -56,7 +56,9 @@ void PathGraph::write_to_sink(IPathSink &sink) const {
         firstEdge = false;
       }
 
-      const auto &details = edgeDataById(e).mCtrl.m_details;
+      const auto &[ctrl, source] = edgeDataById(e);
+      const auto &details = ctrl.m_details;
+      sink.source(source);
       const auto &to = nodeById(edge.mTo).pt();
       if (const auto *quad = std::get_if<Bezier2::Cmds>(&details)) {
         sink.quad_to(quad->x, quad->y, to.x, to.y);

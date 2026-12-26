@@ -79,9 +79,9 @@ TEST_CASE("[path_graph] quads are written once") {
   const auto a = raw.add_node({0, 0});
   const auto b = raw.add_node({10, 0});
   const auto c = raw.add_node({5, 10});
-  raw.add_edge(a, b, CurveCtrl::make_quad({5, -5}));
-  raw.add_edge(b, c, CurveCtrl::make_line());
-  raw.add_edge(c, a, CurveCtrl::make_line());
+  raw.add_edge(a, b, {CurveCtrl::make_quad({5, -5}), {}});
+  raw.add_edge(b, c, {CurveCtrl::make_line(), {}});
+  raw.add_edge(c, a, {CurveCtrl::make_line(), {}});
   const PathGraph graph(std::move(raw));
 
   CommandSink sink;
@@ -126,7 +126,7 @@ TEST_CASE("[path_graph] adjacency lists keep the order of the edges") {
   }
   for (const auto &[from, to] :
        {std::pair{2, 0}, {0, 2}, {2, 0}, {0, 3}, {2, 2}}) {
-    graph.add_edge(from, to, CurveCtrl::make_line());
+    graph.add_edge(from, to, {CurveCtrl::make_line(), {}});
   }
 
   using Ids = std::vector<EdgeId>;

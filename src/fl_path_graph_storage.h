@@ -7,7 +7,6 @@
 
 #include <cstddef>
 #include <span>
-#include <utility>
 #include <vector>
 
 #include "fl_assert.h"
@@ -49,6 +48,7 @@ struct Edge {
 
 struct EdgeData {
   CurveCtrl mCtrl;
+  SegmentSource mSource;
 };
 
 /// Nodes and edges, without what the edges look like
@@ -81,7 +81,9 @@ struct GraphBase {
 
 /// Graph of a path, where every edge is a curve
 struct RawGraph : GraphBase {
-  [[nodiscard]] static RawGraph build_from_source(const IPathSource &source);
+  /// @param[in] pathIndex - for the sources of the edges
+  [[nodiscard]] static RawGraph build_from_source(const IPathSource &source,
+                                                  int pathIndex = -1);
 
   /// Whether no coordinate is NaN or further than `limit` from 0
   [[nodiscard]] bool is_within(double limit) const;
@@ -91,9 +93,9 @@ struct RawGraph : GraphBase {
     return mEdgeData[size_t(id)];
   }
 
-  EdgeId add_edge(NodeId from, NodeId to, CurveCtrl ctrl) {
+  EdgeId add_edge(NodeId from, NodeId to, const EdgeData &data) {
     mEdges.push_back(Edge{from, to});
-    mEdgeData.push_back(EdgeData{std::move(ctrl)});
+    mEdgeData.push_back(data);
     return int(mEdges.size()) - 1;
   }
 

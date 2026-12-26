@@ -10,7 +10,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <iterator>
 #include <utility>
 #include <vector>
 
@@ -340,38 +339,36 @@ BooleanStatus boolean_op(std::vector<const IPathSource *> paths,
     return BooleanStatus::InvalidTolerance;
   }
 
-  std::erase(paths, nullptr);
-
-  if (paths.empty()) {
-    return BooleanStatus::Ok;
-  }
-
   // Further out, doubles are too coarse for the pixels and results get wrong.
   // Cross products must not overflow either.
   const double maxCoord = std::min(1e14 * opts.m_snap_round_tolerance, 1e150);
 
-  auto current = RawGraph::build_from_source(*paths.front());
-  if (!current.is_within(maxCoord)) {
-    return BooleanStatus::InvalidCoordinate;
-  }
-
-  if (paths.size() == 1) {
-    // Resolve it by adding nothing to it
-    opts.m_operator = BooleanOperator::Union;
-    current = boolean_op(current, RawGraph{}, opts);
-  }
-
   // TODO I think certain ops could be made more efficient than this.
 
-  for (auto it = std::next(paths.begin()); it != paths.end(); ++it) {
-    const auto next = RawGraph::build_from_source(**it);
+  RawGraph current;
+  int count = 0;
+  for (size_t i = 0; i < paths.size(); ++i) {
+    if (!paths[i]) {
+      continue;
+    }
+    auto next = RawGraph::build_from_source(*paths[i], int(i));
     if (!next.is_within(maxCoord)) {
       return BooleanStatus::InvalidCoordinate;
     }
-    current = boolean_op(current, next, opts);
+    if (++count == 1) {
+      current = std::move(next);
+    } else {
+      current = boolean_op(current, next, opts);
+      // The direction of the result says nothing about the winding of the
+      // inputs
+      opts.m_winding_opA = WindingOperator::NonZero;
+    }
+  }
 
-    // The direction of the result says nothing about the winding of the inputs
-    opts.m_winding_opA = WindingOperator::NonZero;
+  if (count == 1) {
+    // Resolve it by adding nothing to it
+    opts.m_operator = BooleanOperator::Union;
+    current = boolean_op(current, RawGraph{}, opts);
   }
 
   PathGraph(std::move(current)).write_to_sink(*result);

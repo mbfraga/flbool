@@ -2,8 +2,7 @@
 
 For other languages, and for C. Bindings themselves are not part of this.
 
-Do [source tracking](../source-tracking/README.md) first. It affects what this API looks
-like, and that is harder to change later.
+Includes the sources of [source tracking](../archive/source-tracking/README.md).
 
 ## Design
 

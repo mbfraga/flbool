@@ -79,6 +79,24 @@ struct TestPath : IPathSource, IPathSink {
 
 using Lines = std::vector<std::pair<Pt, Pt>>;
 
+/// Point of the line, quad or cubic that `cmd` draws
+inline Pt pointOn(Pt from, const TestPath::Cmd &cmd, double t) {
+  const double m = 1 - t;
+  auto eval = [&](double p0, double p1, double p2, double p3) {
+    switch (cmd.type) {
+      case 'Q':
+        return m * m * p0 + 2 * m * t * p1 + t * t * p3;
+      case 'C':
+        return m * m * m * p0 + 3 * m * m * t * p1 + 3 * m * t * t * p2 +
+               t * t * t * p3;
+      default:
+        return m * p0 + t * p3;
+    }
+  };
+  return {eval(from.x, cmd.c0.x, cmd.c1.x, cmd.p.x),
+          eval(from.y, cmd.c0.y, cmd.c1.y, cmd.p.y)};
+}
+
 /// Flattens path; open figures are implicitly closed
 inline Lines flatten(const TestPath &path, int steps = 64) {
   Lines out;
@@ -107,15 +125,7 @@ inline Lines flatten(const TestPath &path, int steps = 64) {
       default: {
         const Pt from = cur;
         for (int i = 1; i <= steps; ++i) {
-          const double t = double(i) / steps;
-          const double m = 1 - t;
-          auto eval = [&](double p0, double p1, double p2, double p3) {
-            return c.type == 'Q' ? m * m * p0 + 2 * m * t * p1 + t * t * p3
-                                 : m * m * m * p0 + 3 * m * m * t * p1 +
-                                       3 * m * t * t * p2 + t * t * t * p3;
-          };
-          Pt next{eval(from.x, c.c0.x, c.c1.x, c.p.x),
-                  eval(from.y, c.c0.y, c.c1.y, c.p.y)};
+          const Pt next = pointOn(from, c, double(i) / steps);
           out.push_back({cur, next});
           cur = next;
         }

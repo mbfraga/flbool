@@ -28,18 +28,18 @@ virtual void source(const SegmentSource &) {}
 
 ## Steps
 
-- [ ] Keep the source next to the `CurveCtrl` in `EdgeData`, and pass it on in
+- [x] Keep the source next to the `CurveCtrl` in `EdgeData`, and pass it on in
       `write_to_sink`.
-- [ ] With more than two paths, each step only knows about the previous result. Keep the
+- [x] With more than two paths, each step only knows about the previous result. Keep the
       sources of that, and look up the original one. A part of a part of a curve is still
       a part of it, so the times only have to be scaled.
-- [ ] Map the curve index to a command. They are not the same: `close()` can add a line,
+- [x] Map the curve index to a command. They are not the same: `close()` can add a line,
       and null paths are removed from the list. Count every call to the sink, including
       `move_to` and `close`, so that a caller can use it as an index into its own path. A
       closing line belongs to its `close`, or to nothing (-1) if the figure was left open.
-- [ ] Tests: evaluating the original curve at both times gives the ends of the segment,
+- [x] Tests: evaluating the original curve at both times gives the ends of the segment,
       up to the tolerances, for all operators and reversed curves.
-- [ ] Check with `flbool_bench` that it is free if not used.
+- [x] Check with `flbool_bench` that it is free if not used.
 
 ## Limits
 
@@ -60,4 +60,22 @@ flbool can not join the cubics of an arc itself, as they are different curves. T
 are slightly off the ellipse because of rounding. SVG arcs allow that, as they are
 defined by their endpoints.
 
-- [ ] Try this once in a test or example, to find out if anything is missing.
+- [x] Try this once in a test or example, to find out if anything is missing.
+
+Tried in `tests/source_tracking.t.cc`: parts of a rotated ellipse come back within 0.2% of
+its radius, and nothing is missing. What a caller has to know:
+
+- The command indices and times say which segments continue each other, and the
+  direction. Their total also says if it is the large arc of the two.
+- A figure can start in the middle of an arc, which is then written as two.
+
+## Results
+
+- Every edge of `RawGraph` has its source, so nothing has to be looked up with more than
+  two paths: the result of a step is an input of the next, with sources that already lead
+  to the original paths.
+- Null paths are skipped instead of removed, so that the index is that of the caller.
+- **Not entirely free.** The results are the same to the last bit, and the benchmarks take
+  0.8% longer on average. It is 2 to 3% for paths of only lines, which have the least other
+  work, as every edge is 24 bytes larger. Keeping only a pointer, or reserving memory while
+  stitching, made no clear difference.

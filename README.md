@@ -8,6 +8,7 @@ cubic Béziers: union, intersection, exclusion and both differences.
 - Intersections are found with stable snap rounding, to be robust in degenerate
   cases such as shared edges. Points can move slightly because of it.
 - Non-zero, even-odd, positive and negative winding, separately for each operand.
+- Can tell which curve of the input each segment of the result comes from.
 - No dependencies. The library needs C++20 to build.
 
 It is at an early stage (0.1), and the API may still change.

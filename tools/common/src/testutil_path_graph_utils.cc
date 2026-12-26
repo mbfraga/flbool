@@ -36,13 +36,13 @@ int add_path_to_graph(const BLPath &path, flbool::RawGraph &outGraph) {
     }
 
     if (epsilon_equals(lastMovePt, to)) {
-      outGraph.add_edge(currentNodeId, lastMoveNodeId, std::move(ctrl));
+      outGraph.add_edge(currentNodeId, lastMoveNodeId, {ctrl, {}});
 
       currentNodeId = lastMoveNodeId;
       lastMoveNodeId = -1;
     } else {
       auto targetNodeId = outGraph.add_node(to);
-      outGraph.add_edge(currentNodeId, targetNodeId, std::move(ctrl));
+      outGraph.add_edge(currentNodeId, targetNodeId, {ctrl, {}});
       currentNodeId = targetNodeId;
     }
   };
@@ -78,7 +78,7 @@ int add_path_to_graph(const BLPath &path, flbool::RawGraph &outGraph) {
             if (currentNodeId != -1 && lastMoveNodeId != -1 &&
                 currentNodeId != lastMoveNodeId) {
               outGraph.add_edge(currentNodeId, lastMoveNodeId,
-                                flbool::CurveCtrl::make_line());
+                                {flbool::CurveCtrl::make_line(), {}});
             }
             currentNodeId = -1;  // Reset current position
             break;

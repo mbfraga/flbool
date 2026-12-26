@@ -8,6 +8,7 @@ add_executable(test_flbool
     path_graph.t.cc
     simple_boolean_ops.t.cc
     single_path.t.cc
+    source_tracking.t.cc
     snap_round_pixels.t.cc
     snap_round_segments.t.cc
     stitching.t.cc

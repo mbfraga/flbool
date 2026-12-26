@@ -6,6 +6,7 @@
 #include "fl_path_graph_cookie_util.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <optional>
 #include <span>
@@ -43,13 +44,18 @@ constexpr double kSameCurveEpsilonPixels = 1e-8;
 struct CurvePiece {
   NodeId mFrom = -1;
   NodeId mTo = -1;
-  Curve mCurve;      ///< The whole original curve, in the direction of the edge
-  TimeRange mRange;  ///< Along `mCurve`
-  int mPathId = -1;  ///< Operand that the curve belongs to
+  Curve mCurve;  ///< The whole original curve, in the direction of the edge
+  SegmentSource mSource;  ///< Of `mCurve`
+  TimeRange mRange;       ///< Along `mCurve`
+  int mPathId = -1;       ///< Operand that the curve belongs to
 };
 
-CurveCtrl partControl(const Curve &curve, const TimeRange &range) {
-  return curve.split_between(range.t0, range.t1).curveControl();
+/// Edge for a part of the original curve of a piece
+EdgeData partOf(const CurvePiece &piece, const TimeRange &range) {
+  const auto &[path, command, t0, t1] = piece.mSource;
+  return {piece.mCurve.split_between(range.t0, range.t1).curveControl(),
+          {path, command, std::lerp(t0, t1, range.t0),
+           std::lerp(t0, t1, range.t1)}};
 }
 
 CurvePiece findPiece(const RawCookieGraph &g,
@@ -60,21 +66,21 @@ CurvePiece findPiece(const RawCookieGraph &g,
   const auto *original = edgeStore.curve_at(cookie);
   const auto range = edgeStore.time_range_at(cookie);
   if (original && range) {
+    const auto &[curve, source] = *original;
     if (cookie.m_reverse) {
       return {from,
               to,
-              original->reversed(),
+              curve.reversed(),
+              {source.m_path, source.m_command, source.m_t1, source.m_t0},
               {1.0 - range->t1, 1.0 - range->t0},
               cookie.m_path_id};
     }
-    return {from, to, *original, *range, cookie.m_path_id};
+    return {from, to, curve, source, *range, cookie.m_path_id};
   }
   FL_ASSERT(false);
-  return {from,
-          to,
-          Curve::make_line(g.nodeById(from).pt(), g.nodeById(to).pt()),
-          {},
-          -1};
+  return {
+      from, to, Curve::make_line(g.nodeById(from).pt(), g.nodeById(to).pt()),
+      {},   {}, -1};
 }
 
 /// Whether both are pieces of the same curve, or of equal ones, and traverse it
@@ -219,9 +225,9 @@ class PieceExtender {
 
 /// Consecutive pieces of a chain that a single curve can replace
 struct Run {
-  const Curve *mCurve;
-  TimeRange mRange;  ///< Along `mCurve`
-  size_t mLast;      ///< Index of the last piece
+  const CurvePiece *mPiece;  ///< The one whose curve replaces them
+  TimeRange mRange;          ///< Along that curve
+  size_t mLast;              ///< Index of the last piece
 };
 
 /// Longest run along the curve of the piece at `index`. Null if that does not
@@ -240,7 +246,7 @@ std::optional<Run> findRunAlong(std::span<const CurvePiece> pieces,
   while (last + 1 < pieces.size() && extender.extend(pieces[last + 1], true)) {
     ++last;
   }
-  return Run{&pieces[index].mCurve, extender.range(), last};
+  return Run{&pieces[index], extender.range(), last};
 }
 
 /// Longest run that starts at `first`, along any of the curves in it
@@ -275,8 +281,7 @@ RawGraph replaceAll(const RawCookieGraph &g, const EdgeStore &edgeStore) {
   result.mEdgeData.reserve(g.mEdges.size());
   for (EdgeId id = 0; g.mayHaveEdge(id); ++id) {
     const auto piece = findPiece(g, id, edgeStore);
-    result.add_edge(piece.mFrom, piece.mTo,
-                    partControl(piece.mCurve, piece.mRange));
+    result.add_edge(piece.mFrom, piece.mTo, partOf(piece, piece.mRange));
   }
   return result;
 }
@@ -309,7 +314,7 @@ RawGraph stitchAll(const RawCookieGraph &g,
       // One at a time, since a stitched loop starts and ends at the same node
       const NodeId from = mapNode(pieces[first].mFrom);
       const NodeId to = mapNode(pieces[run.mLast].mTo);
-      result.add_edge(from, to, partControl(*run.mCurve, run.mRange));
+      result.add_edge(from, to, partOf(*run.mPiece, run.mRange));
       first = run.mLast + 1;
     }
   }

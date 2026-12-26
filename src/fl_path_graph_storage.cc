@@ -8,7 +8,6 @@
 #include <cmath>
 #include <cstddef>
 #include <numeric>
-#include <utility>
 #include <variant>
 
 #include "fl_assert.h"
@@ -24,11 +23,12 @@ namespace priv {
 /// figure if there is one.
 class GraphBuilder : public IPathSink {
  public:
-  explicit GraphBuilder(RawGraph &g) : m_graph(g) {}
+  GraphBuilder(RawGraph &g, int pathIndex)
+      : m_graph(g), m_path_index(pathIndex) {}
 
   void move_to(double x, double y) override {
-    // Only areas are operated on, so open figures are implicitly closed
-    close();
+    close_figure(-1);
+    ++m_command;
     m_last_pt = {x, y};
     m_last_move_pt = m_last_pt;
     m_last_move_node_id = m_graph.add_node(m_last_move_pt);
@@ -59,12 +59,16 @@ class GraphBuilder : public IPathSink {
     m_last_pt = newPt;
   }
 
-  void close() override {
+  void close() override { close_figure(m_command++); }
+
+  /// Only areas are operated on, so open figures are implicitly closed.
+  /// `command` is -1 for those, as no command draws the line.
+  void close_figure(int command) {
     // Connect current position back to last move position
     if (m_current_node_id != -1 && m_last_move_node_id != -1 &&
         m_current_node_id != m_last_move_node_id) {
       m_graph.add_edge(m_current_node_id, m_last_move_node_id,
-                       CurveCtrl::make_line());
+                       {CurveCtrl::make_line(), {m_path_index, command}});
     }
     // Drawing may continue from the start of the figure without a move_to
     m_last_pt = m_last_move_pt;
@@ -72,7 +76,8 @@ class GraphBuilder : public IPathSink {
   }
 
  private:
-  void connect_command(Point from, Point to, CurveCtrl &&ctrl) {
+  void connect_command(Point from, Point to, const CurveCtrl &ctrl) {
+    const EdgeData data{ctrl, {m_path_index, m_command++}};
     if (m_current_node_id == -1) {
       m_last_move_pt = from;
       m_last_move_node_id = m_graph.add_node(from);
@@ -82,19 +87,20 @@ class GraphBuilder : public IPathSink {
     // Exact, as the size of the grid is not known here. Otherwise `close` adds
     // a line, however short it is.
     if (equals(m_last_move_pt, to)) {
-      m_graph.add_edge(m_current_node_id, m_last_move_node_id, std::move(ctrl));
+      m_graph.add_edge(m_current_node_id, m_last_move_node_id, data);
 
       // Keep the start node, the figure may continue and return to it again
       m_current_node_id = m_last_move_node_id;
     } else {
       auto targetNodeId = m_graph.add_node(to);
-      m_graph.add_edge(m_current_node_id, targetNodeId, std::move(ctrl));
+      m_graph.add_edge(m_current_node_id, targetNodeId, data);
       m_current_node_id = targetNodeId;
     }
   }
 
- private:
   RawGraph &m_graph;
+  int m_path_index;
+  int m_command = 0;  ///< Index of the next one
   Point m_last_pt;
   Point m_last_move_pt;
 
@@ -104,14 +110,11 @@ class GraphBuilder : public IPathSink {
 
 }  // namespace priv
 
-RawGraph RawGraph::build_from_source(const IPathSource &source) {
+RawGraph RawGraph::build_from_source(const IPathSource &source, int pathIndex) {
   RawGraph result;
-  {
-    auto builder = priv::GraphBuilder(result);
-    source.stream_to(builder);
-    // The last figure may have been left open
-    builder.close();
-  }
+  priv::GraphBuilder builder(result, pathIndex);
+  source.stream_to(builder);
+  builder.close_figure(-1);
   return result;
 }
 

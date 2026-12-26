@@ -37,6 +37,7 @@ namespace flbool {
 ///   `BooleanOptions::m_remove_slivers`. Within a single path they are kept, so
 ///   one with outlines that almost overlap can come out in many pieces.
 /// - Arcs are not supported. Convert them to cubics first.
+/// - To know which curve a segment comes from, override `IPathSink::source`.
 ///
 /// How it came to be, and ideas for the future, are in docs/background.md.
 

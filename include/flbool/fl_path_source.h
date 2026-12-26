@@ -7,6 +7,22 @@
 
 namespace flbool {
 
+/// Which part of which curve of the input a segment of the result comes from
+struct SegmentSource {
+  /// Index into the paths of the operation. -1 if it is not known.
+  int m_path = -1;
+
+  /// Index of the command that drew the curve. Every call to the sink counts,
+  /// including `move_to` and `close`. The line that closes a figure belongs to
+  /// its `close`, or to nothing (-1) if the figure was left open.
+  int m_command = -1;
+
+  // Part of the curve, in the direction of the result. So `m_t1` is less than
+  // `m_t0` if that is the other way.
+  double m_t0 = 0.0;
+  double m_t1 = 1.0;
+};
+
 /// Defines a path sink, allowing internal algorithms to write to external
 /// paths.
 class IPathSink {
@@ -23,6 +39,14 @@ class IPathSink {
                         double x,
                         double y) = 0;
   virtual void close() = 0;
+
+  /// Called right before each line, quad or cubic of a result, but not before
+  /// `close`, which never adds a line there. Does nothing by default.
+  ///
+  /// The ends of the segment are close to that part of the curve, but not
+  /// exactly on it, as points are rounded. Where outlines almost overlap, one
+  /// segment can replace pieces of several curves, but has only one source.
+  virtual void source(const SegmentSource & /*source*/) {}
 };
 
 /// Defines a path source, allowing external representations to be

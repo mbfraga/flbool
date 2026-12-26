@@ -47,15 +47,15 @@ double distance(Point a, Point b) {
 /// that it came from
 void checkCookie(const EdgeStore &store, const SubSegRef &segment) {
   const auto &cookie = segment.mCookie;
-  const auto *curve = store.curve_at(cookie);
-  REQUIRE(curve);
+  const auto *original = store.curve_at(cookie);
+  REQUIRE(original);
   const auto range = store.time_range_at(cookie);
   REQUIRE(range);
   CHECK(range->t0 < range->t1);
 
   // The simplified curve may be off by the tolerance, everywhere but at the
   // ends
-  const auto part = curve->split_between(range->t0, range->t1);
+  const auto part = original->m_curve.split_between(range->t0, range->t1);
   const auto cubic = part.to_cubic();
   const double maxDistance = kSimplifyTolerance + 1e-9;
   CHECK(distance(cubic.p0(), segment.mSegment.p0() / kPrecision) <=

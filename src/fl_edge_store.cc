@@ -123,7 +123,8 @@ void Level1StoreBuilder::simplify_graph_to_store(int pathId,
       continue;
     }
 
-    const auto &details = graph.edgeDataById(edgeId).mCtrl.m_details;
+    const auto &[ctrl, source] = graph.edgeDataById(edgeId);
+    const auto &details = ctrl.m_details;
     auto fromNode = graph.nodeById(edge.mFrom);
     auto toNode = graph.nodeById(edge.mTo);
     int curveId = int(curves.size());
@@ -131,7 +132,7 @@ void Level1StoreBuilder::simplify_graph_to_store(int pathId,
     if (const auto *quad = std::get_if<Bezier2::Cmds>(&details)) {
       auto c = Bezier2{fromNode.pt(), *quad, toNode.pt()};
       auto bb = c.bounds();
-      curves.push_back(Curve{c});
+      curves.push_back({Curve{c}, source});
       simplified.clear();
 
       auto diagLenSq =
@@ -170,7 +171,7 @@ void Level1StoreBuilder::simplify_graph_to_store(int pathId,
       processSimplified(simplified, curveId);
     } else if (const auto *cubic = std::get_if<Bezier3::Cmds>(&details)) {
       auto c = Bezier3{fromNode.pt(), cubic->m_p0, cubic->m_p1, toNode.pt()};
-      curves.push_back(Curve{c});
+      curves.push_back({Curve{c}, source});
 
       simplified.clear();
       simplify_to_monotonic(c, simplifyTolerance, simplified);
@@ -179,7 +180,7 @@ void Level1StoreBuilder::simplify_graph_to_store(int pathId,
     } else {
       store.add_segment(fromNode.pt(), toNode.pt(),
                         PathCookie{pathId, curveId});
-      curves.push_back(Curve{Segment{fromNode.pt(), toNode.pt()}});
+      curves.push_back({Curve{Segment{fromNode.pt(), toNode.pt()}}, source});
     }
   }
 }
@@ -192,7 +193,7 @@ std::span<const SubSegRef> EdgeStore::lines_at(size_t index) const {
   return std::span(m_lvl2).subspan(interval.start(), interval.size());
 }
 
-const Curve *EdgeStore::curve_at(const PathCookie &cookie) const {
+const OriginalCurve *EdgeStore::curve_at(const PathCookie &cookie) const {
   if (cookie.m_path_id < 0 || size_t(cookie.m_path_id) >= kPathCount) {
     return nullptr;
   }
