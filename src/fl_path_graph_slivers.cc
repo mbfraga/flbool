@@ -217,8 +217,11 @@ bool isSliver(const CookieGraph &g,
 std::vector<EdgeId> findSliverEdges(const CookieGraph &g,
                                     const Limits &limits) {
   auto [sideEdges, sides] = findSides(g);
-  // To find the sides that go back from the end of another one
-  std::ranges::sort(sides, {}, &Side::mFrom);
+  // To find the sides that go back from the end of another one. The first edge
+  // makes the order the same for every sort algorithm.
+  std::ranges::sort(sides, {}, [](const Side &side) {
+    return std::pair(side.mFrom, side.mEdges.front());
+  });
 
   std::vector<EdgeId> edges;
   std::vector<bool> isUsed(sides.size(), false);
