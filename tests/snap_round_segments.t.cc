@@ -13,6 +13,7 @@
 #include "fl_edge_store.h"
 #include "fl_path_graph_storage.h"
 #include "fl_stable_snap_round.h"
+#include "fl_vertex_index.h"
 
 #include <doctest/doctest.h>
 
@@ -89,10 +90,10 @@ std::vector<Segment> roundedSegments(const Figure &a, const Figure &b) {
   Level1StoreBuilder builder(1.0, container, lvl1);
   builder.simplify_graph_to_store(0, RawGraph::build_from_source(a),
                                   opts.m_simplify_tolerance,
-                                  opts.m_split_quad_tolerance);
+                                  opts.m_split_quad_tolerance, VertexIndex());
   builder.simplify_graph_to_store(1, RawGraph::build_from_source(b),
                                   opts.m_simplify_tolerance,
-                                  opts.m_split_quad_tolerance);
+                                  opts.m_split_quad_tolerance, VertexIndex());
   EdgeStore store(std::move(container), std::move(lvl1));
   StableSnapRound::run_partial(store, opts.m_flatten_tolerance);
 

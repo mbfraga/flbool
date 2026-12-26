@@ -27,8 +27,8 @@ namespace priv {
 /// `startT` and `endT` are the times of the quad in the curve it is a part of.
 inline void simplify_quad_to_monotonic(const Bezier2 &c,
                                        std::vector<CoordsWithT> &output,
-                                       double startT = 0.0,
-                                       double endT = 1.0) {
+                                       double startT,
+                                       double endT) {
   // Start, up to one extremum per axis, and end
   std::array<double, 4> splits{0.0};
   size_t count = 1;
@@ -41,7 +41,7 @@ inline void simplify_quad_to_monotonic(const Bezier2 &c,
     }
     const double t = (p0 - p1) / den;
     // A split is only necessary if the extremum is within the curve segment
-    if (t > FL_MIN_TIME_STEP && t < 1.0 - FL_MIN_TIME_STEP) {
+    if (is_inner_time(t)) {
       splits[count++] = t;
     }
   };
@@ -124,22 +124,26 @@ inline void approximate_cubic_to_quads(const Bezier3 &c,
 /// `startT` and `endT` are the times of the quad in the curve it is a part of.
 inline void simplify_to_monotonic(const Bezier2 &input,
                                   std::vector<CoordsWithT> &output,
-                                  double startT = 0.0,
-                                  double endT = 1.0) {
+                                  double startT,
+                                  double endT) {
   output.push_back(CoordsWithT::move_to(input.p0(), startT));
   priv::simplify_quad_to_monotonic(input, output, startT, endT);
 }
 
 /// Appends a MOVE_TO and quads that are monotonic in x and y to `output`.
 ///
+/// `startT` and `endT` are the times of the cubic in the curve it is a part of.
+///
 /// @param[in] tolerance - max distance between cubic and quad approximation,
 ///                        measured at the middle of each quad. The real
 ///                        distance can be up to 19% larger.
 inline void simplify_to_monotonic(const Bezier3 &input,
                                   double tolerance,
-                                  std::vector<CoordsWithT> &output) {
-  output.push_back(CoordsWithT::move_to(input.p0(), 0.0));
-  priv::approximate_cubic_to_quads(input, tolerance, output, 0.0, 1.0);
+                                  std::vector<CoordsWithT> &output,
+                                  double startT,
+                                  double endT) {
+  output.push_back(CoordsWithT::move_to(input.p0(), startT));
+  priv::approximate_cubic_to_quads(input, tolerance, output, startT, endT);
 }
 
 }  // namespace flbool

@@ -28,6 +28,26 @@ constexpr double kMinCosineSq = 0.5;
 
 }  // namespace
 
+double closest_time(const Bezier3 &curve, const Point &pt, double guess) {
+  double t = guess;
+  for (int i = 0; i < kMaxNewtonSteps; ++i) {
+    const auto derivative = curve.derivative_at(t);
+    const double speedSq = length_squared(derivative);
+    if (speedSq == 0.0) {
+      break;
+    }
+    const double next = std::clamp(
+        t + dot_product(pt - curve.value_at(t), derivative) / speedSq, 0.0,
+        1.0);
+    const bool isDone = epsilon_equals(next, t, FL_MIN_TIME_STEP);
+    t = next;
+    if (isDone) {
+      break;
+    }
+  }
+  return t;
+}
+
 CurveFollower::CurveFollower(const Curve &curve, double tolerance)
     : m_curve(curve.to_cubic()) {
   const auto box = curve.bounds();
@@ -41,8 +61,9 @@ std::optional<double> CurveFollower::follow(const Curve &piece,
                                             bool isForward) const {
   const auto cubic = piece.to_cubic();
   // Never move the other way, the piece may be shorter than the tolerance
-  const double end = isForward ? std::max(closest_time(cubic.pn(), t), t)
-                               : std::min(closest_time(cubic.p0(), t), t);
+  const double end = isForward
+                         ? std::max(closest_time(m_curve, cubic.pn(), t), t)
+                         : std::min(closest_time(m_curve, cubic.p0(), t), t);
   const auto [t0, t1] = std::minmax(t, end);
   return is_close(cubic, t0, t1) ? std::optional(end) : std::nullopt;
 }
@@ -53,26 +74,6 @@ bool CurveFollower::is_same_place(double t0, double t1) const {
       std::array{part.p1(), part.p2(), part.pn()}, [&](const Point &pt) {
         return length_squared_between_points(part.p0(), pt) <= m_tolerance_sq;
       });
-}
-
-double CurveFollower::closest_time(const Point &pt, double guess) const {
-  double t = guess;
-  for (int i = 0; i < kMaxNewtonSteps; ++i) {
-    const auto derivative = m_curve.derivative_at(t);
-    const double speedSq = length_squared(derivative);
-    if (speedSq == 0.0) {
-      break;
-    }
-    const double next = std::clamp(
-        t + dot_product(pt - m_curve.value_at(t), derivative) / speedSq, 0.0,
-        1.0);
-    const bool isDone = epsilon_equals(next, t, FL_MIN_TIME_STEP);
-    t = next;
-    if (isDone) {
-      break;
-    }
-  }
-  return t;
 }
 
 bool CurveFollower::is_close(const Bezier3 &piece, double t0, double t1) const {

@@ -16,6 +16,7 @@ add_executable(test_flbool
     snap_round_segments.t.cc
     stitching.t.cc
     edge_sweep_event.t.cc
+    vertex_index.t.cc
 )
 
 target_link_libraries(test_flbool

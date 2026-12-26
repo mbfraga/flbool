@@ -17,6 +17,9 @@ set(CASES_DIR ${CMAKE_CURRENT_SOURCE_DIR}/cases)
 add_test(NAME cases_self_check
          COMMAND flbool_cases --self-check --variants ${CASES_DIR})
 add_test(NAME cases_flbool COMMAND flbool_cases --variants ${CASES_DIR})
+# Notches at the corners of a piece are only MESSY, so they need --strict
+add_test(NAME cases_cut_pieces
+         COMMAND flbool_cases --variants --strict ${CASES_DIR}/cut_pieces.cases)
 add_test(NAME cases_random COMMAND flbool_cases --random 900)
 
 # Fails if a case fails, but the page is written either way

@@ -25,7 +25,7 @@ namespace {
 /// Times where a curve turns back, in order
 struct Turns {
   void add(double t) {
-    if (t > FL_MIN_TIME_STEP && t < 1.0 - FL_MIN_TIME_STEP) {
+    if (is_inner_time(t)) {
       mTimes[mCount++] = t;
     }
   }

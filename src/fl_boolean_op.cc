@@ -25,6 +25,7 @@
 #include "fl_path_graph_slivers.h"
 #include "fl_path_graph_storage.h"
 #include "fl_stable_snap_round.h"
+#include "fl_vertex_index.h"
 
 namespace flbool {
 
@@ -209,6 +210,12 @@ class SweepStatus {
   std::vector<Windings> m_sums;      ///< Of each block of `m_windings`
 };
 
+bool has_curves(const RawGraph &graph) {
+  return std::ranges::any_of(graph.mEdgeData, [](const EdgeData &data) {
+    return !std::holds_alternative<SegmentCmds>(data.mCtrl.m_details);
+  });
+}
+
 }  // namespace
 
 EdgeStore create_edge_store(const RawGraph &a,
@@ -219,10 +226,15 @@ EdgeStore create_edge_store(const RawGraph &a,
   Level1StoreBuilder lvl1(1.0 / opts.m_snap_round_tolerance, container,
                           lvl1_segments);
 
+  // Nothing looks for vertices if there are only lines
+  const bool needsVertices =
+      kSplitCurvesAtVertices && (has_curves(a) || has_curves(b));
+  const auto vertices = needsVertices ? VertexIndex({&a, &b}) : VertexIndex();
+
   lvl1.simplify_graph_to_store(0, a, opts.m_simplify_tolerance,
-                               opts.m_split_quad_tolerance);
+                               opts.m_split_quad_tolerance, vertices);
   lvl1.simplify_graph_to_store(1, b, opts.m_simplify_tolerance,
-                               opts.m_split_quad_tolerance);
+                               opts.m_split_quad_tolerance, vertices);
   return EdgeStore(std::move(container), std::move(lvl1_segments));
 }
 

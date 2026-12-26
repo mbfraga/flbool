@@ -6,6 +6,7 @@
 /// Checks how well pieces of the result are joined, see `plans/stitching.md`.
 /// Whether the result is the right region is up to `boolean_op_winding.t.cc`.
 
+#include "fl_vertex_index.h"
 #include "test_path.h"
 
 #include <doctest/doctest.h>
@@ -483,5 +484,5 @@ TEST_CASE("[stitching] a piece is cut out of its shape without notches") {
       ++notchCount;
     }
   }
-  CHECK(notchCount <= 3);
+  CHECK(notchCount <= (kSplitCurvesAtVertices ? 0 : 3));
 }

@@ -22,6 +22,7 @@
 namespace flbool {
 
 struct RawGraph;
+class VertexIndex;
 
 /// An operation is always between two paths
 inline constexpr size_t kPathCount = 2;
@@ -60,10 +61,12 @@ class Level1StoreBuilder {
       : m_precision(precision), m_origs(origs), m_splits(splits) {}
 
   /// @param[in] pathId - 0 or 1. Only once for each.
+  /// @param[in] vertices - where to split curves that go through them
   void simplify_graph_to_store(int pathId,
                                const RawGraph &graph,
                                double simplifyTolerance,
-                               double splitQuadTolerance);
+                               double splitQuadTolerance,
+                               const VertexIndex &vertices);
 
  private:
   double m_precision;

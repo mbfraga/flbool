@@ -474,8 +474,7 @@ class CornerRefiner {
     if (end.isLine() || end.isEndOfCurve()) {
       return;
     }
-    const double t =
-        CurveFollower(end.curve(), mMaxError).closest_time(corner, end.time());
+    const double t = closest_time(end.curve().to_cubic(), corner, end.time());
     const auto [t0, t1] = end.mEdge->mRange;
     if (end.mIsLast ? t > t0 : t < t1) {
       end.time() = t;

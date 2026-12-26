@@ -10,14 +10,17 @@
 #include <cstddef>
 #include <optional>
 #include <span>
+#include <type_traits>
 #include <utility>
 #include <variant>
 #include <vector>
 
 #include "fl_assert.h"
+#include "fl_boolean_op_priv.h"
 #include "fl_path_flatten.h"
 #include "fl_path_graph_storage.h"
 #include "fl_path_simplify.h"
+#include "fl_vertex_index.h"
 
 namespace flbool {
 
@@ -26,6 +29,40 @@ namespace priv {
 /// Prevents running out of memory for huge quads. Every piece can still be
 /// flattened into `FL_MAX_FLATTEN_STEPS` lines.
 static constexpr int kMaxQuadSplits = 1024;
+
+/// How far a vertex can be from a curve that is split at it, in pixels. Has to
+/// allow for vertices that were rounded to a few digits. If it is too large,
+/// the splits move curves that are only close to each other.
+static constexpr double kMaxVertexDistance = 0.1;
+
+/// Calls `f(part, t0, t1)` for the parts of a curve between splits. They start
+/// and end at the vertices, so that both round to the same pixel.
+template <typename BezierT, typename F>
+static void for_each_part(const BezierT &curve,
+                          std::span<const VertexIndex::Split> splits,
+                          F &&f) {
+  if (splits.empty()) {
+    f(curve, 0.0, 1.0);
+    return;
+  }
+
+  double t0 = 0.0;
+  Point from = curve.p0();
+  auto addPart = [&](double t1, Point to) {
+    const auto part = curve.split_between(t0, t1);
+    if constexpr (std::is_same_v<BezierT, Bezier3>) {
+      f(BezierT{from, part.p1(), part.p2(), to}, t0, t1);
+    } else {
+      f(BezierT{from, part.p1(), to}, t0, t1);
+    }
+    t0 = t1;
+    from = to;
+  };
+  for (const auto &[t, vertex] : splits) {
+    addPart(t, vertex);
+  }
+  addPart(1.0, curve.pn());
+}
 
 /// Adds segments along with the pixels of their endpoints.
 ///
@@ -70,7 +107,8 @@ struct SplitStore {
 void Level1StoreBuilder::simplify_graph_to_store(int pathId,
                                                  const RawGraph &graph,
                                                  double simplifyTolerance,
-                                                 double splitQuadTolerance) {
+                                                 double splitQuadTolerance,
+                                                 const VertexIndex &vertices) {
   if (pathId < 0 || size_t(pathId) >= kPathCount) {
     FL_ASSERT(false);
     return;
@@ -117,71 +155,64 @@ void Level1StoreBuilder::simplify_graph_to_store(int pathId,
   std::vector<CoordsWithT> simplified;
   simplified.reserve(16);
 
-  for (size_t edgeId = 0; edgeId < graph.mEdges.size(); ++edgeId) {
-    const auto &edge = graph.edgeById(edgeId);
-    if (!edge) {
+  std::vector<VertexIndex::Split> splits;
+
+  // `startT` and `endT` are the times of `c` in the original quad
+  auto simplifyQuad = [&](Bezier2 c, double startT, double endT) {
+    const auto bb = c.bounds();
+    const auto diagLenSq =
+        length_squared_between_points(bb.top_left(), bb.bottom_right());
+    if (diagLenSq < splitTolSq) {
+      simplify_to_monotonic(c, simplified, startT, endT);
+      return;
+    }
+
+    // Clamp before the cast, huge quads do not fit in an int
+    const double pieces = std::ceil(std::sqrt(diagLenSq) / splitQuadTolerance);
+    const int count = pieces < priv::kMaxQuadSplits
+                          ? std::max(static_cast<int>(pieces), 2)
+                          : priv::kMaxQuadSplits;
+
+    // Split what is left every time, instead of the original quad, so that the
+    // end of a piece is exactly the start of the next
+    double t0 = 0.0;
+    for (int i = 1; i < count; ++i) {
+      const double t1 = double(i) / count;
+      const auto [piece, rest] = c.split_at((t1 - t0) / (1.0 - t0));
+      simplify_to_monotonic(piece, simplified, std::lerp(startT, endT, t0),
+                            std::lerp(startT, endT, t1));
+      t0 = t1;
+      c = rest;
+    }
+    simplify_to_monotonic(c, simplified, std::lerp(startT, endT, t0), endT);
+  };
+
+  for (EdgeId edgeId = 0; graph.mayHaveEdge(edgeId); ++edgeId) {
+    if (!graph.edgeById(edgeId)) {
       continue;
     }
 
-    const auto &[ctrl, source] = graph.edgeDataById(edgeId);
-    const auto &details = ctrl.m_details;
-    auto fromNode = graph.nodeById(edge.mFrom);
-    auto toNode = graph.nodeById(edge.mTo);
-    int curveId = int(curves.size());
+    const auto curve = curve_of(graph, edgeId);
+    const int curveId = int(curves.size());
+    curves.push_back({curve, graph.edgeDataById(edgeId).mSource});
 
-    if (const auto *quad = std::get_if<Bezier2::Cmds>(&details)) {
-      auto c = Bezier2{fromNode.pt(), *quad, toNode.pt()};
-      auto bb = c.bounds();
-      curves.push_back({Curve{c}, source});
-      simplified.clear();
-
-      auto diagLenSq =
-          length_squared_between_points(bb.top_left(), bb.bottom_right());
-
-      if (diagLenSq >= splitTolSq) {
-        // Clamp before the cast, huge quads do not fit in an int
-        const double splits =
-            std::ceil(std::sqrt(diagLenSq) / splitQuadTolerance);
-        const int splitNum = splits < priv::kMaxQuadSplits
-                                 ? std::max(static_cast<int>(splits), 2)
-                                 : priv::kMaxQuadSplits;
-
-        // Split what is left every time, instead of the original quad, so
-        // that the end of a piece is exactly the start of the next
-        double t0 = 0.0;
-        for (int i = 0; i < splitNum; i++) {
-          const double tn = double(i + 1) / splitNum;
-          if (tn >= 1.0) {
-            simplify_to_monotonic(c, simplified, t0, tn);
-            break;
-          }
-
-          auto locTn = (tn - t0) / (1.0 - t0);
-
-          auto [c1, c2] = c.split_at(locTn);
-          simplify_to_monotonic(c1, simplified, t0, tn);
-
-          t0 = tn;
-          c = c2;
-        }
-      } else {
-        simplify_to_monotonic(c, simplified);
-      }
-
-      processSimplified(simplified, curveId);
-    } else if (const auto *cubic = std::get_if<Bezier3::Cmds>(&details)) {
-      auto c = Bezier3{fromNode.pt(), cubic->m_p0, cubic->m_p1, toNode.pt()};
-      curves.push_back({Curve{c}, source});
-
-      simplified.clear();
-      simplify_to_monotonic(c, simplifyTolerance, simplified);
-
-      processSimplified(simplified, curveId);
-    } else {
-      store.add_segment(fromNode.pt(), toNode.pt(),
-                        PathCookie{pathId, curveId});
-      curves.push_back({Curve{Segment{fromNode.pt(), toNode.pt()}}, source});
+    if (const auto *line = std::get_if<Bezier1>(&curve.data())) {
+      store.add_segment(line->p0(), line->pn(), PathCookie{pathId, curveId});
+      continue;
     }
+
+    vertices.find_on(curve.to_cubic(), priv::kMaxVertexDistance / m_precision,
+                     splits);
+    simplified.clear();
+    if (const auto *quad = std::get_if<Bezier2>(&curve.data())) {
+      priv::for_each_part(*quad, splits, simplifyQuad);
+    } else if (const auto *cubic = std::get_if<Bezier3>(&curve.data())) {
+      priv::for_each_part(
+          *cubic, splits, [&](const Bezier3 &part, double t0, double t1) {
+            simplify_to_monotonic(part, simplifyTolerance, simplified, t0, t1);
+          });
+    }
+    processSimplified(simplified, curveId);
   }
 }
 

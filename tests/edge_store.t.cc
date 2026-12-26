@@ -5,6 +5,7 @@
 
 #include "fl_edge_store.h"
 #include "fl_path_graph_storage.h"
+#include "fl_vertex_index.h"
 #include "test_path.h"
 
 #include <doctest/doctest.h>
@@ -32,7 +33,8 @@ EdgeStore makeStore(std::initializer_list<TestPath> paths) {
   int id = 0;
   for (const auto &path : paths) {
     builder.simplify_graph_to_store(id++, RawGraph::build_from_source(path),
-                                    kSimplifyTolerance, kSplitQuadTolerance);
+                                    kSimplifyTolerance, kSplitQuadTolerance,
+                                    VertexIndex());
   }
   EdgeStore store(std::move(container), std::move(segments));
   store.sort_and_prune_pixels();

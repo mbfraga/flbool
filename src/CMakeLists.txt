@@ -14,6 +14,7 @@ set(FLBOOL_SOURCES
     fl_path_graph_slivers.cc
     fl_queries.cc
     fl_stable_snap_round.cc
+    fl_vertex_index.cc
 )
 
 set (FLBOOL_PRIVATE_HEADERS
@@ -38,6 +39,7 @@ set (FLBOOL_PRIVATE_HEADERS
     fl_path_simplify.h
     fl_snap_round_pixels.h
     fl_stable_snap_round.h
+    fl_vertex_index.h
 )
 
 set (FLBOOL_PUBLIC_HEADERS
