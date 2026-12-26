@@ -241,8 +241,12 @@ intersect_segment_with_pixel(const Point &p0, const Point &p1, const Point &p) {
       }
       tmin = std::max(tmin, ta);
       tmax = std::min(tmax, tb);
-      if (tmin > tmax + 1e-9)
+      // No tolerance: times are relative to the length, so for long segments
+      // even a tiny one is more than `kPixelShift`. A segment that ends on the
+      // border of a pixel would also visit the one next to it.
+      if (tmin > tmax) {
         return {};
+      }
     }
   }
 
@@ -320,8 +324,8 @@ class PixelIndex {
       return;
     }
 
-    // Has to be larger than what `intersect_segment_with_pixel` tolerates,
-    // which is relative to the length
+    // Has to be larger than the rounding errors of
+    // `intersect_segment_with_pixel`, which are relative to the length
     const Rect exact = seg.bounds();
     const double reach =
         kPixelReach + 0.01 + 1e-8 * (exact.width() + exact.height());
@@ -519,9 +523,8 @@ static void process_segment(const Segment &urSeg,
   splits.clear();
   pins.clear();
 
-  // 1. Find magnets and pins. The intersection tolerates errors that are
-  // relative to the length, so it also accepts pixels a bit past the ends of
-  // long segments. Pins may be there, but magnets have to be within reach
+  // 1. Find magnets and pins. The intersection has rounding errors that are
+  // relative to the length, so magnets also have to be within reach
   const auto bb = urSeg.bounds().adjusted(-kPixelReach, -kPixelReach,
                                           kPixelReach, kPixelReach);
   pixels.visit_near(urSeg, [&](const PixelIndex::Pixel &pixel) {

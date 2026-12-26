@@ -2,6 +2,7 @@
 add_library(boolcases STATIC
     boolcases.h
     format.cc
+    random.cc
     report.cc
     runner.cc
     verify.cc
@@ -16,6 +17,7 @@ set(CASES_DIR ${CMAKE_CURRENT_SOURCE_DIR}/cases)
 add_test(NAME cases_self_check
          COMMAND flbool_cases --self-check --variants ${CASES_DIR})
 add_test(NAME cases_flbool COMMAND flbool_cases --variants ${CASES_DIR})
+add_test(NAME cases_random COMMAND flbool_cases --random 900)
 
 # Fails if a case fails, but the page is written either way
 set(REPORT_FILE ${PROJECT_BINARY_DIR}/report.html)

@@ -1,0 +1,45 @@
+# Vertices exactly on the border between two pixels of the snap rounding grid,
+# which is 0.01 by default, and a vertex of the other operand in the next pixel.
+# Any coordinate with three decimals that ends in 5 may be on a border.
+#
+# If a segment that ends on a border also visits the pixel on the other side of
+# it, then rounded segments may cross each other.
+
+case border-triangles
+about The operands are almost equal, but this was once wrong by 8 units
+a M90 60 L0 18.125 L30 60 Z
+b M90.4 60 L0 18.124 L30 60 Z
+fill a evenodd
+fill b evenodd
+
+case border-self-crossing
+a M30 96 L19.255 10.135 L80 70 L30 30 Z
+b M30 96 L19.254 10.136 L80 70 L30 30 Z
+
+case border-curve
+a M98 53.285 C10 98 40 100 90 70 L94 99 Z
+b M98 53.279 C10 98 40 100 90 70 L90 99 Z
+
+case border-open-result
+about b-a once had a figure that did not end where it starts
+a M28 83 L79 28 L22.619 19.0341 Z
+b M28 83 L79 28 L22.62 19.035 Z
+
+case border-quads
+a M10 10 Q50 90 90 10.005 L20.005 80.005 Z
+b M10 10 Q50 90 90 10.004 L20.004 80.004 Z
+
+case border-negative
+a M-10.005 -10.005 L-90.005 -20.005 L-40.005 -80.005 Z
+b M-10.006 -10.006 L-90.006 -20.006 L-40.006 -80.006 Z
+
+case border-coarse
+about For subjects that scale their grid with the tolerance: the borders are elsewhere for a tolerance that is ten times larger
+a M900 600 L0 181.25 L300 600 Z
+b M904 600 L0 181.24 L300 600 Z
+tolerance 1
+
+case border-short-edges
+about Edges of a few pixels, mixed with long ones
+a M20.005 20.005 L20.035 20.015 L80.005 30.005 L80.015 30.035 L50.005 80.005 Z
+b M20.004 20.004 L20.034 20.014 L80.004 30.004 L80.014 30.034 L50.004 80.004 Z

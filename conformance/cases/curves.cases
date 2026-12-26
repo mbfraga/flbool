@@ -129,3 +129,108 @@ case mixed-segments
 about Lines, quads and cubics in one figure
 a M0 50 L40 50 Q60 0 80 50 C100 80 120 20 140 50 L140 100 L0 100 Z
 b M30 35 L120 35 L120 65 L30 65 Z
+
+case cubics-cross-nine-times
+about As often as two cubics can cross
+a M0 9.5 C33 249.5 66 -150.5 99 89.5 L99 120 L0 120 Z
+b M9.5 0 C249.5 33 -150.5 66 89.5 99 L120 99 L120 0 Z
+
+case parabola-touches-line
+about The line touches the curve at t = 0.5, where it has no vertex
+a M0 0 Q50 100 100 0 Z
+b M0 50 L100 50 L100 75 L0 75 Z
+area union 5833.3333
+area intersection 0
+area xor 5833.3333
+area a-b 3333.3333
+area b-a 2500
+
+case circles-tangent-inside
+about They touch in a point that is a vertex of both
+a M150 100 C150 127.6142375 127.6142375 150 100 150 C72.3857625 150 50 127.6142375 50 100 C50 72.3857625 72.3857625 50 100 50 C127.6142375 50 150 72.3857625 150 100 Z
+b M150 100 C150 113.8071187 138.8071187 125 125 125 C111.1928813 125 100 113.8071187 100 100 C100 86.1928813 111.1928813 75 125 75 C138.8071187 75 150 86.1928813 150 100 Z
+area union 7853.9816
+area intersection 1963.4954
+area xor 5890.4862
+area a-b 5890.4862
+area b-a 0
+
+case teardrop
+about A closed figure that is a single cubic
+a M50 0 C150 100 -50 100 50 0 Z
+b M0 30 L100 30 L100 50 L0 50 Z
+
+case curves-that-are-lines
+about A square of quads and cubics that are all straight
+a M0 0 Q25 0 50 0 C50 10 50 40 50 50 Q10 50 0 50 C0 30 0 20 0 0 Z
+b M25 25 L75 25 L75 75 L25 75 Z
+area union 4375
+area intersection 625
+area xor 3750
+area a-b 1875
+area b-a 1875
+
+case controls-at-ends
+about Control points that are equal to an endpoint, so there is no tangent there
+a M0 0 C0 0 100 0 100 100 C100 100 0 100 0 0 Z
+b M0 50 Q0 50 100 50 L100 80 C100 80 0 80 0 80 Z
+
+case almost-cusp
+about The curve turns around within a fraction of a unit
+a M0 0 C100 100 1 100 100 0 Z
+b M30 70 L70 70 L70 100 L30 100 Z
+
+case quad-doubles-back
+about The control point is on the line of its edge, but past the end, so the curve turns around
+a M10 10 Q90 10 50 10 L50 60 L10 60 Z
+b M30 0 L80 0 L80 40 L30 40 Z
+area union 3400
+area intersection 600
+area xor 2800
+area a-b 1400
+area b-a 1400
+
+case quad-doubles-back-diagonal
+about As above, on a diagonal
+a M60 80 Q20 100 100 60 L100 100 L60 100 Z
+b M40 70 L80 70 L80 110 L40 110 Z
+area union 2300
+area intersection 500
+area xor 1800
+area a-b 700
+area b-a 1100
+
+case cubic-doubles-back-twice
+about Past both ends of its edge
+a M20 20 C140 20 -40 20 80 20 L80 70 L20 70 Z
+b M0 0 L50 0 L50 40 L0 40 Z
+area union 4400
+area intersection 600
+area xor 3800
+area a-b 2400
+area b-a 1400
+
+case shared-part-of-cubic
+about The curve of b is the part of that of a from t = 0.2 to 0.7. They are on opposite sides
+a M0 0 C20 90 80 90 100 0 Z
+b M16.16 43.2 C32.56 70.2 54.96 74.7 73.36 56.7 L73.36 100 L16.16 100 Z
+area union 7061.36
+area intersection 0
+area xor 7061.36
+area a-b 4860
+area b-a 2201.36
+
+case shared-part-of-cubic-inside
+about As above, but b is inside of a, and its curve runs the other way
+a M0 0 C20 90 80 90 100 0 Z
+b M73.36 56.7 C54.96 74.7 32.56 70.2 16.16 43.2 L16.16 10 L73.36 10 Z
+area union 4860
+area intersection 2946.64
+area xor 1913.36
+area a-b 1913.36
+area b-a 0
+
+case shared-parts-overlap
+about Both have a part of the same cubic, which overlap from t = 0.5 to 0.6
+a M0 0 C12 54 38.4 75.6 61.92 64.8 L50 0 Z
+b M50 67.5 C70 67.5 90 45 100 0 L50 0 Z

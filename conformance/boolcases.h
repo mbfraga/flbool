@@ -9,6 +9,7 @@
 #pragma once
 
 #include <array>
+#include <cstdint>
 #include <functional>
 #include <istream>
 #include <map>
@@ -74,20 +75,27 @@ std::string to_string(const Case &c);
 /// swapped operands, one operand reversed, rotated, scaled and offset.
 std::vector<Case> with_variants(const Case &c);
 
+// random.cc
+
+/// The same for the same arguments, on every platform
+std::vector<Case> random_cases(uint64_t seed, int count);
+
 // verify.cc
 
 struct Issue {
   enum struct Kind {
     Wrong,  ///< A point is on the wrong side, and not because of tolerance
+    Open,   ///< A figure of the result does not end where it starts
     Messy,  ///< The region is right, but there are edges where it has none
   };
   Kind kind;
   Pt at;
-  double distance = 0;  ///< To the closest edge that could have excused it
+  /// To the closest edge that could have excused it. For Open, to the start.
+  double distance = 0;
   bool expected_inside = false;  ///< Only for Wrong
 };
 
-/// Worst issue of `result`, if any. Wrong takes precedence over Messy.
+/// Worst issue of `result`, if any. The first kinds take precedence.
 std::optional<Issue> verify(const Case &c,
                             Op op,
                             const Path &result,

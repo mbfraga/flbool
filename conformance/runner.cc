@@ -6,6 +6,7 @@
 #include "boolcases.h"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <csignal>
 #include <cstdio>
@@ -167,6 +168,11 @@ std::string describe(const Issue &issue) {
         "where the outline should be",
         issue.at.x, issue.at.y, issue.distance);
   }
+  if (issue.kind == Issue::Kind::Open) {
+    return std::format(
+        "OPEN    a figure ends at ({:.6g}, {:.6g}), {:.3g} from its start",
+        issue.at.x, issue.at.y, issue.distance);
+  }
   return std::format(
       "WRONG   ({:.6g}, {:.6g}) should be {}side; the closest "
       "input edge is {:.3g} away",
@@ -181,6 +187,8 @@ struct Options {
   std::string html_file;
   std::string write_file;
   std::string check_file;
+  int random_count = 0;
+  uint64_t seed = 1;
   bool variants = false;
   bool strict = false;
   bool self_check = false;
@@ -188,9 +196,11 @@ struct Options {
 };
 
 constexpr std::string_view kUsage =
-    R"(Usage: {} [options] <case file or directory>...
+    R"(Usage: {} [options] [<case file or directory>...]
 
   --filter TEXT    Only cases whose name contains TEXT
+  --random COUNT   Also run COUNT random cases. No case files are needed then
+  --seed N         Get other random cases, 1 by default
   --variants       Also run swapped, reversed, rotated, scaled, offset versions
   --strict         Also fail because of stray edges in otherwise right results
   --svg DIR        Draw every failure to DIR
@@ -200,6 +210,17 @@ constexpr std::string_view kUsage =
   --export         Print the selected cases, and exit
   --self-check     Check the areas stated in the cases, and exit
 )";
+
+template <typename T>
+T parse_integer(const std::string &text, T min) {
+  T value{};
+  const char *end = text.data() + text.size();
+  const auto [last, error] = std::from_chars(text.data(), end, value);
+  if (error != std::errc{} || last != end || value < min) {
+    throw std::runtime_error(std::format("invalid number '{}'", text));
+  }
+  return value;
+}
 
 Options parse_options(int argc, char **argv) {
   Options out;
@@ -213,6 +234,10 @@ Options parse_options(int argc, char **argv) {
     };
     if (arg == "--filter") {
       out.filter = value();
+    } else if (arg == "--random") {
+      out.random_count = parse_integer<int>(value(), 1);
+    } else if (arg == "--seed") {
+      out.seed = parse_integer<uint64_t>(value(), 0);
     } else if (arg == "--variants") {
       out.variants = true;
     } else if (arg == "--strict") {
@@ -235,7 +260,7 @@ Options parse_options(int argc, char **argv) {
       out.inputs.push_back(arg);
     }
   }
-  if (out.inputs.empty()) {
+  if (out.inputs.empty() && out.random_count == 0) {
     throw std::runtime_error("no case files given");
   }
   return out;
@@ -258,20 +283,28 @@ std::vector<Case> load_cases(const Options &options) {
 
   std::vector<Case> out;
   std::map<std::string, std::string> names;
+  auto add = [&](const Case &c) {
+    if (const auto [it, added] = names.emplace(c.name, c.file); !added) {
+      throw std::runtime_error(std::format("case {} is in both {} and {}",
+                                           c.name, it->second, c.file));
+    }
+    const auto all = options.variants ? with_variants(c) : std::vector{c};
+    std::ranges::copy_if(all, std::back_inserter(out), [&](const Case &v) {
+      return v.name.find(options.filter) != std::string::npos;
+    });
+  };
   for (const auto &file : files) {
     std::ifstream in(file);
     if (!in) {
       throw std::runtime_error(std::format("cannot read {}", file.string()));
     }
     for (const auto &c : parse_cases(in, file.filename().string())) {
-      if (const auto [it, added] = names.emplace(c.name, c.file); !added) {
-        throw std::runtime_error(std::format("case {} is in both {} and {}",
-                                             c.name, it->second, c.file));
-      }
-      const auto all = options.variants ? with_variants(c) : std::vector{c};
-      std::ranges::copy_if(all, std::back_inserter(out), [&](const Case &v) {
-        return v.name.find(options.filter) != std::string::npos;
-      });
+      add(c);
+    }
+  }
+  if (options.random_count > 0) {
+    for (const auto &c : random_cases(options.seed, options.random_count)) {
+      add(c);
     }
   }
   if (out.empty()) {
@@ -388,7 +421,7 @@ int judge(const std::vector<Case> &cases,
               {.op = op, .status = ReportStatus::Clean, .path = *outcome.path});
           continue;
         }
-        ++(issue->kind == Issue::Kind::Wrong ? tally.wrong : tally.messy);
+        ++(issue->kind == Issue::Kind::Messy ? tally.messy : tally.wrong);
         message = describe(*issue);
       }
 
@@ -400,9 +433,9 @@ int judge(const std::vector<Case> &cases,
         svg << to_svg(c, outcome.path.value_or(Path{}), fill, issue);
       }
       const auto status = !issue ? ReportStatus::Error
-                          : issue->kind == Issue::Kind::Wrong
-                              ? ReportStatus::Wrong
-                              : ReportStatus::Messy;
+                          : issue->kind == Issue::Kind::Messy
+                              ? ReportStatus::Messy
+                              : ReportStatus::Wrong;
       report_row.results.push_back({.op = op,
                                     .status = status,
                                     .path = outcome.path.value_or(Path{}),

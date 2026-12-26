@@ -104,3 +104,83 @@ area intersection 1250
 area xor 5000
 area a-b 3750
 area b-a 1250
+
+case checkerboard
+about Each square touches four others of its operand at its corners
+a M0 0 L20 0 L20 20 L0 20 Z M40 0 L60 0 L60 20 L40 20 Z M80 0 L100 0 L100 20 L80 20 Z M20 20 L40 20 L40 40 L20 40 Z M60 20 L80 20 L80 40 L60 40 Z M0 40 L20 40 L20 60 L0 60 Z M40 40 L60 40 L60 60 L40 60 Z M80 40 L100 40 L100 60 L80 60 Z M20 60 L40 60 L40 80 L20 80 Z M60 60 L80 60 L80 80 L60 80 Z M0 80 L20 80 L20 100 L0 100 Z M40 80 L60 80 L60 100 L40 100 Z M80 80 L100 80 L100 100 L80 100 Z
+b M20 0 L40 0 L40 20 L20 20 Z M60 0 L80 0 L80 20 L60 20 Z M0 20 L20 20 L20 40 L0 40 Z M40 20 L60 20 L60 40 L40 40 Z M80 20 L100 20 L100 40 L80 40 Z M20 40 L40 40 L40 60 L20 60 Z M60 40 L80 40 L80 60 L60 60 Z M0 60 L20 60 L20 80 L0 80 Z M40 60 L60 60 L60 80 L40 80 Z M80 60 L100 60 L100 80 L80 80 Z M20 80 L40 80 L40 100 L20 100 Z M60 80 L80 80 L80 100 L60 100 Z
+area union 10000
+area intersection 0
+area xor 10000
+area a-b 5200
+area b-a 4800
+
+case bricks
+about T-junctions everywhere, and no gap in the union
+a M0 0 L40 0 L40 15 L0 15 Z M80 0 L100 0 L100 15 L80 15 Z M0 15 L20 15 L20 30 L0 30 Z M60 15 L100 15 L100 30 L60 30 Z M40 30 L80 30 L80 45 L40 45 Z M20 45 L60 45 L60 60 L20 60 Z
+b M40 0 L80 0 L80 15 L40 15 Z M20 15 L60 15 L60 30 L20 30 Z M0 30 L40 30 L40 45 L0 45 Z M80 30 L100 30 L100 45 L80 45 Z M0 45 L20 45 L20 60 L0 60 Z M60 45 L100 45 L100 60 L60 60 Z
+area union 6000
+area intersection 0
+area xor 6000
+area a-b 3000
+area b-a 3000
+
+case pie
+about Fourteen slices around a point, taken in turns
+a M50 50 L100 50 L95.0484434 71.694187 Z M50 50 L81.1744901 89.0915741 L61.1260467 98.7463956 Z M50 50 L38.8739533 98.7463956 L18.8255099 89.0915741 Z M50 50 L4.9515566 71.694187 L0 50 Z M50 50 L4.9515566 28.305813 L18.8255099 10.9084259 Z M50 50 L38.8739533 1.2536044 L61.1260467 1.2536044 Z M50 50 L81.1744901 10.9084259 L95.0484434 28.305813 Z
+b M50 50 L95.0484434 71.694187 L81.1744901 89.0915741 Z M50 50 L61.1260467 98.7463956 L38.8739533 98.7463956 Z M50 50 L18.8255099 89.0915741 L4.9515566 71.694187 Z M50 50 L0 50 L4.9515566 28.305813 Z M50 50 L18.8255099 10.9084259 L38.8739533 1.2536044 Z M50 50 L61.1260467 1.2536044 L81.1744901 10.9084259 Z M50 50 L95.0484434 28.305813 L100 50 Z
+area union 7592.9654
+area intersection 0
+area xor 7592.9654
+area a-b 3796.4827
+area b-a 3796.4827
+
+case hole-touches-outline
+about A corner of the hole is on the edge around it
+a M0 0 L100 0 L100 100 L0 100 Z M50 0 L20 50 L50 80 L80 50 Z
+b M40 -10 L60 -10 L60 10 L40 10 Z
+area union 7860
+area intersection 140
+area xor 7720
+area a-b 7460
+area b-a 260
+
+case holes-share-corner
+about Two holes that meet at a point, which b covers
+a M0 0 L100 0 L100 100 L0 100 Z M20 20 L20 50 L50 50 L50 20 Z M50 50 L50 80 L80 80 L80 50 Z
+b M40 40 L60 40 L60 60 L40 60 Z
+area union 8400
+area intersection 200
+area xor 8200
+area a-b 8000
+area b-a 200
+
+case shared-edge-other-vertices
+about The same diagonal edge, but divided at other points
+a M0 0 L10 20 L40 80 L50 100 L0 100 Z
+b M0 0 L100 0 L100 100 L50 100 L30 60 L20 40 Z
+area union 10000
+area intersection 0
+area xor 10000
+area a-b 2500
+area b-a 7500
+
+case shared-curve
+about One is what the other leaves of a rectangle
+a M0 0 Q50 100 100 0 Z
+b M0 0 Q50 100 100 0 L100 80 L0 80 Z
+area union 8000
+area intersection 0
+area xor 8000
+area a-b 3333.3333
+area b-a 4666.6667
+
+case shared-part-of-curve
+about The curve of b is the middle half of that of a
+a M0 0 Q50 100 100 0 Z
+b M25 37.5 Q50 62.5 75 37.5 L75 80 L25 80 Z
+area union 5041.6667
+area intersection 0
+area xor 5041.6667
+area a-b 3333.3333
+area b-a 1708.3333

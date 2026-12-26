@@ -74,3 +74,33 @@ area intersection 0
 area xor 6800
 area a-b 6400
 area b-a 400
+
+case lattice
+about Five bars each way: sixteen holes in the union, and 25 separate pieces in the intersection
+a M10 0 L20 0 L20 110 L10 110 Z M30 0 L40 0 L40 110 L30 110 Z M50 0 L60 0 L60 110 L50 110 Z M70 0 L80 0 L80 110 L70 110 Z M90 0 L100 0 L100 110 L90 110 Z
+b M0 10 L110 10 L110 20 L0 20 Z M0 30 L110 30 L110 40 L0 40 Z M0 50 L110 50 L110 60 L0 60 Z M0 70 L110 70 L110 80 L0 80 Z M0 90 L110 90 L110 100 L0 100 Z
+area union 8500
+area intersection 2500
+area xor 6000
+area a-b 3000
+area b-a 3000
+
+case combs-interleaved
+about The teeth of one are between those of the other, without touching
+a M0 0 L100 0 L100 10 L90 10 L90 80 L80 80 L80 10 L60 10 L60 80 L50 80 L50 10 L30 10 L30 80 L20 80 L20 10 L0 10 Z
+b M0 100 L0 90 L5 90 L5 20 L15 20 L15 90 L35 90 L35 20 L45 20 L45 90 L65 90 L65 20 L75 20 L75 90 L100 90 L100 100 Z
+area union 6200
+area intersection 0
+area xor 6200
+area a-b 3100
+area b-a 3100
+
+case rings-nested
+about Rings within rings, none of them touching
+a M0 0 L100 0 L100 100 L0 100 Z M10 10 L10 90 L90 90 L90 10 Z M30 30 L70 30 L70 70 L30 70 Z M40 40 L40 60 L60 60 L60 40 Z
+b M15 15 L85 15 L85 85 L15 85 Z M25 25 L25 75 L75 75 L75 25 Z M45 45 L55 45 L55 55 L45 55 Z
+area union 7300
+area intersection 0
+area xor 7300
+area a-b 4800
+area b-a 2500

@@ -96,3 +96,53 @@ area intersection 850
 area xor 3200
 area a-b 1550
 area b-a 1650
+
+case keyhole
+about The hole is connected to the outline by an edge that runs both ways
+a M0 0 L100 0 L100 100 L0 100 L0 50 L20 50 L20 80 L80 80 L80 20 L20 20 L20 50 L0 50 Z
+b M-10 40 L50 40 L50 60 L-10 60 Z
+area union 7200
+area intersection 400
+area xor 6800
+area a-b 6000
+area b-a 800
+
+case bridge
+about Two squares, connected by an edge that runs both ways across b
+a M0 0 L40 0 L40 20 L60 20 L60 0 L100 0 L100 40 L60 40 L60 20 L40 20 L40 40 L0 40 Z
+b M45 10 L55 10 L55 30 L45 30 Z
+area union 3400
+area intersection 0
+area xor 3400
+area a-b 3200
+area b-a 200
+
+case curve-has-no-area
+about A cubic that goes out, and back over itself
+a M0 0 C40 60 60 60 100 0 C60 60 40 60 0 0 Z
+b M20 10 L80 10 L80 60 L20 60 Z
+area union 3000
+area intersection 0
+area xor 3000
+area a-b 0
+area b-a 3000
+
+case collinear-points
+about Extra points on straight edges, also where the other operand crosses
+a M0 0 L10 0 L25 0 L50 0 L50 25 L50 40 L50 50 L25 50 L0 50 L0 1 Z
+b M25 25 L75 25 L75 75 L25 75 Z
+area union 4375
+area intersection 625
+area xor 3750
+area a-b 1875
+area b-a 1875
+
+case figures-of-no-area-only
+about Neither operand has any area
+a M0 0 L100 100 Z M20 20 L80 20 L50 20 Z
+b M0 100 L100 0 Z M50 0 L50 100
+area union 0
+area intersection 0
+area xor 0
+area a-b 0
+area b-a 0

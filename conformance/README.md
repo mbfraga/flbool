@@ -12,10 +12,12 @@ operator says so, given whether it is in `a` and in `b`. That follows from the
 input, so a case needs no hand-made expected output.
 
 The checker sweeps over all edges of the inputs and the result, which splits the
-plane into trapezoids that are fully in or out of each. Two things can be found:
+plane into trapezoids that are fully in or out of each. Three things can be found:
 
 - **WRONG**: a point is on the wrong side, and is further than `tolerance` from
   every input edge.
+- **OPEN**: a figure of the result does not end where it starts, and has no `Z`. It
+  would be closed when filling, but some part of it is missing. Counts as wrong.
 - **MESSY**: the region is right, but the result has an edge further than
   `tolerance` from the outline of the true region: a seam between shapes that
   should have merged, a spur, or a leftover sliver. Slivers thinner than the
@@ -75,6 +77,19 @@ one otherwise. That is not a failure, see above. Click on a drawing to zoom in.
 
 Every operation runs in its own process, so crashes and hangs are reported like
 any other failure. This needs a POSIX system.
+
+## Random cases
+
+`--random COUNT` runs random cases of the kinds that tend to be hard, such as shapes
+that are almost equal. They have no expected area, but are checked like any other case.
+`ctest` always runs the same ones, so try other seeds after changing an algorithm:
+
+```
+build/conformance/conformance/flbool_cases --random 20000 --seed 2
+```
+
+To turn a failure into a case, print it with the same options, `--export`, and
+`--filter` with its name. Then remove points and digits while it still fails.
 
 ## Testing another library
 

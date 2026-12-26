@@ -231,6 +231,30 @@ Prepared prepare(const Case &c, const Path &result) {
   return out;
 }
 
+/// Finds the figure with the largest gap between its end and its start.
+///
+/// Such a gap would be closed when filling, but a figure that was meant to be
+/// closed has none. So it is missing a part, even if the region is right.
+std::optional<Issue> find_open_figure(const Path &path, double epsilon) {
+  std::optional<Issue> worst;
+  Pt start, cur;
+  auto end_figure = [&] {
+    const double gap = std::hypot(cur.x - start.x, cur.y - start.y);
+    if (gap > epsilon && (!worst || gap > worst->distance)) {
+      worst = Issue{Issue::Kind::Open, cur, gap};
+    }
+  };
+  for (const auto &c : path) {
+    if (c.type == 'M') {
+      end_figure();
+      start = c.p;
+    }
+    cur = c.type == 'Z' ? start : c.p;
+  }
+  end_figure();
+  return worst;
+}
+
 /// Without `result_fill`, only the expected region is of interest
 Sweep sweep(const Case &c,
             Op op,
@@ -350,6 +374,9 @@ std::optional<Issue> verify(const Case &c,
   const auto swept = sweep(c, op, prepared, result_fill);
   if (swept.wrong) {
     return swept.wrong;
+  }
+  if (const auto open = find_open_figure(result, prepared.epsilon)) {
+    return open;
   }
 
   // Long edges are cut up, since their middle may stray while both ends are
