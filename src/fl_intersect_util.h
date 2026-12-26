@@ -11,59 +11,24 @@
 
 #include <cmath>
 #include <optional>
-#include <utility>
 
 namespace flbool {
 
 namespace IntersectUtils {
-
-/// How far apart overlapping segments may be, in snap rounding pixels
-inline constexpr double kMaxOverlapDistance = 0.1;
-
-/// Where the shorter one of two segments from `start` ends, if that is on the
-/// longer one.
-///
-/// Happens if a path turns back on itself. The longer one has to be split
-/// there. Otherwise rounding moves it away from the shorter one, and leaves a
-/// gap between them.
-[[nodiscard]] inline std::optional<Point> end_of_overlap(Point start,
-                                                         Point end0,
-                                                         Point end1) {
-  if (dot_product(end0 - start, end1 - start) <= 0) {
-    return std::nullopt;
-  }
-  if (length_squared_between_points(start, end0) >
-      length_squared_between_points(start, end1)) {
-    std::swap(end0, end1);
-  }
-  if (equals(end0, end1) || distance_squared_to_segment(end0, start, end1) >
-                                kMaxOverlapDistance * kMaxOverlapDistance) {
-    return std::nullopt;
-  }
-  return end0;
-}
 
 /// Returns the point where two segments cross, in snap rounding pixels.
 ///
 /// Only meant for finding pixels to split at. The endpoints of all segments are
 /// pixels already, so crossings at or very near an endpoint may be missed. For
 /// the same reason there is no result for parallel segments, even if they
-/// overlap, unless they share an endpoint.
+/// overlap.
 [[nodiscard]] inline std::optional<Point> intersection_between_segments(
     const Segment &a,
     const Segment &b) {
-  // With a shared endpoint they can only meet there, or overlap
-  if (equals(a.p0(), b.p0())) {
-    return end_of_overlap(a.p0(), a.pn(), b.pn());
-  }
-  if (equals(a.p0(), b.pn())) {
-    return end_of_overlap(a.p0(), a.pn(), b.p0());
-  }
-  if (equals(a.pn(), b.p0())) {
-    return end_of_overlap(a.pn(), a.p0(), b.pn());
-  }
-  if (equals(a.pn(), b.pn())) {
-    return end_of_overlap(a.pn(), a.p0(), b.p0());
+  if (equals(a.p0(), b.p0()) || equals(a.p0(), b.pn()) ||
+      equals(a.pn(), b.p0()) || equals(a.pn(), b.pn())) {
+    // They can only meet at the shared endpoint, or overlap
+    return std::nullopt;
   }
 
   const auto a10 = signed_area(b.p0(), b.pn(), a.p0());

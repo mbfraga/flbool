@@ -438,12 +438,20 @@ class PixelIndex {
 /// Time and pixel at which a segment is split
 using Split = std::pair<double, Point>;
 
+/// How far a pin can be from a segment that goes through it, in pixels. Has to
+/// allow for endpoints with fewer digits than a double, not just for rounding
+/// errors.
+static constexpr double kMaxPinDistance = 1e-3;
+
 /// Adds the rounded version of `urSeg`, from `r0` to `r1`.
 ///
 /// Rounding must not move the segment over a pin, so any pin that would change
 /// sides becomes a vertex. Always taking the furthest one first leaves the
 /// others on the side they were on. Pins on the rounded segment are split at as
 /// well, so that segments only touch at endpoints.
+///
+/// So are pins on `urSeg` itself. Another segment that ends there may overlap
+/// this one, and rounding would leave a gap between them.
 ///
 /// `pins` are those that `urSeg` touches.
 static void add_segment_candidate(
@@ -462,6 +470,9 @@ static void add_segment_candidate(
   }
 
   if (depth <= FL_REASONABLE_RECURSION_MAX) {
+    // Areas are distances times the length
+    const double maxAreaSqOn = kMaxPinDistance * kMaxPinDistance *
+                               length_squared(urSeg.pn() - urSeg.p0());
     const auto bb = Rect::make_from_corners(r0, r1).adjusted(-1, -1, 1, 1);
 
     std::optional<Point> split;
@@ -476,7 +487,7 @@ static void add_segment_candidate(
 
       const double before = signed_area(urSeg.p0(), urSeg.pn(), p);
       const double after = signed_area(r0, r1, p);
-      if (before * after > 0) {
+      if (before * before > maxAreaSqOn && before * after > 0) {
         continue;
       }
 

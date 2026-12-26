@@ -11,7 +11,6 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
-#include <cmath>
 #include <cstddef>
 #include <string>
 #include <vector>
@@ -167,8 +166,7 @@ TEST_CASE("[simple] an edge is split where the next one goes back over it") {
             BooleanStatus::Ok);
     CHECK(!result.cmds.empty());
     for (const auto &cmd : result.cmds) {
-      CHECK((cmd.type == 'Z' || std::abs(cmd.p.x - tip.x) > 1 ||
-             std::abs(cmd.p.y - tip.y) > 1));
+      CHECK((cmd.type == 'Z' || !isNear({tip, tip}, cmd.p, 1)));
     }
   }
 }
