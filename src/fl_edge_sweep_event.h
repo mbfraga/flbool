@@ -55,12 +55,26 @@ struct SweepEvent {
 
   [[nodiscard]] inline int key() const { return m_key; }
 
+  /// Side of the line from `p0` through `p1` that `p` is on: -1, 0 or 1, with
+  /// the sign of `signed_area`.
+  ///
+  /// Swapping `p1` and `p` always gives the opposite, which sorting relies on.
+  /// So this compares the products, instead of subtracting them: compilers may
+  /// turn that into a fused multiply-add, which only rounds one of them. Then
+  /// equal segments are before each other, and `std::sort` reads out of bounds.
+  ///
+  /// There is no epsilon. It would have to scale with the snap rounding grid,
+  /// or segments on a fine grid end up in the wrong order.
+  [[nodiscard]] static int side_of(Point p0, Point p1, Point p) {
+    const auto v1 = p1 - p0;
+    const auto v2 = p - p0;
+    const double a = v1.x * v2.y;
+    const double b = v1.y * v2.x;
+    return int(a > b) - int(a < b);
+  }
+
   struct QueueCompare {
     bool operator()(const SweepEvent &lhs, const SweepEvent &rhs) const {
-      // Areas are compared with 0 exactly. An epsilon would have to scale with
-      // the snap rounding grid, or segments on a fine grid end up in the wrong
-      // order.
-
       if (lhs.m_segment.m_p0.x != rhs.m_segment.m_p0.x) {
         // Sort by `x`
         return lhs.m_segment.m_p0.x < rhs.m_segment.m_p0.x;
@@ -76,14 +90,14 @@ struct SweepEvent {
         return !lhs.m_left;
       }
 
-      // Same point, sort by angle. Areas are 0 for equal segments, which are
+      // Same point, sort by angle. Equal segments are on the same line, and are
       // sorted by the source of the curve.
-      const auto sa = lhs.m_left
-                          ? signed_area(lhs.m_segment.m_p1, lhs.m_segment.m_p0,
-                                        rhs.m_segment.m_p1)
-                          : signed_area(lhs.m_segment.m_p0, lhs.m_segment.m_p1,
-                                        rhs.m_segment.m_p1);
-      return sa == 0.0 ? lhs.m_key < rhs.m_key : sa < 0;
+      const int side =
+          side_of(lhs.m_segment.m_p0, lhs.m_segment.m_p1, rhs.m_segment.m_p1);
+      if (side == 0) {
+        return lhs.m_key < rhs.m_key;
+      }
+      return lhs.m_left ? side > 0 : side < 0;
     }
   };
 
@@ -101,18 +115,18 @@ struct SweepEvent {
           return false;
         } else {
           // Same left point
-          return signed_area(lhs.m_segment.m_p1, lhs.m_segment.m_p0,
-                             rhs.m_segment.m_p1) < 0;
+          return side_of(lhs.m_segment.m_p0, lhs.m_segment.m_p1,
+                         rhs.m_segment.m_p1) > 0;
         }
       } else {
         if (QueueCompare{}(lhs, rhs)) {
           // `e1` is left of `e2`
-          return signed_area(lhs.m_segment.m_p1, lhs.m_segment.m_p0,
-                             rhs.m_segment.m_p0) < 0;
+          return side_of(lhs.m_segment.m_p0, lhs.m_segment.m_p1,
+                         rhs.m_segment.m_p0) > 0;
         } else {
           // `e2` is left of `e1`
-          return signed_area(rhs.m_segment.m_p0, rhs.m_segment.m_p1,
-                             lhs.m_segment.m_p0) < 0;
+          return side_of(rhs.m_segment.m_p0, rhs.m_segment.m_p1,
+                         lhs.m_segment.m_p0) < 0;
         }
       }
     }
