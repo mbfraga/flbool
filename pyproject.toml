@@ -1,0 +1,34 @@
+# Python package, see bindings/python. It is here and not there, as a source
+# package can only contain what is below this file, and needs the C++ code.
+
+[build-system]
+requires = ["scikit-build-core>=0.11"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "flbool"
+description = "Boolean operations on 2D paths made of lines and Bézier curves"
+readme = "bindings/python/README.md"
+license = "LGPL-3.0-only"
+license-files = ["LICENSE", "COPYING", "THIRD_PARTY_LICENSES"]
+authors = [{ name = "Martin B. Fraga" }]
+requires-python = ">=3.10"
+dynamic = ["version"]
+
+[project.urls]
+Source = "https://github.com/mbfraga/flbool"
+
+[tool.scikit-build]
+install.components = ["python"]
+wheel.packages = ["bindings/python/flbool"]
+# Does not use the C API of Python, so one wheel works for all versions
+wheel.py-api = "py3"
+sdist.exclude = ["/conformance", "/docs", "/plans", "/tests", "/tools"]
+
+[tool.scikit-build.cmake.define]
+BUILD_SHARED_LIBS = "ON"
+
+[tool.scikit-build.metadata.version]
+provider = "scikit_build_core.metadata.regex"
+input = "CMakeLists.txt"
+regex = 'project\(flbool VERSION (?P<value>[0-9.]+)'

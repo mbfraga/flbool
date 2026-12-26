@@ -48,3 +48,8 @@ endif()
 if (FL_BUILD_CONFORMANCE)
     add_subdirectory(conformance)
 endif()
+
+# Set by scikit-build-core, which builds the Python package
+if (SKBUILD)
+    add_subdirectory(bindings/python)
+endif()

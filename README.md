@@ -12,9 +12,29 @@ cubic Béziers: union, intersection, exclusion and both differences.
   cases such as shared edges. Points can move slightly because of it.
 - Non-zero, even-odd, positive and negative winding, separately for each operand.
 - Can tell which curve of the input each segment of the result comes from.
-- A C++ and a C API. No dependencies, and the library needs C++20 to build.
+- A C++, a C and a Python API. No dependencies, and the library needs C++20 to build.
 
 It is at an early stage (0.1), and the API may still change.
+
+## What it is for
+
+flbool is made for drawing: vector editors, fonts, icons, maps, and anything else that
+ends up as pixels. It aims for results that look right, keep their curves, and are fast
+to compute, not for mathematically exact ones.
+
+- **Results are approximate.** Points are rounded to a grid, by default of 0.01 units.
+  With random curves, 99% of the outline was within about 0.01 units of the exact one,
+  which nobody sees if a unit is about a pixel.
+- **Robust means that difficult input works**, such as shared edges, equal shapes, or many
+  crossings in one place. It does not mean that every result is proven to be correct.
+- **Tiny details can get lost.** Thin slivers between two paths are removed by default,
+  even if they are real. See `m_remove_slivers`.
+- **Rounding adds up**, as every operation rounds again. Keep the original shapes, instead
+  of applying many operations to the result of the last one.
+
+A smaller grid is more precise, but still not exact. If you need exact results, such as
+for geometric proofs, or CAD where every thin gap matters, use a library with exact
+arithmetic, such as CGAL.
 
 ## Example
 
@@ -117,8 +137,51 @@ The library needs the C++ runtime. A C compiler does not link it by itself, so w
 the static library and GCC on Linux: `cc app.c -lflbool -lstdc++ -lm`. A shared
 library already refers to it, so `-lflbool` is enough.
 
+### From Python
+
+```sh
+pip install .
+```
+
+```python
+import flbool
+
+a = flbool.Path.polygon([(0, 0), (20, 0), (20, 20), (0, 20)])
+b = flbool.Path.polygon([(10, 10), (30, 10), (30, 30), (10, 30)])
+print(flbool.boolean_op([a, b], flbool.Operator.INTERSECTION))
+```
+
+See [bindings/python](bindings/python/README.md).
+
 See `include/flbool/fl_boolean_op.h` for details, and
 [docs/background.md](docs/background.md) for how the library came to be.
+
+## Bindings
+
+Bindings for other languages are welcome in this repository, in `bindings/<language>`.
+There is no stable ABI before version 1.0, so this way a change of the C API and of
+everything that uses it can be one commit. They should:
+
+- Only use the C API, `flbool/flbool.h`.
+- Come with tests, which also check that constants and structs match `flbool.h` if they
+  are copied by hand.
+- Feel natural in their language, but leave the geometry to the library.
+
+The C API takes and returns paths as arrays. It has no sources and sinks as in C++, since
+a call for every segment is slow from many languages. For bindings, this means:
+
+| Limitation | What could be done |
+| --- | --- |
+| Paths of another type have to be converted to arrays | Bindings can have their own sources and sinks, which fill and read the arrays. In compiled languages such as Rust, this should cost little compared to the operation |
+| The result belongs to the library until it is freed, so most bindings copy it | Languages that can control lifetimes, such as Rust, can borrow it instead |
+| Sources of the segments are always stored, even if nobody reads them | An option to leave them out |
+| Tolerances have to be scaled by hand for another pixel size | A C function that does the same as `with_pixel_tolerance` |
+| No streaming | Callbacks in the C API, if there is a real use where the arrays are too slow. They need a way to stop on errors, as exceptions and panics must not pass through the library |
+
+**Planed bindings**
+
+- rust
+- typescript
 
 ## Using it
 
