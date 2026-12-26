@@ -10,11 +10,14 @@
 #include <cstdint>
 #include <cstring>
 #include <initializer_list>
+#include <limits>
 #include <memory>
+#include <optional>
 #include <utility>
 #include <vector>
 
 #include "../include/flbool/fl_boolean_op.h"
+#include "../include/flbool/fl_queries.h"
 
 using namespace flbool;
 
@@ -34,6 +37,9 @@ static_assert(FLBOOL_NON_ZERO == int(WindingOperator::NonZero));
 static_assert(FLBOOL_EVEN_ODD == int(WindingOperator::EvenOdd));
 static_assert(FLBOOL_POSITIVE == int(WindingOperator::Positive));
 static_assert(FLBOOL_NEGATIVE == int(WindingOperator::Negative));
+
+static_assert(FLBOOL_INSIDE == int(ClipSide::Inside));
+static_assert(FLBOOL_OUTSIDE == int(ClipSide::Outside));
 
 /// Writes a result into arrays
 struct flbool_result final : IPathSink {
@@ -120,13 +126,13 @@ bool is_valid_path(const flbool_path &path) {
   return count == path.coord_count;
 }
 
-bool are_valid_options(const flbool_options &opts) {
-  auto isWithin = [](int32_t value, int32_t last) {
-    return value >= 0 && value <= last;
-  };
-  return isWithin(opts.op, FLBOOL_B_WITHOUT_A) &&
-         isWithin(opts.winding_a, FLBOOL_NEGATIVE) &&
-         isWithin(opts.winding_b, FLBOOL_NEGATIVE);
+bool are_valid_paths(const flbool_path *paths, size_t count) {
+  return count == 0 ||
+         (paths && std::all_of(paths, paths + count, is_valid_path));
+}
+
+bool is_within(int32_t value, int32_t last) {
+  return value >= 0 && value <= last;
 }
 
 BooleanOptions convert(const flbool_options &opts) {
@@ -141,6 +147,82 @@ BooleanOptions convert(const flbool_options &opts) {
   result.m_snap_round_tolerance = opts.snap_round_tolerance;
   result.m_split_quad_tolerance = opts.split_quad_tolerance;
   return result;
+}
+
+/// Null if they are not valid. `opts` can be null for the defaults.
+std::optional<BooleanOptions> read_options(const flbool_options *opts) {
+  // Options that the caller does not know about keep their defaults
+  flbool_options options;
+  flbool_options_init(&options, sizeof(options));
+  if (opts) {
+    if (opts->size < sizeof(opts->size)) {
+      return {};
+    }
+    std::memcpy(&options, opts, std::min(opts->size, sizeof(options)));
+  }
+  if (!is_within(options.op, FLBOOL_B_WITHOUT_A) ||
+      !is_within(options.winding_a, FLBOOL_NEGATIVE) ||
+      !is_within(options.winding_b, FLBOOL_NEGATIVE)) {
+    return {};
+  }
+  return convert(options);
+}
+
+/// Several paths, as the C++ API takes them
+struct ArraySources {
+  ArraySources(const flbool_path *paths, size_t count)
+      : m_sources(paths, paths + count) {
+    m_pointers.reserve(count);
+    for (const auto &source : m_sources) {
+      m_pointers.push_back(&source);
+    }
+  }
+  ArraySources(const ArraySources &) = delete;
+  ArraySources &operator=(const ArraySources &) = delete;
+
+  std::vector<ArraySource> m_sources;
+  std::vector<const IPathSource *> m_pointers;
+};
+
+/// Calls a function that returns a status. Exceptions must not get into C code.
+/// Only allocations throw.
+template <typename Function>
+flbool_status without_exceptions(Function function) {
+  try {
+    return flbool_status(function());
+  } catch (...) {
+    return FLBOOL_OUT_OF_MEMORY;
+  }
+}
+
+/// Calls a function that writes to a sink, and returns a status
+template <typename Function>
+flbool_status write_result(flbool_result **result, Function function) {
+  return without_exceptions([&] {
+    auto output = std::make_unique<flbool_result>();
+    const BooleanStatus status = function(output.get());
+    if (status == BooleanStatus::Ok) {
+      *result = output.release();
+    }
+    return status;
+  });
+}
+
+/// Sets `result` to what a function returns for a path
+template <typename Result, typename Function>
+flbool_status query(const flbool_path *path,
+                    Result *result,
+                    Function function) {
+  if (!result) {
+    return FLBOOL_NO_RESULT;
+  }
+  if (!are_valid_paths(path, 1)) {
+    return FLBOOL_INVALID_PATH;
+  }
+  return without_exceptions([&] {
+    *result = function(ArraySource(*path));
+    return FLBOOL_OK;
+  });
 }
 
 }  // namespace
@@ -171,42 +253,40 @@ flbool_status flbool_boolean_op(const flbool_path *paths,
   }
   *result = nullptr;
 
-  // Options that the caller does not know about keep their defaults
-  flbool_options options;
-  flbool_options_init(&options, sizeof(options));
-  if (opts) {
-    if (opts->size < sizeof(opts->size)) {
-      return FLBOOL_INVALID_OPTIONS;
-    }
-    std::memcpy(&options, opts, std::min(opts->size, sizeof(options)));
-  }
-  if (!are_valid_options(options)) {
+  const auto options = read_options(opts);
+  if (!options) {
     return FLBOOL_INVALID_OPTIONS;
   }
-
-  if ((path_count > 0 && !paths) ||
-      !std::all_of(paths, paths + path_count, is_valid_path)) {
+  if (!are_valid_paths(paths, path_count)) {
     return FLBOOL_INVALID_PATH;
   }
+  return write_result(result, [&](IPathSink *sink) {
+    return boolean_op(ArraySources(paths, path_count).m_pointers, *options,
+                      sink);
+  });
+}
 
-  // Exceptions must not get into C code. Only allocations throw.
-  try {
-    const std::vector<ArraySource> sources(paths, paths + path_count);
-    std::vector<const IPathSource *> pointers;
-    for (const auto &source : sources) {
-      pointers.push_back(&source);
-    }
-
-    auto output = std::make_unique<flbool_result>();
-    const auto status =
-        boolean_op(std::move(pointers), convert(options), output.get());
-    if (status == BooleanStatus::Ok) {
-      *result = output.release();
-    }
-    return flbool_status(status);
-  } catch (...) {
-    return FLBOOL_OUT_OF_MEMORY;
+flbool_status flbool_clip_lines(const flbool_path *lines,
+                                const flbool_path *area,
+                                int32_t side,
+                                const flbool_options *opts,
+                                flbool_result **result) {
+  if (!result) {
+    return FLBOOL_NO_RESULT;
   }
+  *result = nullptr;
+
+  const auto options = read_options(opts);
+  if (!options || !is_within(side, FLBOOL_OUTSIDE)) {
+    return FLBOOL_INVALID_OPTIONS;
+  }
+  if (!are_valid_paths(lines, 1) || !are_valid_paths(area, 1)) {
+    return FLBOOL_INVALID_PATH;
+  }
+  return write_result(result, [&](IPathSink *sink) {
+    return clip_lines(ArraySource(*lines), ArraySource(*area), ClipSide(side),
+                      *options, sink);
+  });
 }
 
 flbool_path flbool_result_path(const flbool_result *result) {
@@ -220,4 +300,67 @@ const flbool_source *flbool_result_sources(const flbool_result *result) {
 
 void flbool_result_free(flbool_result *result) {
   delete result;
+}
+
+flbool_status flbool_has_area(const flbool_path *paths,
+                              size_t path_count,
+                              const flbool_options *opts,
+                              int32_t *result) {
+  if (!result) {
+    return FLBOOL_NO_RESULT;
+  }
+  const auto options = read_options(opts);
+  if (!options) {
+    return FLBOOL_INVALID_OPTIONS;
+  }
+  if (!are_valid_paths(paths, path_count)) {
+    return FLBOOL_INVALID_PATH;
+  }
+  return without_exceptions([&] {
+    bool hasArea = false;
+    const auto status = has_area(ArraySources(paths, path_count).m_pointers,
+                                 *options, &hasArea);
+    if (status == BooleanStatus::Ok) {
+      *result = hasArea;
+    }
+    return status;
+  });
+}
+
+flbool_status flbool_signed_area(const flbool_path *path, double *result) {
+  return query(path, result, signed_area);
+}
+
+flbool_status flbool_bounds(const flbool_path *path, flbool_rect *result) {
+  return query(path, result, [](const IPathSource &source) {
+    constexpr double kInfinity = std::numeric_limits<double>::infinity();
+    const auto box = bounds(source).value_or(
+        PathBounds{kInfinity, kInfinity, -kInfinity, -kInfinity});
+    return flbool_rect{box.m_left, box.m_top, box.m_right, box.m_bottom};
+  });
+}
+
+flbool_status flbool_winding_at(const flbool_path *path,
+                                double x,
+                                double y,
+                                int32_t *result) {
+  return query(path, result, [x, y](const IPathSource &source) {
+    return winding_at(source, x, y);
+  });
+}
+
+flbool_status flbool_contains(const flbool_path *path,
+                              double x,
+                              double y,
+                              int32_t winding,
+                              int32_t *result) {
+  if (!result) {
+    return FLBOOL_NO_RESULT;
+  }
+  if (!is_within(winding, FLBOOL_NEGATIVE)) {
+    return FLBOOL_INVALID_OPTIONS;
+  }
+  return query(path, result, [=](const IPathSource &source) {
+    return contains(source, x, y, WindingOperator(winding));
+  });
 }

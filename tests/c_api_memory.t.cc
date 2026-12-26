@@ -24,6 +24,26 @@ std::atomic<int> usedCount = 0;
 /// Allocations until one fails, never if negative
 std::atomic<int> untilFailure = -1;
 
+/// Calls a function again and again, each time with one more allocation until
+/// one fails, until it succeeds. It has to free its result. Returns how many
+/// calls failed.
+template <typename Function>
+int check_memory(Function function) {
+  const int usedBefore = usedCount;
+  for (int failures = 0;; ++failures) {
+    untilFailure = failures;
+    const flbool_status status = function();
+    untilFailure = -1;
+
+    const int usedAfter = usedCount;
+    CHECK(usedAfter == usedBefore);
+    if (status != FLBOOL_OUT_OF_MEMORY) {
+      CHECK(status == FLBOOL_OK);
+      return failures;
+    }
+  }
+}
+
 }  // namespace
 
 void *operator new(std::size_t size) {
@@ -57,21 +77,46 @@ TEST_CASE("[c_api] nothing leaks, also if memory runs out at any point") {
   const double b[] = {30, 10, 30, 70, 110, 70, 120, 10, 75, -20, 30, 10};
   const flbool_path paths[] = {{cmds, 4, a, 12}, {cmds, 4, b, 12}};
 
-  const int usedBefore = usedCount;
-  flbool_status status = FLBOOL_OUT_OF_MEMORY;
-  int failures = 0;
-  for (; status == FLBOOL_OUT_OF_MEMORY; ++failures) {
-    flbool_result *result = nullptr;
-    untilFailure = failures;
-    status = flbool_boolean_op(paths, 2, nullptr, &result);
-    untilFailure = -1;
+  // For functions that return a new result
+  auto check_result_memory = [](auto function) {
+    return check_memory([&] {
+      flbool_result *result = nullptr;
+      const flbool_status status = function(&result);
+      const bool hasResult = result != nullptr;
+      flbool_result_free(result);
+      untilFailure = -1;  // Checks allocate as well
+      CHECK(hasResult == (status == FLBOOL_OK));
+      return status;
+    });
+  };
 
-    const bool hasResult = result != nullptr;
-    flbool_result_free(result);
-    const int usedAfter = usedCount;
-    CHECK(hasResult == (status == FLBOOL_OK));
-    CHECK(usedAfter == usedBefore);
+  SUBCASE("boolean_op") {
+    CHECK(check_result_memory([&](flbool_result **result) {
+            return flbool_boolean_op(paths, 2, nullptr, result);
+          }) > 50);
   }
-  CHECK(status == FLBOOL_OK);
-  CHECK(failures > 50);
+  SUBCASE("clip_lines") {
+    CHECK(check_result_memory([&](flbool_result **result) {
+            return flbool_clip_lines(&paths[0], &paths[1], FLBOOL_INSIDE,
+                                     nullptr, result);
+          }) > 30);
+  }
+  SUBCASE("has_area") {
+    int32_t result = 0;
+    CHECK(check_memory([&] {
+            return flbool_has_area(paths, 2, nullptr, &result);
+          }) > 30);
+  }
+  SUBCASE("queries of a path") {
+    double area = 0;
+    flbool_rect box;
+    int32_t count = 0;
+    CHECK(check_memory([&] { return flbool_signed_area(paths, &area); }) > 0);
+    CHECK(check_memory([&] { return flbool_bounds(paths, &box); }) > 0);
+    CHECK(check_memory(
+              [&] { return flbool_winding_at(paths, 40, 20, &count); }) > 0);
+    CHECK(check_memory([&] {
+            return flbool_contains(paths, 40, 20, FLBOOL_NON_ZERO, &count);
+          }) > 0);
+  }
 }

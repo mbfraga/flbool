@@ -44,7 +44,7 @@ Of a path as it is drawn, without resolving it. Both are exact for quads and cub
 - [x] A point on the outline is not specified, as rounding decides it anyway.
 
 `winding_at` and `contains` read the whole path every time. For many points of the same path,
-something that keeps it would be faster. The queries are not in the C API.
+something that keeps it would be faster.
 
 ### 4. Where do outlines cross?
 

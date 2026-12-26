@@ -27,6 +27,7 @@ static const uint8_t kRect[] = {FLBOOL_MOVE_TO, FLBOOL_LINE_TO, FLBOOL_LINE_TO,
                                 FLBOOL_LINE_TO, FLBOOL_CLOSE};
 static const double kA[] = {0, 0, 20, 0, 20, 20, 0, 20};
 static const double kB[] = {10, 10, 30, 10, 30, 30, 10, 30};
+static const double kNans[] = {0, 0, NAN, 0, 20, 20, 0, 20};
 
 static flbool_path rect(const double *coords) {
   const flbool_path path = {kRect, 5, coords, 8};
@@ -122,7 +123,6 @@ static void check_error(const flbool_path *paths,
 
 static void test_errors(void) {
   static const uint8_t kUnknown[] = {FLBOOL_MOVE_TO, 5};
-  const double nans[] = {0, 0, NAN, 0, 20, 20, 0, 20};
   flbool_options opts;
   flbool_path path = rect(kA);
 
@@ -144,7 +144,7 @@ static void test_errors(void) {
   path.cmd_count = 2;
   path.coord_count = 2;
   check_error(&path, 1, NULL, FLBOOL_INVALID_PATH);
-  path = rect(nans);
+  path = rect(kNans);
   check_error(&path, 1, NULL, FLBOOL_INVALID_COORDINATE);
 
   /* Options */
@@ -180,11 +180,183 @@ static void test_older_options(void) {
   flbool_result_free(result);
 }
 
+static void test_clip_lines(void) {
+  static const uint8_t kLine[] = {FLBOOL_MOVE_TO, FLBOOL_LINE_TO};
+  static const double kCoords[] = {-10, 5, 30, 5};
+  const flbool_path line = {kLine, 2, kCoords, 4};
+  const flbool_path area = rect(kA);
+  flbool_result *result = NULL;
+  flbool_path out;
+  const flbool_source *sources;
+
+  CHECK(flbool_clip_lines(&line, &area, FLBOOL_INSIDE, NULL, &result) ==
+        FLBOOL_OK);
+  CHECK(result != NULL);
+  if (result) {
+    out = flbool_result_path(result);
+    CHECK(out.cmd_count == 2 && out.coord_count == 4);
+    if (out.cmd_count == 2 && out.coord_count == 4) {
+      CHECK(out.cmds[0] == FLBOOL_MOVE_TO && out.cmds[1] == FLBOOL_LINE_TO);
+      CHECK(fabs(out.coords[0]) < 1e-6 && fabs(out.coords[2] - 20) < 1e-6);
+      sources = flbool_result_sources(result);
+      CHECK(sources[0].path == -1);
+      CHECK(sources[1].path == 0 && sources[1].command == 1);
+      CHECK(fabs(sources[1].t0 - 0.25) < 1e-3);
+      CHECK(fabs(sources[1].t1 - 0.75) < 1e-3);
+    }
+    flbool_result_free(result);
+  }
+
+  /* One part on each side */
+  CHECK(flbool_clip_lines(&line, &area, FLBOOL_OUTSIDE, NULL, &result) ==
+        FLBOOL_OK);
+  CHECK(result != NULL && flbool_result_path(result).cmd_count == 4);
+  flbool_result_free(result);
+}
+
+static void check_clip_error(const flbool_path *lines,
+                             const flbool_path *area,
+                             int32_t side,
+                             const flbool_options *opts,
+                             flbool_status expected) {
+  int unused = 0;
+  flbool_result *result = (flbool_result *)&unused; /* Has to be replaced */
+  CHECK(flbool_clip_lines(lines, area, side, opts, &result) == expected);
+  CHECK(result == NULL);
+}
+
+static void test_clip_errors(void) {
+  const flbool_path path = rect(kA);
+  const flbool_path invalid = rect(NULL);
+  const flbool_path nan_path = rect(kNans);
+  flbool_options opts;
+
+  CHECK(flbool_clip_lines(&path, &path, FLBOOL_INSIDE, NULL, NULL) ==
+        FLBOOL_NO_RESULT);
+  check_clip_error(NULL, &path, FLBOOL_INSIDE, NULL, FLBOOL_INVALID_PATH);
+  check_clip_error(&path, NULL, FLBOOL_INSIDE, NULL, FLBOOL_INVALID_PATH);
+  check_clip_error(&invalid, &path, FLBOOL_INSIDE, NULL, FLBOOL_INVALID_PATH);
+  check_clip_error(&path, &invalid, FLBOOL_INSIDE, NULL, FLBOOL_INVALID_PATH);
+  check_clip_error(&path, &nan_path, FLBOOL_INSIDE, NULL,
+                   FLBOOL_INVALID_COORDINATE);
+  check_clip_error(&path, &path, -1, NULL, FLBOOL_INVALID_OPTIONS);
+  check_clip_error(&path, &path, 2, NULL, FLBOOL_INVALID_OPTIONS);
+
+  flbool_options_init(&opts, sizeof(opts));
+  opts.winding_a = 4;
+  check_clip_error(&path, &path, FLBOOL_INSIDE, &opts, FLBOOL_INVALID_OPTIONS);
+  flbool_options_init(&opts, sizeof(opts));
+  opts.snap_round_tolerance = 0;
+  check_clip_error(&path, &path, FLBOOL_INSIDE, &opts,
+                   FLBOOL_INVALID_TOLERANCE);
+}
+
+static void test_has_area(void) {
+  const double touching[] = {20, 0, 40, 0, 40, 20, 20, 20};
+  flbool_path paths[2];
+  flbool_options opts;
+  int32_t has_area = -1;
+
+  paths[0] = rect(kA);
+  paths[1] = rect(kB);
+  flbool_options_init(&opts, sizeof(opts));
+  opts.op = FLBOOL_INTERSECTION;
+  CHECK(flbool_has_area(paths, 2, &opts, &has_area) == FLBOOL_OK);
+  CHECK(has_area == 1);
+  paths[1] = rect(touching);
+  CHECK(flbool_has_area(paths, 2, &opts, &has_area) == FLBOOL_OK);
+  CHECK(has_area == 0);
+  CHECK(flbool_has_area(paths, 2, NULL, &has_area) == FLBOOL_OK);
+  CHECK(has_area == 1);
+  CHECK(flbool_has_area(NULL, 0, NULL, &has_area) == FLBOOL_OK);
+  CHECK(has_area == 0);
+
+  /* Errors do not write anything */
+  has_area = -1;
+  CHECK(flbool_has_area(paths, 2, NULL, NULL) == FLBOOL_NO_RESULT);
+  CHECK(flbool_has_area(NULL, 1, NULL, &has_area) == FLBOOL_INVALID_PATH);
+  paths[1] = rect(kNans);
+  CHECK(flbool_has_area(paths, 2, NULL, &has_area) ==
+        FLBOOL_INVALID_COORDINATE);
+  opts.op = 5;
+  CHECK(flbool_has_area(paths, 2, &opts, &has_area) == FLBOOL_INVALID_OPTIONS);
+  CHECK(has_area == -1);
+}
+
+static void test_queries(void) {
+  static const double kReversed[] = {0, 0, 0, 20, 20, 20, 20, 0};
+  const flbool_path path = rect(kB);
+  const flbool_path reversed = rect(kReversed);
+  const flbool_path empty = {NULL, 0, NULL, 0};
+  double area = -1;
+  flbool_rect box = {0, 0, 0, 0};
+  int32_t count = -5;
+
+  CHECK(flbool_signed_area(&path, &area) == FLBOOL_OK);
+  CHECK(fabs(area - 400) < 1e-9);
+  CHECK(flbool_signed_area(&reversed, &area) == FLBOOL_OK);
+  CHECK(fabs(area + 400) < 1e-9);
+  CHECK(flbool_signed_area(&empty, &area) == FLBOOL_OK);
+  CHECK(area == 0);
+
+  CHECK(flbool_bounds(&path, &box) == FLBOOL_OK);
+  CHECK(box.left == 10 && box.top == 10 && box.right == 30 && box.bottom == 30);
+  CHECK(flbool_bounds(&empty, &box) == FLBOOL_OK);
+  CHECK(isinf(box.left) && isinf(box.top) && box.left > 0 && box.top > 0);
+  CHECK(isinf(box.right) && isinf(box.bottom) && box.right < 0 &&
+        box.bottom < 0);
+
+  CHECK(flbool_winding_at(&path, 15, 20, &count) == FLBOOL_OK);
+  CHECK(count == 1);
+  CHECK(flbool_winding_at(&reversed, 5, 10, &count) == FLBOOL_OK);
+  CHECK(count == -1);
+  CHECK(flbool_winding_at(&path, 5, 20, &count) == FLBOOL_OK);
+  CHECK(count == 0);
+
+  CHECK(flbool_contains(&reversed, 5, 10, FLBOOL_NON_ZERO, &count) ==
+        FLBOOL_OK);
+  CHECK(count == 1);
+  CHECK(flbool_contains(&reversed, 5, 10, FLBOOL_POSITIVE, &count) ==
+        FLBOOL_OK);
+  CHECK(count == 0);
+}
+
+static void test_query_errors(void) {
+  const flbool_path path = rect(kA);
+  const flbool_path invalid = rect(NULL);
+  double area = -1;
+  flbool_rect box = {1, 2, 3, 4};
+  int32_t count = -5;
+
+  CHECK(flbool_signed_area(&path, NULL) == FLBOOL_NO_RESULT);
+  CHECK(flbool_bounds(&path, NULL) == FLBOOL_NO_RESULT);
+  CHECK(flbool_winding_at(&path, 0, 0, NULL) == FLBOOL_NO_RESULT);
+  CHECK(flbool_contains(&path, 0, 0, FLBOOL_NON_ZERO, NULL) ==
+        FLBOOL_NO_RESULT);
+
+  CHECK(flbool_signed_area(NULL, &area) == FLBOOL_INVALID_PATH);
+  CHECK(flbool_signed_area(&invalid, &area) == FLBOOL_INVALID_PATH);
+  CHECK(flbool_bounds(&invalid, &box) == FLBOOL_INVALID_PATH);
+  CHECK(flbool_winding_at(&invalid, 0, 0, &count) == FLBOOL_INVALID_PATH);
+  CHECK(flbool_contains(&invalid, 0, 0, FLBOOL_NON_ZERO, &count) ==
+        FLBOOL_INVALID_PATH);
+  CHECK(flbool_contains(&path, 0, 0, 4, &count) == FLBOOL_INVALID_OPTIONS);
+  CHECK(flbool_contains(&path, 0, 0, -1, &count) == FLBOOL_INVALID_OPTIONS);
+
+  /* Nothing is written */
+  CHECK(area == -1 && box.left == 1 && box.bottom == 4 && count == -5);
+}
+
 int main(void) {
   test_intersection();
   test_curves();
   test_empty();
   test_errors();
   test_older_options();
+  test_clip_lines();
+  test_clip_errors();
+  test_has_area();
+  test_queries();
+  test_query_errors();
   return failures > 0;
 }

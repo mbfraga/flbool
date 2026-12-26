@@ -83,7 +83,7 @@ answer, such as whether two shapes overlap.
 
 ### From C
 
-`flbool/flbool.h` has the same for C and other languages, with arrays instead of
+`flbool/flbool.h` has all of this for C and other languages, with arrays instead of
 sources and sinks:
 
 ```c
