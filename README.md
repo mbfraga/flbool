@@ -22,15 +22,17 @@ flbool is made for drawing: vector editors, fonts, icons, maps, and anything els
 ends up as pixels. It aims for results that look right, keep their curves, and are fast
 to compute, not for mathematically exact ones.
 
-- **Results are approximate.** Points are rounded to a grid, by default of 0.01 units.
+- **Results are approximate.** Intersections are found on a grid, by default of 0.01 units.
+  Corners are then moved back onto the original curves, but not where that is unclear.
   With random curves, 99% of the outline was within about 0.01 units of the exact one,
   which nobody sees if a unit is about a pixel.
 - **Robust means that difficult input works**, such as shared edges, equal shapes, or many
   crossings in one place. It does not mean that every result is proven to be correct.
 - **Tiny details can get lost.** Thin slivers between two paths are removed by default,
   even if they are real. See `m_remove_slivers`.
-- **Rounding adds up**, as every operation rounds again. Keep the original shapes, instead
-  of applying many operations to the result of the last one.
+- **Errors can add up**, as every operation is approximate. Keep the original shapes,
+  instead of applying many operations to the result of the last one. Parts that barely
+  touch may also become one figure instead of two, or the opposite.
 
 A smaller grid is more precise, but still not exact. If you need exact results, such as
 for geometric proofs, or CAD where every thin gap matters, use a library with exact

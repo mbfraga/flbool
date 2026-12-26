@@ -10,7 +10,9 @@
 #include <cstddef>
 #include <optional>
 #include <span>
+#include <type_traits>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "fl_assert.h"
@@ -39,6 +41,22 @@ constexpr double kStitchTolerancePixels = 4.0;
 /// How far apart the control points of equal curves may be, in pixels. Only
 /// leaves room for rounding errors.
 constexpr double kSameCurveEpsilonPixels = 1e-8;
+
+/// How far a corner may move from the grid to its accurate place, in pixels.
+/// Rounding and flattening move it by about one. If it is further away, the
+/// curves are almost parallel, or it is another corner.
+constexpr double kMaxCornerErrorPixels = 2.0;
+
+/// The same, relative to the size of the smallest curve at the corner
+constexpr double kMaxRelativeCornerError = 1.0 / 16.0;
+
+/// Square of the sine of the smallest angle between two curves where their
+/// crossing is well defined, about 0.06 degrees
+constexpr double kMinSinSquaredOfCrossing = 1e-6;
+
+/// Curves cross close to where the search starts, so this converges in 2 or 3
+/// steps
+constexpr int kMaxNewtonSteps = 8;
 
 /// Edge of the graph, with the part of an original curve that it refers to
 struct CurvePiece {
@@ -274,6 +292,201 @@ Run findLongestRun(std::span<const CurvePiece> pieces,
   return best;
 }
 
+/// Edge of the stitched graph, before its curve is split
+struct StitchedEdge {
+  const CurvePiece *mPiece;
+  TimeRange mRange;  ///< Along the curve of the piece
+};
+
+/// Moves the corners of a stitched graph from the grid to where they are on the
+/// original curves: to the end of a curve, or to where two of them cross.
+///
+/// Otherwise the corners of a result are only almost on the curves they were
+/// cut from, which leaves thin pieces if it is combined with those again.
+class CornerRefiner {
+ public:
+  CornerRefiner(RawGraph &graph,
+                std::vector<StitchedEdge> &edges,
+                double pixelSize)
+      : mGraph(graph),
+        mEdges(edges),
+        mMaxError(kMaxCornerErrorPixels * pixelSize) {}
+
+  void refineAll() {
+    const AdjacencyLists adjacencyLists(mGraph);
+    std::vector<End> ends;
+    for (NodeId id = 0; mGraph.mayHaveNode(id); ++id) {
+      ends.clear();
+      for (const auto edge : adjacencyLists.incomingEdges(id)) {
+        ends.push_back({&mEdges[size_t(edge)], true});
+      }
+      for (const auto edge : adjacencyLists.outgoingEdges(id)) {
+        ends.push_back({&mEdges[size_t(edge)], false});
+      }
+      auto &node = mGraph.mNodes[size_t(id)];
+      if (const auto corner = findCorner(ends, node.pt())) {
+        node = Node{*corner};
+        for (const auto &end : ends) {
+          moveEnd(end, *corner);
+        }
+      }
+    }
+  }
+
+ private:
+  /// Where an edge touches a node
+  struct End {
+    StitchedEdge *mEdge;
+    bool mIsLast;
+
+    [[nodiscard]] const Curve &curve() const { return mEdge->mPiece->mCurve; }
+    [[nodiscard]] double &time() const {
+      return mIsLast ? mEdge->mRange.t1 : mEdge->mRange.t0;
+    }
+    [[nodiscard]] bool isLine() const {
+      return std::holds_alternative<Bezier1>(curve().data());
+    }
+    [[nodiscard]] bool isEndOfCurve() const {
+      return epsilon_equals(time(), mIsLast ? 1.0 : 0.0);
+    }
+  };
+
+  /// Whether a corner is close enough to where it was on the grid
+  [[nodiscard]] bool isClose(std::span<const End> ends,
+                             Point corner,
+                             Point pt) const {
+    const double error = std::sqrt(length_squared_between_points(corner, pt));
+    return error <= mMaxError && std::ranges::all_of(ends, [&](const End &end) {
+             const auto box = end.curve().bounds();
+             return error <= kMaxRelativeCornerError *
+                                 std::max(box.width(), box.height());
+           });
+  }
+
+  [[nodiscard]] std::optional<Point> findCorner(std::span<const End> ends,
+                                                Point pt) const {
+    for (const auto &end : ends) {
+      if (end.isEndOfCurve()) {
+        const auto corner = std::visit(
+            [&](const auto &c) { return end.mIsLast ? c.pn() : c.p0(); },
+            end.curve().data());
+        if (isClose(ends, corner, pt)) {
+          return corner;
+        }
+      }
+    }
+    // Some may be parts of the same curve, so take those that cross at the
+    // largest angle
+    const End *a = nullptr;
+    const End *b = nullptr;
+    double maxSinSq = 0;
+    for (size_t i = 0; i < ends.size(); ++i) {
+      for (size_t j = i + 1; j < ends.size(); ++j) {
+        const double sinSq = sinSquaredBetween(ends[i], ends[j]);
+        if (sinSq > maxSinSq) {
+          maxSinSq = sinSq;
+          a = &ends[i];
+          b = &ends[j];
+        }
+      }
+    }
+    if (maxSinSq < kMinSinSquaredOfCrossing) {
+      return {};
+    }
+    const auto corner = findCrossing(*a, *b);
+    return corner && isClose(ends, *corner, pt) ? corner : std::nullopt;
+  }
+
+  [[nodiscard]] static double sinSquaredBetween(const End &a, const End &b) {
+    const auto direction = [](const End &end) {
+      return std::visit(
+          [&](const auto &c) { return derivativeAt(c, end.time()); },
+          end.curve().data());
+    };
+    const auto va = direction(a);
+    const auto vb = direction(b);
+    const double cross = cross_product(va, vb);
+    const double lengthsSq = length_squared(va) * length_squared(vb);
+    return lengthsSq > 0 ? cross * cross / lengthsSq : 0.0;
+  }
+
+  [[nodiscard]] static std::optional<Point> findCrossing(const End &a,
+                                                         const End &b) {
+    return std::visit(
+        [&](const auto &curveA, const auto &curveB) {
+          return findCrossing(curveA, a.time(), curveB, b.time());
+        },
+        a.curve().data(), b.curve().data());
+  }
+
+  /// Crossing of two curves that is close to the given times
+  template <typename A, typename B>
+  [[nodiscard]] static std::optional<Point> findCrossing(const A &a,
+                                                         double t,
+                                                         const B &b,
+                                                         double u) {
+    for (int i = 0; i < kMaxNewtonSteps; ++i) {
+      const auto va = derivativeAt(a, t);
+      const auto vb = derivativeAt(b, u);
+      const double det = cross_product(va, vb);
+      if (det == 0.0) {
+        return {};
+      }
+      const auto distance = valueAt(b, u) - valueAt(a, t);
+      const double dt = cross_product(distance, vb) / det;
+      const double du = cross_product(distance, va) / det;
+      t += dt;
+      u += du;
+      if (!(t >= 0.0 && t <= 1.0 && u >= 0.0 && u <= 1.0)) {
+        return {};
+      }
+      // Lines are done after a single step
+      constexpr bool kAreLines =
+          std::is_same_v<A, Bezier1> && std::is_same_v<B, Bezier1>;
+      if (kAreLines ||
+          std::max(std::abs(dt), std::abs(du)) <= FL_MIN_TIME_STEP) {
+        return valueAt(a, t);
+      }
+    }
+    return {};
+  }
+
+  template <typename T>
+  [[nodiscard]] static Point derivativeAt(const T &curve, double t) {
+    if constexpr (std::is_same_v<T, Bezier1>) {
+      return curve.pn() - curve.p0();
+    } else {
+      return curve.derivative_at(t);
+    }
+  }
+
+  template <typename T>
+  [[nodiscard]] static Point valueAt(const T &curve, double t) {
+    if constexpr (std::is_same_v<T, Bezier1>) {
+      return curve.valueAt(t);
+    } else {
+      return curve.value_at(t);
+    }
+  }
+
+  /// Without this, the control points would still be those of the old corner
+  void moveEnd(const End &end, Point corner) const {
+    if (end.isLine() || end.isEndOfCurve()) {
+      return;
+    }
+    const double t =
+        CurveFollower(end.curve(), mMaxError).closest_time(corner, end.time());
+    const auto [t0, t1] = end.mEdge->mRange;
+    if (end.mIsLast ? t > t0 : t < t1) {
+      end.time() = t;
+    }
+  }
+
+  RawGraph &mGraph;
+  std::vector<StitchedEdge> &mEdges;
+  double mMaxError;
+};
+
 RawGraph replaceAll(const RawCookieGraph &g, const EdgeStore &edgeStore) {
   RawGraph result;
   result.mNodes = g.mNodes;
@@ -291,6 +504,7 @@ RawGraph stitchAll(const RawCookieGraph &g,
                    const EdgeStore &edgeStore,
                    double pixelSize) {
   RawGraph result;
+  std::vector<StitchedEdge> edges;
   std::vector<NodeId> nodeMap(g.mNodes.size(), -1);
   auto mapNode = [&](NodeId id) {
     auto &newId = nodeMap[size_t(id)];
@@ -314,9 +528,16 @@ RawGraph stitchAll(const RawCookieGraph &g,
       // One at a time, since a stitched loop starts and ends at the same node
       const NodeId from = mapNode(pieces[first].mFrom);
       const NodeId to = mapNode(pieces[run.mLast].mTo);
-      result.add_edge(from, to, partOf(*run.mPiece, run.mRange));
+      result.mEdges.push_back({from, to});
+      edges.push_back({run.mPiece, run.mRange});
       first = run.mLast + 1;
     }
+  }
+
+  CornerRefiner(result, edges, pixelSize).refineAll();
+  result.mEdgeData.reserve(edges.size());
+  for (const auto &[piece, range] : edges) {
+    result.mEdgeData.push_back(partOf(*piece, range));
   }
 
   return result;

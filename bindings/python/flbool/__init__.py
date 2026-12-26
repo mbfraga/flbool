@@ -196,7 +196,7 @@ class Options:
     flatten_tolerance: float = _DEFAULTS.flatten_tolerance  # Relative to the grid
     simplify_tolerance: float = _DEFAULTS.simplify_tolerance
 
-    # Size of the grid that points are rounded to
+    # Size of the grid that points are rounded to while finding intersections
     snap_round_tolerance: float = _DEFAULTS.snap_round_tolerance
 
     split_quad_tolerance: float = _DEFAULTS.split_quad_tolerance

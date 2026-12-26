@@ -32,10 +32,10 @@ class CurveFollower {
   /// Whether the curve stays within the tolerance between two times
   [[nodiscard]] bool is_same_place(double t0, double t1) const;
 
- private:
   /// Closest time to `pt` in the same stretch of the curve as `guess`
   [[nodiscard]] double closest_time(const Point &pt, double guess) const;
 
+ private:
   [[nodiscard]] bool is_close(const Bezier3 &piece, double t0, double t1) const;
 
   Bezier3 m_curve;

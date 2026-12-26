@@ -432,3 +432,56 @@ TEST_CASE("[stitching] rims wider than the tolerance are kept") {
   CHECK(std::abs(area(flatten(run(a, b, BooleanOperator::BWithoutA))) -
                  expectedArea / 2) < 0.1 * expectedArea);
 }
+
+TEST_CASE("[stitching] corners are where the original curves cross") {
+  // y = 100 / 3 is not on the grid
+  const auto a = circle(0, 0, 80);
+  const auto b = rect(-100, 100.0 / 3, 200, 100);
+  // Fine enough that its own error does not matter
+  const auto outline = flatten(a, 2000);
+
+  for (const auto op : kOperators) {
+    CAPTURE(int(op));
+    const auto result = run(a, b, op);
+    int cornerCount = 0;
+    for (const auto &cmd : result.cmds) {
+      if (cmd.type != 'Z' && std::abs(cmd.p.y - 100.0 / 3) < 0.02 &&
+          std::abs(cmd.p.x) < 90) {
+        ++cornerCount;
+        CHECK(std::abs(cmd.p.y - 100.0 / 3) < 1e-6);
+        CHECK(isNear(outline, cmd.p, 1e-4));
+      }
+    }
+    CHECK(cornerCount >= 2);
+  }
+}
+
+TEST_CASE("[stitching] corners of the input are kept exactly") {
+  const auto a =
+      polygon({{0.1234, 0.5678}, {90.4321, 3.8765}, {40.2468, 80.1357}});
+  const auto result = run(a, rect(200, 200, 10, 10), BooleanOperator::Union);
+  for (const auto &cmd : a.cmds) {
+    if (cmd.type != 'Z') {
+      CHECK(std::ranges::any_of(result.cmds, [&](const auto &c) {
+        return c.type != 'Z' && c.p.x == cmd.p.x && c.p.y == cmd.p.y;
+      }));
+    }
+  }
+}
+
+TEST_CASE("[stitching] a piece is cut out of its shape without notches") {
+  // If the corners of the piece are only almost on the outline of the shape,
+  // the rest may run past them and back
+  const auto whole = circle(0, 0, 80);
+  int notchCount = 0;
+  for (int i = 0; i < 60; ++i) {
+    const auto cutter = rotated(rect(10, -30, 100, 50), i * 6 + 1);
+    const auto piece = run(whole, cutter, BooleanOperator::Intersection);
+    const auto rest = run(whole, piece, BooleanOperator::AWithoutB);
+    const auto expected = run(whole, cutter, BooleanOperator::AWithoutB);
+    if (length(flatten(rest)) > length(flatten(expected)) + 0.2) {
+      ++notchCount;
+    }
+  }
+  CHECK(notchCount <= 3);
+}

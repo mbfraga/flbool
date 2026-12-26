@@ -79,8 +79,9 @@ struct BooleanOptions {
   /// Cubic -> quads
   double m_simplify_tolerance = 0.005;
 
-  /// Size of the grid that points are rounded to. Has to be positive and
-  /// finite.
+  /// Size of the grid that points are rounded to while finding intersections.
+  /// The corners of a stitched result are then moved to where they are on the
+  /// original curves, by up to twice this. Has to be positive and finite.
   double m_snap_round_tolerance = 0.01;
 
   /// Longer quads are split before finding intersections
