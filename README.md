@@ -9,7 +9,7 @@ cubic Béziers: union, intersection, exclusion and both differences.
   cases such as shared edges. Points can move slightly because of it.
 - Non-zero, even-odd, positive and negative winding, separately for each operand.
 - Can tell which curve of the input each segment of the result comes from.
-- No dependencies. The library needs C++20 to build.
+- A C++ and a C API. No dependencies, and the library needs C++20 to build.
 
 It is at an early stage (0.1), and the API may still change.
 
@@ -72,6 +72,42 @@ tolerance or coordinate is not valid, it returns which of them it was, without
 writing anything. The default tolerances are meant for units of about a
 pixel. For anything else, use `opts.with_pixel_tolerance(pixel_size)`.
 
+### From C
+
+`flbool/flbool.h` has the same for C and other languages, with arrays instead of
+sources and sinks:
+
+```c
+#include <flbool/flbool.h>
+
+#include <stdio.h>
+
+int main(void) {
+  const uint8_t cmds[] = {FLBOOL_MOVE_TO, FLBOOL_LINE_TO, FLBOOL_LINE_TO,
+                          FLBOOL_LINE_TO, FLBOOL_CLOSE};
+  const double a[] = {0, 0, 20, 0, 20, 20, 0, 20};
+  const double b[] = {10, 10, 30, 10, 30, 30, 10, 30};
+  const flbool_path paths[] = {{cmds, 5, a, 8}, {cmds, 5, b, 8}};
+
+  flbool_options opts;
+  flbool_options_init(&opts, sizeof(opts));
+  opts.op = FLBOOL_INTERSECTION;
+
+  flbool_result *result;
+  if (flbool_boolean_op(paths, 2, &opts, &result) != FLBOOL_OK) {
+    return 1;
+  }
+  const flbool_path path = flbool_result_path(result);
+  printf("%zu commands\n", path.cmd_count);
+  flbool_result_free(result);
+  return 0;
+}
+```
+
+The library needs the C++ runtime. A C compiler does not link it by itself, so with
+the static library and GCC on Linux: `cc app.c -lflbool -lstdc++ -lm`. A shared
+library already refers to it, so `-lflbool` is enough.
+
 See `include/flbool/fl_boolean_op.h` for details, and
 [docs/background.md](docs/background.md) for how the library came to be.
 
@@ -94,6 +130,7 @@ cmake --install build/release
 
 | Option | Default | |
 | --- | --- | --- |
+| `BUILD_SHARED_LIBS` | `OFF` | Builds a shared library, which most bindings for other languages need |
 | `FL_ENABLE_RUNTIME_ASSERTS` | `OFF` | A failed assert stops the program, also in release builds. Debug builds always do this, and the presets turn it on |
 | `FL_BUILD_TESTS` | `OFF` | Unit tests and benchmarks |
 | `FL_BUILD_CONFORMANCE` | `OFF` | Boolean operation cases, see [conformance](conformance/README.md) |

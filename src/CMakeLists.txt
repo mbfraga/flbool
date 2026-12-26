@@ -3,6 +3,7 @@ include(CMakePackageConfigHelpers)
 set(FLBOOL_SOURCES
     fl_bezier.cc
     fl_boolean_op.cc
+    fl_c_api.cc
     fl_curve_follower.cc
     fl_edge_store.cc
     fl_path_graph.cc
@@ -38,7 +39,9 @@ set (FLBOOL_PRIVATE_HEADERS
 set (FLBOOL_PUBLIC_HEADERS
     ${PROJECT_SOURCE_DIR}/include/flbool/fl_base_types.h
     ${PROJECT_SOURCE_DIR}/include/flbool/fl_boolean_op.h
+    ${PROJECT_SOURCE_DIR}/include/flbool/fl_export.h
     ${PROJECT_SOURCE_DIR}/include/flbool/fl_path_source.h
+    ${PROJECT_SOURCE_DIR}/include/flbool/flbool.h
 )
 
 #Force the IDE to organize the public headers into an "include" tree
@@ -66,6 +69,22 @@ target_include_directories(flbool
     PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}
 )
+
+# Before 1.0, any minor version can change the ABI
+set_target_properties(flbool PROPERTIES
+    VERSION ${PROJECT_VERSION}
+    SOVERSION ${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}
+)
+if (BUILD_SHARED_LIBS)
+    target_compile_definitions(flbool PUBLIC FLBOOL_SHARED)
+endif()
+if (NOT FL_BUILD_TESTS)
+    # Only export what is marked with FLBOOL_API. The unit tests need the rest.
+    set_target_properties(flbool PROPERTIES
+        CXX_VISIBILITY_PRESET hidden
+        VISIBILITY_INLINES_HIDDEN ON
+    )
+endif()
 
 install(TARGETS flbool
     EXPORT flboolTargets

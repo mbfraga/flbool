@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "fl_base_types.h"
+#include "fl_export.h"
 #include "fl_path_source.h"
 
 namespace flbool {
@@ -73,8 +74,8 @@ namespace flbool {
 ///         the result is still written, but may be wrong in places. In debug
 ///         builds of the library, or if it is built with
 ///         `FL_ENABLE_RUNTIME_ASSERTS`, they stop the program instead.
-BooleanStatus boolean_op(std::vector<const IPathSource *> paths,
-                         BooleanOptions opts,
-                         IPathSink *result);
+FLBOOL_API BooleanStatus boolean_op(std::vector<const IPathSource *> paths,
+                                    BooleanOptions opts,
+                                    IPathSink *result);
 
 }  // namespace flbool

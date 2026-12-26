@@ -36,6 +36,25 @@ Splitting and rounding are the same as now, but the rest is simpler than for are
 4. Sort the pieces by curve and time, and join those that follow each other. Cookies have
    all of that. There is no graph to traverse, and direction and order are kept.
 
+## Design notes
+
+Worked out but not implemented or tried yet:
+
+- Lines are path 0 and the area is path 1. Equal segments are sorted by key, so lines then
+  come before edges of the area, and still see their windings. The windings of lines are
+  summed separately and can be ignored.
+- `SweepStatus` only needs a function for the windings on both sides of a segment, split
+  off from `take_inc_out`. Clipping can have its own small loop over the queue, so the one
+  for areas does not change. A piece is inside if either side is.
+- Collect all pieces, also those that are dropped, and sort them by curve and time. Kept
+  pieces that are next to each other then belong together, without comparing times.
+- `GraphBuilder` without closing: only `close` leads back to the start node, with a line
+  of no length if it is there already. So a figure is closed if its last edge ends at the
+  node where the first one starts.
+- Write the result as a `RawGraph` with separate nodes for each figure, which
+  `PathGraph::write_to_sink` keeps in order.
+- Use `m_winding_opA` for the area, as it is the only operand with a winding.
+
 ## Steps
 
 - [ ] Prototype, to find out if the sweep can be shared. `take_inc_out` skips segments

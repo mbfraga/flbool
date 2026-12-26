@@ -69,7 +69,6 @@ seem a bit unnecessary.
 - PathGraph pathfinding code could use some love.
 - Stitching via cookies is currently a bit limited, see above.
 - I want to remove unnecessary code, remove as much temporary data as possible.
-- I would like to make a C api for this library.
 - I would also like to allow the option to compile with blend2d in order to use its
   primitives and provide a more ergonomic API for use in blend2d.
 - With more than two paths, there may be room for optimization if any operations can

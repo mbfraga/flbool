@@ -35,7 +35,7 @@ combinations grows quickly, so it would be only for two.
 
 A simple path that implements `IPathSource` and `IPathSink`, and maybe reads and writes
 SVG path data, so that trying the library needs less code. There are three of them in the
-tests, conformance runner and tools already. The arrays of the [C API](../c-api/README.md)
+tests, conformance runner and tools already. The arrays of the [C API](../archive/c-api/README.md)
 may turn out to be enough.
 
 ## One sweep

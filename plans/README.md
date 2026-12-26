@@ -12,7 +12,6 @@ What is left to do, and why. Every plan has its own directory here, with a
 
 ## Active
 
-- [C API](c-api/README.md): for C and other languages
 - [Clipping open paths](line-clipping/README.md): cut lines with a shape
 - [Queries](queries/README.md): overlap, area, bounds, and points in a path
 - [Performance](performance/README.md): where the time goes, and what to do about it
