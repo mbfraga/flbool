@@ -14,6 +14,22 @@
 
 namespace flbool {
 
+/// Whether a region with this winding number is inside of the path
+[[nodiscard]] inline bool is_inside(int winding,
+                                    WindingOperator windingOperator) {
+  switch (windingOperator) {
+    case WindingOperator::NonZero:
+      return winding != 0;
+    case WindingOperator::EvenOdd:
+      return (winding & 1) != 0;
+    case WindingOperator::Positive:
+      return winding > 0;
+    case WindingOperator::Negative:
+      return winding < 0;
+  }
+  return false;
+}
+
 RawGraph boolean_op(const RawGraph &a,
                     const RawGraph &b,
                     const BooleanOptions &opts);

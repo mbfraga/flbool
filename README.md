@@ -3,6 +3,8 @@
 A C++ library for boolean operations on 2D paths made of lines, quadratic and
 cubic Béziers: union, intersection, exclusion and both differences.
 
+- Tells if shapes overlap, are equal, or contain each other or a point, and their area
+  and bounds.
 - Lines and curves can be clipped with a shape, without closing them.
 - Curves stay curves: they are only flattened to find intersections, and the
   pieces are stitched back together afterwards.
@@ -75,6 +77,9 @@ pixel. For anything else, use `opts.with_pixel_tolerance(pixel_size)`.
 
 `clip_lines` is a separate function for paths that are not areas, such as roads on a
 map. It keeps the parts of them that are inside or outside of a shape.
+
+`flbool/fl_queries.h` has functions for questions that do not need a new path as the
+answer, such as whether two shapes overlap.
 
 ### From C
 

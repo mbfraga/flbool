@@ -130,3 +130,129 @@ TEST_CASE("[queries][random] has_area is the same as an empty result") {
   }
   CHECK(emptyCount > 100);
 }
+
+TEST_CASE("[queries] area of lines, quads and cubics") {
+  CHECK(signed_area(TestPath()) == 0);
+  // Far away, where a sum relative to (0, 0) would lose precision
+  CHECK(signed_area(rect(1e9, 1e9, 10, 20)) == doctest::Approx(200));
+  CHECK(signed_area(polygon({{0, 0}, {0, 10}, {10, 10}, {10, 0}})) ==
+        doctest::Approx(-100));
+
+  // The area of a parabola is 2/3 of the box around it
+  TestPath arch;
+  arch.move_to(10, 0);
+  arch.quad_to(5, 20, 0, 0);
+  CHECK(signed_area(arch) == doctest::Approx(200.0 / 3));
+
+  // y = 3 t^2 (1 - t) over x = 1 - t, which is 1/4
+  TestPath cubic;
+  cubic.move_to(1, 0);
+  cubic.cubic_to(2.0 / 3, 0, 1.0 / 3, 1, 0, 0);
+  CHECK(signed_area(cubic) == doctest::Approx(0.25));
+
+  // Parts that overlap count twice, unless they are resolved
+  auto twice = rect(0, 0, 10, 10);
+  rect(0, 0, 10, 10).stream_to(twice);
+  CHECK(signed_area(twice) == doctest::Approx(200));
+  TestPath resolved;
+  REQUIRE(boolean_op({&twice}, {}, &resolved) == BooleanStatus::Ok);
+  CHECK(signed_area(resolved) == doctest::Approx(100));
+}
+
+TEST_CASE("[queries] bounds are those of the curve, not its control points") {
+  CHECK(!bounds(TestPath()));
+
+  // No height, but still something
+  TestPath line;
+  line.move_to(5, 1);
+  line.line_to(2, 1);
+  const auto flat = bounds(line);
+  REQUIRE(flat);
+  CHECK(flat->m_left == 2);
+  CHECK(flat->m_right == 5);
+  CHECK(flat->m_top == 1);
+  CHECK(flat->m_bottom == 1);
+
+  TestPath arch;
+  arch.move_to(0, 0);
+  arch.quad_to(5, 20, 10, 0);
+  const auto box = bounds(arch);
+  REQUIRE(box);
+  CHECK(box->m_left == 0);
+  CHECK(box->m_right == 10);
+  CHECK(box->m_top == 0);
+  CHECK(box->m_bottom == doctest::Approx(10));
+}
+
+TEST_CASE("[queries] points at the height of corners and extrema") {
+  // Rays from these points go through corners, along edges, and touch curves
+  const auto diamond = polygon({{10, 0}, {20, 10}, {10, 20}, {0, 10}});
+  CHECK(winding_at(diamond, 5, 10) == 1);
+  CHECK(winding_at(diamond, -5, 10) == 0);
+  CHECK(winding_at(diamond, 5, 0) == 0);
+  CHECK(winding_at(diamond, 5, 20) == 0);
+  const auto square = rect(0, 0, 10, 10);
+  CHECK(winding_at(square, -5, 0) == 0);
+  CHECK(winding_at(square, -5, 10) == 0);
+  const auto round = circle(10, 10, 10);
+  CHECK(winding_at(round, 5, 10) == 1);
+  for (const double y : {0.0, 10.0, 20.0}) {
+    CHECK(winding_at(round, -5, y) == 0);
+  }
+}
+
+TEST_CASE("[queries] contains applies the winding operator") {
+  auto path = rect(0, 0, 30, 30);
+  rect(10, 10, 10, 10).stream_to(path);
+  path.cmds.pop_back();  // Implicitly closed
+  CHECK(winding_at(path, 15, 15) == 2);
+  CHECK(contains(path, 15, 15));
+  CHECK(contains(path, 15, 15, WindingOperator::Positive));
+  CHECK(!contains(path, 15, 15, WindingOperator::EvenOdd));
+  CHECK(!contains(path, 15, 15, WindingOperator::Negative));
+  CHECK(contains(path, 5, 5, WindingOperator::EvenOdd));
+  CHECK(!contains(path, 40, 5));
+}
+
+TEST_CASE("[queries][random] area, bounds and points match flattened paths") {
+  for (unsigned seed = 1; seed <= 60; ++seed) {
+    CAPTURE(seed);
+    Random random(seed);
+    auto path = random.polygon(5, 20);
+    random.curves(4, seed % 2 == 0).stream_to(path);
+    const auto lines = flatten(path, 1024);
+
+    double area = 0;
+    PathBounds box{1e9, 1e9, -1e9, -1e9};
+    for (const auto &[a, b] : lines) {
+      area += (a.x * b.y - b.x * a.y) / 2;
+      box = {std::min(box.m_left, a.x), std::min(box.m_top, a.y),
+             std::max(box.m_right, a.x), std::max(box.m_bottom, a.y)};
+    }
+    CHECK(std::abs(signed_area(path) - area) < 0.05);
+    const auto actual = bounds(path);
+    REQUIRE(actual);
+    CHECK(std::abs(actual->m_left - box.m_left) < 1e-3);
+    CHECK(std::abs(actual->m_top - box.m_top) < 1e-3);
+    CHECK(std::abs(actual->m_right - box.m_right) < 1e-3);
+    CHECK(std::abs(actual->m_bottom - box.m_bottom) < 1e-3);
+
+    int bad = 0;
+    for (int i = 0; i < 200; ++i) {
+      // At the height of a corner every other time
+      auto pt = random.point();
+      if (i % 2 == 0) {
+        pt.y = std::round(pt.y / 20) * 20;
+      }
+      if (!isNear(lines, pt, 0.01)) {
+        for (const auto winding :
+             {WindingOperator::NonZero, WindingOperator::EvenOdd,
+              WindingOperator::Positive, WindingOperator::Negative}) {
+          bad += contains(path, pt.x, pt.y, winding) !=
+                 isInside(lines, pt, winding);
+        }
+      }
+    }
+    CHECK(bad == 0);
+  }
+}

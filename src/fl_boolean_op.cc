@@ -26,21 +26,6 @@ namespace flbool {
 
 namespace {
 
-/// Whether a region with this winding number is inside of the path
-bool is_inside(int winding, WindingOperator windingOperator) {
-  switch (windingOperator) {
-    case WindingOperator::NonZero:
-      return winding != 0;
-    case WindingOperator::EvenOdd:
-      return (winding & 1) != 0;
-    case WindingOperator::Positive:
-      return winding > 0;
-    case WindingOperator::Negative:
-      return winding < 0;
-  }
-  return false;
-}
-
 /// Whether a region is inside of the result, given whether it is inside of
 /// each path
 bool is_in_result(bool inA, bool inB, BooleanOperator booleanOperator) {

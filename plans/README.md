@@ -12,7 +12,8 @@ What is left to do, and why. Every plan has its own directory here, with a
 
 ## Active
 
-- [Queries](queries/README.md): overlap, area, bounds, and points in a path
+- [Queries](queries/README.md): where outlines cross. Overlap, area, bounds and points in a
+  path are done
 - [Performance](performance/README.md): where the time goes, and what to do about it
 
 ## Later
