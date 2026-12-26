@@ -228,6 +228,9 @@ build/tests/tests/flbool_bench --compare build/before.tsv
 
 Comparing also shows which benchmarks have another result than before.
 
+On x86-64, also run the `tests-fma` preset after changing how points are compared or
+sorted. It lets the compiler use fused multiply-adds, which round differently.
+
 Presets need CMake 3.21; `CMakePresets.json` lists the options they set. The unit
 tests use Blend2D and doctest, which CMake downloads if they are not
 installed. The conformance cases have no dependencies.

@@ -21,6 +21,14 @@
       }
     },
     {
+      "name": "tests-fma",
+      "inherits": "tests",
+      "displayName": "The same with fused multiply-adds, only for x86-64",
+      "cacheVariables": {
+        "CMAKE_CXX_FLAGS": "-mfma -ffp-contract=fast"
+      }
+    },
+    {
       "name": "conformance",
       "inherits": "base",
       "displayName": "Conformance cases only, no dependencies",
@@ -29,12 +37,18 @@
   ],
   "buildPresets": [
     { "name": "tests", "configurePreset": "tests" },
+    { "name": "tests-fma", "configurePreset": "tests-fma" },
     { "name": "conformance", "configurePreset": "conformance" }
   ],
   "testPresets": [
     {
       "name": "tests",
       "configurePreset": "tests",
+      "output": { "outputOnFailure": true }
+    },
+    {
+      "name": "tests-fma",
+      "configurePreset": "tests-fma",
       "output": { "outputOnFailure": true }
     },
     {
