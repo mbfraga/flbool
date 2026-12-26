@@ -18,7 +18,8 @@ struct SegmentSource {
   int m_command = -1;
 
   // Part of the curve, in the direction of the result. So `m_t1` is less than
-  // `m_t0` if that is the other way.
+  // `m_t0` if that is the other way. Only estimates for a curve that turns back
+  // on a straight line, which is replaced by lines.
   double m_t0 = 0.0;
   double m_t1 = 1.0;
 };

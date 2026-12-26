@@ -146,3 +146,13 @@ area intersection 0
 area xor 0
 area a-b 0
 area b-a 0
+
+case lines-double-back
+about The second edge goes back over the first one, which has no vertex there
+a M70 50 L47.941176470588 20.588235294118 L58.75 35 L95.61 7.35 L106.86 22.35 Z
+b M50 40 L70 40 L70 90 L50 90 Z
+
+case cubic-doubles-back
+about All points are on a line, and the curve goes back over itself
+a M40 45 C70 0 60 15 45 37.5 L57.9149175 46.109945 L52.9149175 53.609945 Z
+b M50 45 L70 45 L70 95 L50 95 Z

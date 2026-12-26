@@ -7,6 +7,7 @@ set(FLBOOL_SOURCES
     fl_clip_lines.cc
     fl_curve_follower.cc
     fl_edge_store.cc
+    fl_folded_curves.cc
     fl_path_graph.cc
     fl_path_graph_storage.cc
     fl_path_graph_cookie_util.cc
@@ -24,6 +25,7 @@ set (FLBOOL_PRIVATE_HEADERS
     fl_curve_follower.h
     fl_edge_store.h
     fl_edge_sweep_event.h
+    fl_folded_curves.h
     fl_geometry.h
     fl_intersect_util.h
     fl_line_or_mono_quad.h

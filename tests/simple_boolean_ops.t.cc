@@ -11,6 +11,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <string>
 #include <vector>
@@ -119,5 +120,55 @@ TEST_CASE("[simple_boolean_ops] union of circles that overlap") {
     // Two whole curves of each, and one that is cut
     CHECK(commands(result) == "MCCCCCCZ");
     CHECK(allClosed(result));
+  }
+}
+
+TEST_CASE("[simple] paths that go back over themselves leave nothing there") {
+  // All up to (20, 100) and back are on one line, which has no area. So only
+  // the triangle to (100, 100) is left.
+  const auto line = polygon({{60, 80}, {40, 90}, {100, 60}, {100, 100}});
+
+  TestPath quad;
+  quad.move_to(60, 80);
+  quad.quad_to(20, 100, 100, 60);
+  quad.line_to(100, 100);
+  quad.close();
+
+  TestPath cubic;
+  cubic.move_to(60, 80);
+  cubic.cubic_to(20, 100, 40, 90, 100, 60);
+  cubic.line_to(100, 100);
+  cubic.close();
+
+  const auto other = rect(200, 200, 10, 10);
+  for (const auto &path : {line, quad, cubic}) {
+    TestPath result;
+    REQUIRE(boolean_op({&path, &other},
+                       {.m_operator = BooleanOperator::AWithoutB},
+                       &result) == BooleanStatus::Ok);
+    CHECK(commands(result) == "MLLLZ");
+    for (const auto &cmd : result.cmds) {
+      CHECK((cmd.type == 'Z' || cmd.p.x > 59.9));
+    }
+  }
+}
+
+TEST_CASE("[simple] an edge is split where the next one goes back over it") {
+  // The third point is on the first edge, except for rounding errors. The tip
+  // that both edges share has no area, so it should not be in the result.
+  const Pt tip{47.941176470588, 20.588235294118};
+  const auto a =
+      polygon({{70, 50}, tip, {58.75, 35}, {95.61, 7.35}, {106.86, 22.35}});
+  const auto b = rect(50, 40, 20, 50);
+  for (const auto op : kOperators) {
+    CAPTURE(int(op));
+    TestPath result;
+    REQUIRE(boolean_op({&a, &b}, {.m_operator = op}, &result) ==
+            BooleanStatus::Ok);
+    CHECK(!result.cmds.empty());
+    for (const auto &cmd : result.cmds) {
+      CHECK((cmd.type == 'Z' || std::abs(cmd.p.x - tip.x) > 1 ||
+             std::abs(cmd.p.y - tip.y) > 1));
+    }
   }
 }

@@ -18,6 +18,7 @@
 #include "fl_assert.h"
 #include "fl_curve.h"
 #include "fl_edge_store.h"
+#include "fl_folded_curves.h"
 #include "fl_geometry.h"
 #include "fl_path_graph.h"
 #include "fl_path_graph_cookie_util.h"
@@ -433,6 +434,10 @@ RawGraph boolean_op(const RawGraph &a,
                                              opts.m_snap_round_tolerance);
 }
 
+/// How far control points may be from a straight line for the curve to be on
+/// it, in pixels of the snap rounding grid
+constexpr double kMaxFoldErrorPixels = 0.1;
+
 BooleanStatus prepare_last_step(const std::vector<const IPathSource *> &paths,
                                 BooleanOptions &opts,
                                 RawGraph &a,
@@ -454,6 +459,8 @@ BooleanStatus prepare_last_step(const std::vector<const IPathSource *> &paths,
     if (!next.is_within(max_coordinate(opts))) {
       return BooleanStatus::InvalidCoordinate;
     }
+    replace_folded_curves(next,
+                          kMaxFoldErrorPixels * opts.m_snap_round_tolerance);
     if (++count == 1) {
       a = std::move(next);
       continue;
