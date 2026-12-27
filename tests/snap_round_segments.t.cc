@@ -225,3 +225,26 @@ TEST_CASE("[snapround][segments] quads and axis-aligned lines") {
     CHECK(openFigures(quads, rect) == 0);
   }
 }
+
+TEST_CASE("[snapround][segments] a line along very many short ones") {
+  // They do not cross, so only the vertices tell where to split the long line
+  constexpr int kCount = 500;
+  for (const double slope : {0.0, 1.0, -0.5, 0.3}) {
+    CAPTURE(slope);
+    auto at = [slope](double x, double y) {
+      return Point(x, std::round(slope * x) + y);
+    };
+    std::vector<Point> points;
+    for (int i = 0; i <= kCount; ++i) {
+      points.push_back(at(4 * i, 0));
+    }
+    points.push_back(at(4 * kCount, 20));
+    points.push_back(at(0, 20));
+
+    const double start = -10;
+    const double end = 4 * kCount + 10;
+    const Figure line({at(start, 0), at(end, 0), at(end, -30), at(start, -30)});
+    CHECK(badContacts(roundedSegments(Figure(points), line)) == 0);
+    CHECK(openFigures(Figure(points), line) == 0);
+  }
+}

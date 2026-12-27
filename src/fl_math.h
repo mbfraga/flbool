@@ -27,8 +27,6 @@ inline constexpr bool is_inner_time(double t) {
   return t > FL_MIN_TIME_STEP && t < 1.0 - FL_MIN_TIME_STEP;
 }
 
-static constexpr int FL_REASONABLE_RECURSION_MAX = 64;
-
 static constexpr double FL_PI = std::numbers::pi;
 static constexpr double FL_PI2 = 2 * FL_PI;
 

@@ -16,6 +16,7 @@
 #include <numeric>
 #include <optional>
 #include <span>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -443,6 +444,23 @@ using Split = std::pair<double, Point>;
 /// errors.
 static constexpr double kMaxPinDistance = 1e-3;
 
+/// Vectors that are reused for every segment, to not allocate them again
+struct SplitBuffers {
+  /// Part of a segment that may still have to be split at pins
+  struct Part {
+    Point m_from;
+    Point m_to;
+    double m_t0;
+    double m_t1;
+    size_t m_first_pin;
+    size_t m_end_pin;
+  };
+
+  std::vector<Split> m_splits;
+  std::vector<Split> m_pins;
+  std::vector<Part> m_parts;
+};
+
 /// Adds the rounded version of `urSeg`, from `r0` to `r1`.
 ///
 /// Rounding must not move the segment over a pin, so any pin that would change
@@ -453,7 +471,11 @@ static constexpr double kMaxPinDistance = 1e-3;
 /// So are pins on `urSeg` itself. Another segment that ends there may overlap
 /// this one, and rounding would leave a gap between them.
 ///
-/// `pins` are those that `urSeg` touches.
+/// None of them may be left out, however many there are: otherwise the segment
+/// overlaps others that are split there, and the result has open figures. A
+/// long line along a flattened curve can have hundreds.
+///
+/// The pins in `buffers` are those that `urSeg` touches, sorted by time.
 static void add_segment_candidate(
     const Segment &urSeg,
     const Point &r0,
@@ -462,73 +484,109 @@ static void add_segment_candidate(
     double t1,
     PathCookie cookie,
     double precision,
-    std::span<const Split> pins,
-    std::vector<StableSnapRound::CookiedEdge> &output,
-    int depth = 0) {
-  if (epsilon_equals(r0, r1)) {
+    SplitBuffers &buffers,
+    std::vector<StableSnapRound::CookiedEdge> &output) {
+  auto addEdge = [&](const Point &from, const Point &to, double start,
+                     double end) {
+    if (epsilon_equals(from, to)) {
+      return;
+    }
+    cookie.m_time_range = {start, end};
+    // Pixels far from the origin can be the same point after scaling back
+    if (const Segment seg(from / precision, to / precision);
+        !equals(seg.p0(), seg.pn())) {
+      output.push_back({seg, cookie});
+    }
+  };
+
+  const auto &pins = buffers.m_pins;
+  if (pins.empty()) {
+    addEdge(r0, r1, t0, t1);
     return;
   }
 
-  if (depth <= FL_REASONABLE_RECURSION_MAX) {
-    // Areas are distances times the length
-    const double maxAreaSqOn = kMaxPinDistance * kMaxPinDistance *
-                               length_squared(urSeg.pn() - urSeg.p0());
-    const auto bb = Rect::make_from_corners(r0, r1).adjusted(-1, -1, 1, 1);
+  // Areas are distances times the length
+  const double maxAreaSqOn = kMaxPinDistance * kMaxPinDistance *
+                             length_squared(urSeg.pn() - urSeg.p0());
 
-    std::optional<Point> split;
-    double splitT = 0;
-    double maxArea = -1;
+  // The next part along the segment is the last one. Every split uses up a pin,
+  // so this ends.
+  auto &parts = buffers.m_parts;
+  parts.assign(1, {r0, r1, t0, t1, 0, pins.size()});
+  while (!parts.empty()) {
+    const auto part = parts.back();
+    parts.pop_back();
+    if (epsilon_equals(part.m_from, part.m_to)) {
+      continue;
+    }
+    const auto bb =
+        Rect::make_from_corners(part.m_from, part.m_to).adjusted(-1, -1, 1, 1);
 
-    for (const auto &[t, p] : pins) {
-      if (t <= t0 || t >= t1 || !bb.contains(p) || epsilon_equals(r0, p) ||
-          epsilon_equals(r1, p)) {
-        continue;
+    /// Twice the area between the part and a pin. Null if it is not split there
+    auto areaTo = [&](const Split &pin) -> std::optional<double> {
+      const auto &[t, p] = pin;
+      if (t <= part.m_t0 || t >= part.m_t1 || !bb.contains(p) ||
+          epsilon_equals(part.m_from, p) || epsilon_equals(part.m_to, p)) {
+        return {};
       }
-
       const double before = signed_area(urSeg.p0(), urSeg.pn(), p);
-      const double after = signed_area(r0, r1, p);
+      const double after = signed_area(part.m_from, part.m_to, p);
       if (before * before > maxAreaSqOn && before * after > 0) {
-        continue;
+        return {};
       }
+      return std::abs(after);
+    };
 
-      // Pins are in no particular order, so ties need a rule
-      const double area = std::abs(after);
-      if (area > maxArea ||
-          (area == maxArea && lexicographically_less(p, *split))) {
-        maxArea = area;
-        split = p;
-        splitT = t;
+    size_t split = part.m_end_pin;
+    double maxArea = -1;
+    for (size_t i = part.m_first_pin; i < part.m_end_pin; ++i) {
+      const auto area = areaTo(pins[i]);
+      // Ties need a rule that is the same for both directions of a segment
+      if (area &&
+          (*area > maxArea ||
+           (*area == maxArea &&
+            lexicographically_less(pins[i].second, pins[split].second)))) {
+        maxArea = *area;
+        split = i;
       }
     }
 
-    if (split) {
-      add_segment_candidate(urSeg, r0, *split, t0, splitT, cookie, precision,
-                            pins, output, depth + 1);
-      add_segment_candidate(urSeg, *split, r1, splitT, t1, cookie, precision,
-                            pins, output, depth + 1);
-      return;
+    if (split == part.m_end_pin) {
+      addEdge(part.m_from, part.m_to, part.m_t0, part.m_t1);
+      continue;
     }
-  }
 
-  cookie.m_time_range = {t0, t1};
-  // Pixels far from the origin can be the same point after scaling back
-  if (const Segment seg(r0 / precision, r1 / precision);
-      !equals(seg.p0(), seg.pn())) {
-    output.push_back({seg, cookie});
+    if (maxArea == 0) {
+      // All of them are on the rounded part, so it is split at each. Doing that
+      // one at a time would be quadratic.
+      Point from = part.m_from;
+      double t = part.m_t0;
+      for (size_t i = part.m_first_pin; i < part.m_end_pin; ++i) {
+        if (pins[i].first > t && areaTo(pins[i])) {
+          addEdge(from, pins[i].second, t, pins[i].first);
+          std::tie(t, from) = pins[i];
+        }
+      }
+      addEdge(from, part.m_to, t, part.m_t1);
+      continue;
+    }
+
+    const auto &[t, p] = pins[split];
+    parts.push_back({p, part.m_to, t, part.m_t1, split + 1, part.m_end_pin});
+    parts.push_back({part.m_from, p, part.m_t0, t, part.m_first_pin, split});
   }
 }
 
 /// Rounds `urSeg`, and splits it at the magnets and pins it has to go through.
 ///
-/// `splits` and `pins` are only arguments to reuse their memory for the next
-/// segment.
+/// `buffers` is only an argument to reuse its memory for the next segment.
 static void process_segment(const Segment &urSeg,
                             PathCookie cookie,
                             double precision,
                             const PixelIndex &pixels,
-                            std::vector<Split> &splits,
-                            std::vector<Split> &pins,
+                            SplitBuffers &buffers,
                             std::vector<StableSnapRound::CookiedEdge> &output) {
+  auto &[splits, pins, parts] = buffers;
   const Point r0 = round(urSeg.p0());
   const Point r1 = round(urSeg.pn());
   splits.clear();
@@ -554,10 +612,12 @@ static void process_segment(const Segment &urSeg,
 
   // 2. Sort along the segment. Magnets are used as they are: the segment may
   // only graze the pixel, and then its own point can round to a neighbour
-  std::sort(splits.begin(), splits.end(), [](const auto &a, const auto &b) {
+  auto isEarlier = [](const Split &a, const Split &b) {
     return a.first != b.first ? a.first < b.first
                               : lexicographically_less(a.second, b.second);
-  });
+  };
+  std::sort(splits.begin(), splits.end(), isEarlier);
+  std::sort(pins.begin(), pins.end(), isEarlier);
   splits.insert(splits.begin(), {0.0, r0});
   splits.push_back({1.0, r1});
 
@@ -565,7 +625,7 @@ static void process_segment(const Segment &urSeg,
   for (size_t i = 0; i + 1 < splits.size(); ++i) {
     const auto &[t0, from] = splits[i];
     const auto &[t1, to] = splits[i + 1];
-    add_segment_candidate(urSeg, from, to, t0, t1, cookie, precision, pins,
+    add_segment_candidate(urSeg, from, to, t0, t1, cookie, precision, buffers,
                           output);
   }
 }
@@ -708,19 +768,18 @@ StableSnapRound::create_sweep_event_queue(const EdgeStore &edgeStore,
   // If we want to parallelize this, we need to modify the backstore since a
   // segment may get split at any time.
 
-  std::vector<priv::Split> splits;
-  std::vector<priv::Split> pins;
+  priv::SplitBuffers buffers;
   const auto &segments = edgeStore.level1_segments();
   for (size_t i = 0; i < segments.size(); ++i) {
     const auto lines = edgeStore.lines_at(i);
     if (lines.empty()) {
       // Nothing is close to this quad, so its chord is enough
       priv::process_segment(segments[i].mSegment.segment(), segments[i].mCookie,
-                            precision, index, splits, pins, edges);
+                            precision, index, buffers, edges);
     }
     for (const auto &line : lines) {
       priv::process_segment(line.mSegment.segment(), line.mCookie, precision,
-                            index, splits, pins, edges);
+                            index, buffers, edges);
     }
   }
 

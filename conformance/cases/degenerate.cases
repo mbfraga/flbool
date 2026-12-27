@@ -156,3 +156,9 @@ case cubic-doubles-back
 about All points are on a line, and the curve goes back over itself
 a M40 45 C70 0 60 15 45 37.5 L57.9149175 46.109945 L52.9149175 53.609945 Z
 b M50 45 L70 45 L70 95 L50 95 Z
+
+case long-line-over-flattened-curve
+about The first quad is straight, and on the line that closes the figure. Its size compared to the tolerance matters, as that line passes hundreds of vertices.
+a M60000 100000 Q60000 80000 60000 60000 C80000 40000 20000 80000 0 80000 Q80000 40000 60000 40000 Z
+b M0 20000 L60000 60000 Z
+fill a evenodd

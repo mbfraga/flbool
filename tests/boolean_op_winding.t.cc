@@ -525,6 +525,31 @@ TEST_CASE("[winding][fixed] huge quads") {
   }
 }
 
+TEST_CASE("[winding][fixed] a line over hundreds of vertices is closed") {
+  // The first quad is straight, and is flattened into short lines that are all
+  // on the line that closes the figure
+  TestPath a;
+  a.move_to(60000, 100000);
+  a.quad_to(60000, 80000, 60000, 60000);
+  a.cubic_to(80000, 40000, 20000, 80000, 0, 80000);
+  a.quad_to(80000, 40000, 60000, 40000);
+  a.close();
+  TestPath b;
+  b.move_to(0, 20000);
+  b.line_to(60000, 60000);
+  b.close();
+
+  BooleanOptions opts;
+  opts.m_winding_opA = WindingOperator::EvenOdd;
+  for (const auto op : kOperators) {
+    CAPTURE(int(op));
+    opts.m_operator = op;
+    TestPath result;
+    REQUIRE(boolean_op({&a, &b}, opts, &result) == BooleanStatus::Ok);
+    CHECK(allClosed(result));
+  }
+}
+
 TEST_CASE("[winding][fixed] null paths are ignored") {
   const auto shape = rect(0, 0, 10, 10);
   TestPath result;
