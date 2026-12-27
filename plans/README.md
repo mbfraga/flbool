@@ -14,6 +14,8 @@ What is left to do, and why. Every plan has its own directory here, with a
 
 - [Queries](queries/README.md): where outlines cross. Overlap, area, bounds and points in a
   path are done
+- [Small curves](small-curves/README.md): only flatten curves where something is close. A
+  draft is done, and needs a review
 - [Performance](performance/README.md): where the time goes, and what to do about it
 
 ## Later
@@ -31,9 +33,9 @@ What is left to do, and why. Every plan has its own directory here, with a
 - **Stitching within a path.** Only helps if near copies are drawn into one path. See
   [the measurements](archive/stitching-within-a-path/README.md).
 - **Intersecting monotonic quads without flattening.** The sweep uses the flattened
-  lines, so a point on the true curve may miss their pixels. Flattening and
-  intersecting is also only 15 to 26% of the time of a union of two circles. Only
-  worth it if the sweep itself works on curves.
+  lines, so a point on the true curve may miss their pixels. Curves are only flattened
+  where something is close, see [small curves](small-curves/README.md), so there is less to
+  gain than before. Only worth it if the sweep itself works on curves.
 - **Arcs.** Little benefit once shapes are clipped. Sources can convert them to
   cubics, and could restore them with [source tracking](archive/source-tracking/README.md#arcs).
 - **Transforms.** A source can transform its points while it writes them, which is exact
