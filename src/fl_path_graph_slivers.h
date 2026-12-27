@@ -10,6 +10,13 @@
 
 namespace flbool {
 
+/// Slivers are at most this wide everywhere, in pixels of the snap rounding
+/// grid. The same as how far stitching may move an outline.
+///
+/// Curves are flattened wherever another path is this close, see
+/// `StableSnapRound::run_partial`.
+inline constexpr double kMaxSliverWidthPixels = 4.0;
+
 /// Removes thin regions and gaps between the outlines of two different paths.
 /// They are left over where outlines almost overlap, as those cross many times.
 ///

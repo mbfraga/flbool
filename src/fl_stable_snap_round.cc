@@ -5,6 +5,7 @@
 
 #include "fl_stable_snap_round.h"
 #include "fl_intersect_util.h"
+#include "fl_path_graph_slivers.h"
 
 #include <algorithm>
 #include <array>
@@ -24,194 +25,299 @@ namespace flbool {
 
 namespace priv {
 
-/// Start or end of a level 1 segment. As small as possible, to sort them fast.
-struct IndexedSweepEvent {
-  Point m_point;
-  int m_key;    ///< Index of the segment
-  bool m_left;  ///< Whether this is the left end
+/// How far apart two pieces have to be to replace them by straight lines, in
+/// pixels per axis. Otherwise a pixel of one could touch the line of the other,
+/// which would then be split somewhere else than the curve.
+static constexpr double kMinGap = 2.0 * kPixelReach;
+
+/// The same between different paths. Slivers between them are found by
+/// comparing the points of both sides, so close ones need all of them. A bit
+/// larger than the widest sliver, and than how far stitching goes.
+static constexpr double kMinGapBetweenPaths = kMaxSliverWidthPixels + kMinGap;
+
+/// Bounds of a piece, without the detour over width and height
+struct PieceBounds {
+  explicit PieceBounds(const Piece &piece)
+      : m_min(std::min(piece.m_p0.x, piece.m_pn.x),
+              std::min(piece.m_p0.y, piece.m_pn.y)),
+        m_max(std::max(piece.m_p0.x, piece.m_pn.x),
+              std::max(piece.m_p0.y, piece.m_pn.y)) {}
+
+  [[nodiscard]] bool is_within(const PieceBounds &other, double gap) const {
+    return m_min.x - other.m_max.x <= gap && other.m_min.x - m_max.x <= gap &&
+           m_min.y - other.m_max.y <= gap && other.m_min.y - m_max.y <= gap;
+  }
+  [[nodiscard]] bool is_within(Point pt, double gap) const {
+    return m_min.x - pt.x <= gap && pt.x - m_max.x <= gap &&
+           m_min.y - pt.y <= gap && pt.y - m_max.y <= gap;
+  }
+  /// Whether the line that `line` is on passes by, and stays further away than
+  /// `gap`. Long diagonal lines have large bounds, but are not close to most of
+  /// what is inside of them.
+  [[nodiscard]] bool is_beside(const Piece &line, double gap) const {
+    const auto d = line.m_pn - line.m_p0;
+    const Point center = (m_min + m_max) * 0.5;
+    const Point half = (m_max - m_min) * 0.5 + gap;
+    return std::abs(cross_product(d, center - line.m_p0)) >
+           std::abs(d.x) * half.y + std::abs(d.y) * half.x;
+  }
+  [[nodiscard]] double size() const {
+    return std::max(m_max.x - m_min.x, m_max.y - m_min.y);
+  }
+
+  Point m_min;
+  Point m_max;
 };
 
-struct SimpleQueueCompare {
-  bool operator()(const IndexedSweepEvent &lhs,
-                  const IndexedSweepEvent &rhs) const {
-    if (lhs.m_point.x != rhs.m_point.x) {
-      return lhs.m_point.x < rhs.m_point.x;
-    }
+/// Finds where chains cross, and splits them where they are close to each other
+class Intersector {
+ public:
+  Intersector(EdgeStore &edgeStore, double flattenTolerance)
+      : m_store(edgeStore), m_flatten_tolerance(flattenTolerance) {}
 
-    if (lhs.m_point.y != rhs.m_point.y) {
-      return lhs.m_point.y < rhs.m_point.y;
-    }
+  void run();
 
-    if (lhs.m_left != rhs.m_left) {
-      // Same `y`, sort `!left` before `left` -- this is a bit unintuitive, but
-      // you want to make sure you start events before you close others
-      return !lhs.m_left;
-    }
-
-    return lhs.m_key < rhs.m_key;
-  }
-};
-
-static std::vector<IndexedSweepEvent> create_intersection_queue(
-    const std::vector<SubSegRef> &lvl1_segments) {
-  std::vector<IndexedSweepEvent> events;
-  events.reserve(2 * lvl1_segments.size());
-
-  int ct = 0;
-  for (const auto &s : lvl1_segments) {
-    if (const auto &seg = s.mSegment.segment(); !seg.is_point()) {
-      const bool isForward = lexicographically_less(seg.p0(), seg.pn());
-      events.push_back({seg.p0(), ct, isForward});
-      events.push_back({seg.pn(), ct, !isForward});
-    }
-    ++ct;
-  }
-
-  std::sort(events.begin(), events.end(), SimpleQueueCompare{});
-  return events;
-}
-
-/// Intersects two chains of connected lines that are monotonic in x and y.
-///
-/// Any part of such a chain is bounded by its first and last point, so parts
-/// that are too far apart can be skipped without looking at their segments.
-static void intersect_monotonic_runs(std::span<const SubSegRef> a,
-                                     std::span<const SubSegRef> b,
-                                     std::vector<Point> &outputIntersections) {
-  if (a.empty() || b.empty()) {
-    return;
-  }
-
-  // The margin allows for endpoints that were moved to a pin. It is also needed
-  // because an empty Rect, so that of an axis-aligned line, intersects nothing.
-  //
-  // It has a part that scales, or it would be lost to rounding far from 0.
-  auto bounds = [](std::span<const SubSegRef> run) {
-    const Point p0 = run.front().mSegment.p0();
-    const Point p1 = run.back().mSegment.pn();
-    const double size = std::max(
-        {std::abs(p0.x), std::abs(p0.y), std::abs(p1.x), std::abs(p1.y)});
-    const double margin = 1e-6 + 1e-15 * size;
-    return Rect::make_from_corners(p0, p1).adjusted(-margin, -margin, margin,
-                                                    margin);
+ private:
+  /// Where two chains of a path meet, and leave in opposite directions
+  struct Junction {
+    int m_a;
+    int m_b;
+    Point m_point;
   };
-  if (!bounds(a).intersects(bounds(b))) {
+
+  [[nodiscard]] const Piece &piece(int index) const {
+    return m_store.pieces()[size_t(index)];
+  }
+
+  /// The point that both chains start or end at, if they are in different
+  /// quadrants around it. So they can not meet anywhere else.
+  [[nodiscard]] static std::optional<Point> find_junction(const Piece &a,
+                                                          const Piece &b);
+
+  /// Finds all crossings of two chains
+  void find_crossings(int a, int b);
+
+  /// Finds all crossings of two pieces that are within `gap` of each other.
+  /// Splits them until every part is either a single line, or further away than
+  /// that from all parts of the other one.
+  void intersect(int a,
+                 const PieceBounds &boundsA,
+                 int b,
+                 const PieceBounds &boundsB,
+                 double gap);
+  void intersect_lines(int a, int b);
+
+  /// Splits both chains where a point of one is close to a line of the other.
+  /// Returns whether it did.
+  bool separate(const Junction &junction);
+
+  /// Splits all parts of a piece that are close to `pt`
+  bool split_near(int index, Point pt);
+
+  EdgeStore &m_store;
+  double m_flatten_tolerance;
+  std::vector<Junction> m_junctions;
+  std::vector<Point> m_points;  ///< Only used by `separate`
+  std::vector<Point> m_crossings;
+};
+
+std::optional<Point> Intersector::find_junction(const Piece &a,
+                                                const Piece &b) {
+  auto areOpposite = [](Point center, Point p, Point q) {
+    const auto dp = p - center;
+    const auto dq = q - center;
+    return (dp.x < 0 && dq.x > 0) || (dp.x > 0 && dq.x < 0) ||
+           (dp.y < 0 && dq.y > 0) || (dp.y > 0 && dq.y < 0);
+  };
+  for (const auto &[p, farP] :
+       {std::pair(a.m_p0, a.m_pn), std::pair(a.m_pn, a.m_p0)}) {
+    for (const auto &[q, farQ] :
+         {std::pair(b.m_p0, b.m_pn), std::pair(b.m_pn, b.m_p0)}) {
+      if (equals(p, q) && areOpposite(p, farP, farQ)) {
+        return p;
+      }
+    }
+  }
+  return {};
+}
+
+void Intersector::find_crossings(int a, int b) {
+  const auto &chainA = piece(a);
+  const auto &chainB = piece(b);
+  if (m_store.is_line(chainA) && m_store.is_line(chainB)) {
+    intersect_lines(a, b);
     return;
   }
 
-  if (a.size() == 1 && b.size() == 1) {
-    if (auto pt = IntersectUtils::intersection_between_segments(
-            *a.front().mSegment.as_line(), *b.front().mSegment.as_line())) {
-      outputIntersections.push_back(*pt);
+  const bool isSamePath =
+      m_store.path_id_of(chainA) == m_store.path_id_of(chainB);
+  const double gap = isSamePath ? kMinGap : kMinGapBetweenPaths;
+  const PieceBounds boundsA(chainA);
+  const PieceBounds boundsB(chainB);
+  if (!boundsA.is_within(boundsB, gap) ||
+      (m_store.is_line(chainA) && boundsB.is_beside(chainA, gap)) ||
+      (m_store.is_line(chainB) && boundsA.is_beside(chainB, gap))) {
+    return;
+  }
+  if (isSamePath) {
+    if (const auto point = find_junction(chainA, chainB)) {
+      m_junctions.push_back({a, b, *point});
+      return;
+    }
+  }
+  intersect(a, boundsA, b, boundsB, gap);
+}
+
+void Intersector::intersect(int a,
+                            const PieceBounds &boundsA,
+                            int b,
+                            const PieceBounds &boundsB,
+                            double gap) {
+  // Halve the longest one, if it is not a single line
+  const bool isALonger = boundsA.size() >= boundsB.size();
+  const int longest = isALonger ? a : b;
+  const bool canSplitLongest =
+      m_store.split_piece(longest, m_flatten_tolerance);
+  if (!canSplitLongest &&
+      !m_store.split_piece(isALonger ? b : a, m_flatten_tolerance)) {
+    if (boundsA.is_within(boundsB, 0.0)) {
+      intersect_lines(a, b);
     }
     return;
   }
 
-  // Halve the longest one
-  if (a.size() < b.size()) {
-    std::swap(a, b);
-  }
-  const auto half = a.size() / 2;
-  intersect_monotonic_runs(a.first(half), b, outputIntersections);
-  intersect_monotonic_runs(a.subspan(half), b, outputIntersections);
-}
-
-/// Keys are indices of level 1 segments
-static void check_and_intersect(int a_key,
-                                int b_key,
-                                double flatten_tolerance,
-                                EdgeStore &edgeStore,
-                                std::vector<Point> &outputIntersections) {
-  // 1. Avoid self-intersection and redundant checks
-  if (a_key == b_key) {
-    return;
-  }
-
-  const auto &a = edgeStore.level1_segments()[size_t(a_key)];
-  const auto &b = edgeStore.level1_segments()[size_t(b_key)];
-
-  auto maybeLineA = a.mSegment.as_line();
-  auto maybeLineB = b.mSegment.as_line();
-
-  // 2. Case: Line vs Line
-  if (maybeLineA && maybeLineB) {
-    if (auto pt = IntersectUtils::intersection_between_segments(*maybeLineA,
-                                                                *maybeLineB)) {
-      outputIntersections.push_back(*pt);
+  const bool isASplit = canSplitLongest == isALonger;
+  const int halves = piece(isASplit ? a : b).m_halves;
+  const int other = isASplit ? b : a;
+  const auto &otherBounds = isASplit ? boundsB : boundsA;
+  const bool isOtherLine = m_store.is_line(piece(other));
+  for (const int half : {halves, halves + 1}) {
+    const PieceBounds bounds(piece(half));
+    if (bounds.is_within(otherBounds, gap) &&
+        !(isOtherLine && bounds.is_beside(piece(other), gap))) {
+      intersect(half, bounds, other, otherBounds, gap);
     }
   }
-  // 3. Case: at least one quad
-  //
-  // Quads have to be flattened, and intersected as such: only the flattened
-  // sub-segments (or the chord, if never flattened) make it into the sweep
-  // events, so a point on the true curve may miss their pixels.
-  else {
-    // Both first, as flattening one invalidates the lines of the other
-    edgeStore.flatten_at(size_t(a_key), flatten_tolerance);
-    edgeStore.flatten_at(size_t(b_key), flatten_tolerance);
-    intersect_monotonic_runs(edgeStore.lines_at(size_t(a_key)),
-                             edgeStore.lines_at(size_t(b_key)),
-                             outputIntersections);
+}
+
+void Intersector::intersect_lines(int a, int b) {
+  const auto &lineA = piece(a);
+  const auto &lineB = piece(b);
+  if (const auto pt = IntersectUtils::intersection_between_segments(
+          {lineA.m_p0, lineA.m_pn}, {lineB.m_p0, lineB.m_pn})) {
+    m_crossings.push_back(*pt);
   }
 }
 
-static std::vector<Point> create_intersections(double flatten_tolerance,
-                                               EdgeStore &edgeStore) {
-  std::vector<Point> intersections;
+bool Intersector::split_near(int index, Point pt) {
+  if (!PieceBounds(piece(index)).is_within(pt, kMinGap)) {
+    return false;
+  }
+  const bool isNew = piece(index).m_halves < 0;
+  if (!m_store.split_piece(index, m_flatten_tolerance)) {
+    return false;
+  }
+  const int halves = piece(index).m_halves;
+  const bool isFirstSplit = split_near(halves, pt);
+  const bool isSecondSplit = split_near(halves + 1, pt);
+  return isNew || isFirstSplit || isSecondSplit;
+}
 
-  auto queue = create_intersection_queue(edgeStore.level1_segments());
+bool Intersector::separate(const Junction &junction) {
+  const auto pixel = round(junction.m_point);
+  bool isSplit = false;
+  for (const auto &[from, to] : {std::pair(junction.m_a, junction.m_b),
+                                 std::pair(junction.m_b, junction.m_a)}) {
+    const PieceBounds bounds(piece(to));
+    m_points.clear();
+    m_store.visit_parts(from, [&](const Piece &part) {
+      for (const auto &pt : {part.m_p0, part.m_pn}) {
+        // Both chains have a vertex in the pixel of the junction
+        if (bounds.is_within(pt, kMinGap) && !equals(round(pt), pixel)) {
+          m_points.push_back(pt);
+        }
+      }
+    });
+    for (const auto &pt : m_points) {
+      isSplit |= split_near(to, pt);
+    }
+  }
+  return isSplit;
+}
 
-  /// Segment that crosses the sweep line, with its vertical bounds
-  struct ActiveSegment {
+void Intersector::run() {
+  const int chainCount = int(m_store.chain_count());
+
+  // The sweep line passes from left to right. Chains stay active for a bit
+  // longer, to also find those that are only close.
+  struct Event {
+    double x;
+    int key;
+    bool isLeft;
+  };
+  std::vector<Event> queue;
+  queue.reserve(2 * size_t(chainCount));
+  for (int i = 0; i < chainCount; ++i) {
+    const PieceBounds bounds(piece(i));
+    queue.push_back({bounds.m_min.x, i, true});
+    queue.push_back({bounds.m_max.x + kMinGapBetweenPaths, i, false});
+  }
+  std::sort(queue.begin(), queue.end(), [](const Event &a, const Event &b) {
+    if (a.x != b.x) {
+      return a.x < b.x;
+    }
+    return a.isLeft != b.isLeft ? a.isLeft : a.key < b.key;
+  });
+
+  /// Chain that crosses the sweep line, with its vertical bounds
+  struct ActiveChain {
     double top;
     double bottom;
     int key;
   };
   // In no particular order, so that adding and removing is fast
-  std::vector<ActiveSegment> status;
-  // Index into `status` by key, -1 if not active
-  std::vector<int> statusIndices(edgeStore.level1_segments().size(), -1);
+  std::vector<ActiveChain> status;
+  // Index into `status` by key
+  std::vector<size_t> statusIndices(size_t(chainCount), 0);
 
-  // Coordinates are in pixels. The bounds have a margin, so that a quad is
-  // flattened if anything may snap to one of its pixels, since otherwise its
-  // chord would be the one getting split.
-  //
-  // Still goes over all active segments every single time, which is slow if
-  // there are thousands
-  for (const auto &qe : queue) {
-    if (qe.m_left) {
-      const auto bounds =
-          edgeStore.level1_segments()[size_t(qe.m_key)].mSegment.bounds();
-      const double top = bounds.top() - kPixelReach;
-      const double bottom = bounds.bottom() + kPixelReach;
-      for (const auto &active : status) {
-        // Both cross the sweep line, so they always overlap in x
-        if (top < active.bottom && active.top < bottom) {
-          check_and_intersect(qe.m_key, active.key, flatten_tolerance,
-                              edgeStore, intersections);
-        }
-      }
-
-      // Add to sweepline
-      statusIndices[size_t(qe.m_key)] = int(status.size());
-      status.push_back({top, bottom, qe.m_key});
-    } else {
+  // Still goes over all active chains every single time, which is slow if there
+  // are thousands
+  for (const auto &event : queue) {
+    const auto key = size_t(event.key);
+    if (!event.isLeft) {
       // Remove from sweepline, by moving the last one to its place
-      if (const int index = statusIndices[size_t(qe.m_key)]; index >= 0) {
-        status[size_t(index)] = status.back();
-        statusIndices[size_t(status.back().key)] = index;
-        status.pop_back();
-        statusIndices[size_t(qe.m_key)] = -1;
-      } else {
-        // "SnapRound2: Status event not found";
-        FL_ASSERT(false,
-                  "Failed to find left side of edge. Sometimes this can "
-                  "happen if you allow lines that reduce to points");
+      const auto index = statusIndices[key];
+      status[index] = status.back();
+      statusIndices[size_t(status.back().key)] = index;
+      status.pop_back();
+      continue;
+    }
+
+    const PieceBounds bounds(piece(event.key));
+    const ActiveChain added{bounds.m_min.y,
+                            bounds.m_max.y + kMinGapBetweenPaths, event.key};
+    for (const auto &active : status) {
+      // Both cross the sweep line, so they always overlap in x
+      if (added.top < active.bottom && active.top < added.bottom) {
+        find_crossings(added.key, active.key);
       }
+    }
+    statusIndices[key] = status.size();
+    status.push_back(added);
+  }
+
+  // Splitting a chain adds points, which can be close to the next one
+  for (bool isSplit = true; isSplit;) {
+    isSplit = false;
+    for (const auto &junction : m_junctions) {
+      isSplit |= separate(junction);
     }
   }
 
-  return intersections;
+  for (const auto &crossing : m_crossings) {
+    const auto pt = round(crossing);
+    m_store.add_magnet(PointI(int64_t(pt.x), int64_t(pt.y)));
+  }
 }
 
 static inline std::optional<std::pair<double, double>>
@@ -581,10 +687,11 @@ static void add_segment_candidate(
 }
 
 /// Rounds `urSeg`, and splits it at the magnets and pins it has to go through.
+/// It replaces the part of a curve that `curve` refers to.
 ///
 /// `buffers` is only an argument to reuse its memory for the next segment.
 static void process_segment(const Segment &urSeg,
-                            PathCookie cookie,
+                            const PathCookie &curve,
                             double precision,
                             const PixelIndex &pixels,
                             SplitBuffers &buffers,
@@ -628,7 +735,7 @@ static void process_segment(const Segment &urSeg,
   for (size_t i = 0; i + 1 < splits.size(); ++i) {
     const auto &[t0, from] = splits[i];
     const auto &[t1, to] = splits[i + 1];
-    add_segment_candidate(urSeg, from, to, t0, t1, cookie, precision, buffers,
+    add_segment_candidate(urSeg, from, to, t0, t1, curve, precision, buffers,
                           output);
   }
 }
@@ -745,14 +852,9 @@ static std::vector<StableSnapRound::SweepEvent> sorted_queue(
 }  // namespace priv
 
 void StableSnapRound::run_partial(EdgeStore &edgeStore,
-                                  double flatten_tolerance) {
-  auto intersections = priv::create_intersections(flatten_tolerance, edgeStore);
-
-  for (const auto &intersection : intersections) {
-    auto pt = round(intersection);
-    edgeStore.add_magnet(PointI(int64_t(pt.x), int64_t(pt.y)));
-  }
-
+                                  const BooleanOptions &opts) {
+  priv::Intersector(edgeStore, opts.m_flatten_tolerance).run();
+  edgeStore.add_endpoints();
   edgeStore.sort_and_prune_pixels();
 }
 
@@ -765,25 +867,14 @@ StableSnapRound::create_sweep_event_queue(const EdgeStore &edgeStore,
   const priv::PixelIndex index(pixels);
 
   // Usually two edges cross at a magnet, which splits both
-  edges.reserve(edgeStore.level1_segments().size() +
-                2 * pixels.m_magnets.size());
-
-  // If we want to parallelize this, we need to modify the backstore since a
-  // segment may get split at any time.
+  edges.reserve(edgeStore.pieces().size() + 2 * pixels.m_magnets.size());
 
   priv::SplitBuffers buffers;
-  const auto &segments = edgeStore.level1_segments();
-  for (size_t i = 0; i < segments.size(); ++i) {
-    const auto lines = edgeStore.lines_at(i);
-    if (lines.empty()) {
-      // Nothing is close to this quad, so its chord is enough
-      priv::process_segment(segments[i].mSegment.segment(), segments[i].mCookie,
+  for (size_t i = 0; i < edgeStore.chain_count(); ++i) {
+    edgeStore.visit_parts(int(i), [&](const Piece &part) {
+      priv::process_segment({part.m_p0, part.m_pn}, edgeStore.cookie_of(part),
                             precision, index, buffers, edges);
-    }
-    for (const auto &line : lines) {
-      priv::process_segment(line.mSegment.segment(), line.mCookie, precision,
-                            index, buffers, edges);
-    }
+    });
   }
 
   return priv::sorted_queue(edges, precision);

@@ -14,6 +14,7 @@
 #include "fl_path_graph_storage.h"
 #include "fl_stable_snap_round.h"
 #include "fl_vertex_index.h"
+#include "test_path.h"
 
 #include <doctest/doctest.h>
 
@@ -83,7 +84,8 @@ BooleanOptions unitGrid() {
   return opts;
 }
 
-std::vector<Segment> roundedSegments(const Figure &a, const Figure &b) {
+/// With all curves split where that is necessary
+EdgeStore intersected(const IPathSource &a, const IPathSource &b) {
   const auto opts = unitGrid();
   PathStoreContainer container;
   std::vector<SubSegRef> lvl1;
@@ -95,8 +97,12 @@ std::vector<Segment> roundedSegments(const Figure &a, const Figure &b) {
                                   opts.m_simplify_tolerance,
                                   opts.m_split_quad_tolerance, VertexIndex());
   EdgeStore store(std::move(container), std::move(lvl1));
-  StableSnapRound::run_partial(store, opts.m_flatten_tolerance);
+  StableSnapRound::run_partial(store, opts);
+  return store;
+}
 
+std::vector<Segment> roundedSegments(const Figure &a, const Figure &b) {
+  const auto store = intersected(a, b);
   std::vector<Segment> out;
   for (const auto &ev : StableSnapRound::create_sweep_event_queue(store, 1.0)) {
     if (ev.m_left) {
@@ -104,6 +110,76 @@ std::vector<Segment> roundedSegments(const Figure &a, const Figure &b) {
     }
   }
   return out;
+}
+
+/// Whether a segment touches a box, or is less than `margin` away per axis
+bool isClose(const Segment &s, const Segment &box, double margin) {
+  // Clip it with each side
+  const auto bounds = box.bounds();
+  double t0 = 0;
+  double t1 = 1;
+  auto clip = [&](double from, double to, double min, double max) {
+    if (from == to) {
+      return from > min && from < max;
+    }
+    const auto [a, b] =
+        std::minmax((min - from) / (to - from), (max - from) / (to - from));
+    t0 = std::max(t0, a);
+    t1 = std::min(t1, b);
+    return t0 < t1;
+  };
+  return clip(s.p0().x, s.pn().x, bounds.left() - margin,
+              bounds.right() + margin) &&
+         clip(s.p0().y, s.pn().y, bounds.top() - margin,
+              bounds.bottom() + margin);
+}
+
+/// Number of parts that are only replaced by a straight line, but are close to
+/// something else. The next part of the same path always is, but then no other
+/// point of it may be.
+int badParts(const EdgeStore &store) {
+  std::vector<std::vector<Piece>> chains(store.chain_count());
+  for (size_t i = 0; i < chains.size(); ++i) {
+    store.visit_parts(int(i),
+                      [&](const Piece &part) { chains[i].push_back(part); });
+  }
+
+  auto count = 0;
+  for (size_t i = 0; i < chains.size(); ++i) {
+    for (const auto &part : chains[i]) {
+      if (store.is_line(part)) {
+        continue;
+      }
+      const Segment box(part.m_p0, part.m_pn);
+      for (size_t j = 0; j < chains.size(); ++j) {
+        if (i == j) {
+          continue;  // A chain never turns back
+        }
+        const bool isSamePath =
+            store.path_id_of(part) == store.path_id_of(chains[j].front());
+        const auto &chain = chains[i];
+        const bool isNext =
+            isSamePath && (equals(chain.front().m_p0, chains[j].back().m_pn) ||
+                           equals(chain.back().m_pn, chains[j].front().m_p0) ||
+                           equals(chain.front().m_p0, chains[j].front().m_p0) ||
+                           equals(chain.back().m_pn, chains[j].back().m_pn));
+        for (const auto &other : chains[j]) {
+          if (!isNext) {
+            count +=
+                isClose({other.m_p0, other.m_pn}, box, isSamePath ? 1.0 : 5.0);
+            continue;
+          }
+          for (const auto &pt : {other.m_p0, other.m_pn}) {
+            const bool isShared =
+                equals(round(pt), round(chain.front().m_p0)) ||
+                equals(round(pt), round(chain.back().m_pn));
+            count += !isShared && isClose({pt, pt}, box, 1.0);
+          }
+        }
+      }
+    }
+  }
+  return count;
 }
 
 /// Number of segment pairs that cross, or touch other than at endpoints
@@ -246,5 +322,50 @@ TEST_CASE("[snapround][segments] a line along very many short ones") {
     const Figure line({at(start, 0), at(end, 0), at(end, -30), at(start, -30)});
     CHECK(badContacts(roundedSegments(Figure(points), line)) == 0);
     CHECK(openFigures(Figure(points), line) == 0);
+  }
+}
+
+TEST_CASE("[snapround][segments] straightened curves are far from the rest") {
+  for (const double size : {30.0, 300.0, 30000.0}) {
+    for (unsigned seed = 1; seed <= 100; ++seed) {
+      CAPTURE(size);
+      CAPTURE(seed);
+      std::mt19937 rng(seed);
+      const auto a = randomFigure(rng, 6, size, size / 1000, true);
+      const auto b = randomFigure(rng, 6, size, size / 1000, seed % 2 == 0);
+      CHECK(badParts(intersected(a, b)) == 0);
+    }
+  }
+}
+
+TEST_CASE("[snapround][segments] curves are only flattened where necessary") {
+  auto countParts = [](const EdgeStore &store) {
+    int count = 0;
+    for (size_t i = 0; i < store.chain_count(); ++i) {
+      store.visit_parts(int(i), [&count](const Piece &) { ++count; });
+    }
+    return count;
+  };
+  const auto circleA = test::circle(0, 0, 10000);
+
+  SUBCASE("not at all if nothing is close") {
+    // Also not where the curves of a circle meet. Bounds of opposite quarters
+    // touch in the center, so one of each two is halved once: 4 + 2 per circle.
+    CHECK(countParts(intersected(circleA, test::circle(30000, 0, 10000))) ==
+          12);
+    CHECK(countParts(intersected(circleA, test::circle(0, 0, 9000))) < 100);
+  }
+  SUBCASE("only close to where a diagonal line crosses") {
+    const auto line =
+        test::polygon({{-9000, -20000}, {20000, 9000}, {20000, -20000}});
+    CHECK(countParts(intersected(circleA, line)) < 60);
+  }
+  SUBCASE("everywhere if another path is almost the same") {
+    // There may be slivers, which are found by comparing points
+    const auto store = intersected(circleA, test::circle(0, 0, 10003));
+    for (size_t i = 0; i < store.chain_count(); ++i) {
+      store.visit_parts(int(i),
+                        [&](const Piece &part) { CHECK(store.is_line(part)); });
+    }
   }
 }

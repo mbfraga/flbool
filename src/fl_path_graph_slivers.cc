@@ -22,10 +22,6 @@ namespace flbool {
 
 namespace {
 
-/// Slivers are at most this wide everywhere, in pixels of the snap rounding
-/// grid. The same as how far stitching may move an outline.
-constexpr double kMaxSliverWidthPixels = 4.0;
-
 /// Largest width of a sliver, relative to the size of the figures that it comes
 /// from. Otherwise the result of small figures would be a sliver as a whole.
 constexpr double kMaxRelativeSliverWidth = 1.0 / 16.0;

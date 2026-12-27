@@ -5,9 +5,6 @@
 
 #pragma once
 
-#include <cstddef>
-#include <utility>
-
 #include "fl_geometry.h"
 
 namespace flbool {
@@ -19,31 +16,6 @@ struct TimeRange {
   double t1 = 1.0;
 };
 
-/// Half-open interval between two numbers: [start, end).
-///
-/// Should never create end < start
-class IntegralInterval {
- public:
-  IntegralInterval() noexcept : m_start(0), m_end(0) {}
-
-  explicit IntegralInterval(size_t start, size_t end) noexcept
-      : m_start(start), m_end(end) {
-    if (m_start > m_end) {
-      std::swap(m_start, m_end);
-    }
-  }
-
-  [[nodiscard]] inline bool is_empty() const { return m_start == m_end; }
-
-  [[nodiscard]] inline size_t start() const { return m_start; }
-  [[nodiscard]] inline size_t end() const { return m_end; }
-
-  [[nodiscard]] inline size_t size() const { return m_end - m_start; }
-
-  size_t m_start;
-  size_t m_end;
-};
-
 /// Refers to an original curve, or to a part of it
 struct PathCookie {
   int m_path_id = -1;      ///< Index to original path
@@ -52,12 +24,6 @@ struct PathCookie {
   TimeRange m_time_range;  ///< Part of the curve
 
   bool m_reverse = false;  ///< Cookie may refer to the reverse of the original
-};
-
-/// When flattening a curve, this will combine the point and time at the split
-struct CoordWithT {
-  Point pt;
-  double t;
 };
 
 struct CoordsWithT {

@@ -19,7 +19,7 @@ namespace flbool {
 /// 1. Split curves into lines and monotonic quads. Cubics are approximated by
 ///    quads.
 /// 2. Find all intersections with stable snap rounding, which moves points to a
-///    grid. Quads are flattened for this.
+///    grid. Curves are flattened where something is close.
 /// 3. Sweep over the resulting segments, and keep those with the inside of the
 ///    result on only one side. They are the edges of a graph.
 /// 4. Remove slivers between outlines that almost overlap.

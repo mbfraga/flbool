@@ -20,6 +20,7 @@
 #include "fl_curve_follower.h"
 #include "fl_edge_store.h"
 #include "fl_geometry.h"
+#include "fl_path_graph_slivers.h"
 
 namespace flbool {
 
@@ -36,7 +37,7 @@ constexpr double kMaxStitchGapPixels = 4.0;
 /// How far a stitched curve may be from the pieces of the other path that it
 /// replaces, in pixels. Where two outlines almost overlap, the result switches
 /// between them all the time.
-constexpr double kStitchTolerancePixels = 4.0;
+constexpr double kStitchTolerancePixels = kMaxSliverWidthPixels;
 
 /// How far apart the control points of equal curves may be, in pixels. Only
 /// leaves room for rounding errors.

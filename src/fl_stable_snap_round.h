@@ -7,6 +7,7 @@
 
 #include <vector>
 
+#include "../include/flbool/fl_base_types.h"
 #include "fl_bezier.h"
 #include "fl_curve_base_types.h"
 #include "fl_edge_store.h"
@@ -26,9 +27,9 @@ struct CookiedEdge {
 /// `edgeStore`, but does not generate output segments. That is done by
 /// `create_sweep_event_queue`, which avoids generating intermediate lines.
 ///
-/// `edgeStore` is mutable because quads are only flattened if necessary, and
-/// the results are stored there to simplify cookie generation.
-void run_partial(EdgeStore &edgeStore, double flatten_tolerance);
+/// `edgeStore` is mutable because curves are only flattened where something is
+/// close to them, and it stores where that is.
+void run_partial(EdgeStore &edgeStore, const BooleanOptions &opts);
 
 /// Combines intersection calculations with the generation of sweep
 /// events that can be used during the boolean operation.

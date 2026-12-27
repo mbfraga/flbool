@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <numeric>
 #include <span>
 #include <type_traits>
 #include <utility>
@@ -63,42 +64,27 @@ static void for_each_part(const BezierT &curve,
   addPart(1.0, curve.pn());
 }
 
-/// Adds segments along with the pixels of their endpoints.
-///
-/// Only drops segments whose endpoints are the same. However short they are,
-/// their endpoints may round to different pixels, and then dropping them leaves
-/// a gap.
-struct SplitStore {
-  SplitStore(double precision,
-             SnapRoundPixels::PixelSet &pixelset,
-             std::vector<SubSegRef> &splitsegs)
-      : m_precision(precision), m_pixels(pixelset), m_segments(splitsegs) {}
+/// Direction of a segment, per axis: -1, 0 or 1
+struct Direction {
+  explicit Direction(const LineOrMonoQuad &segment)
+      : m_x(sign(segment.pn().x - segment.p0().x)),
+        m_y(sign(segment.pn().y - segment.p0().y)) {}
 
-  void add_segment(const Point &p0, const Point &p1, PathCookie ref) {
-    if (equals(p0, p1)) {
-      return;
+  static int sign(double v) { return int(v > 0) - int(v < 0); }
+
+  /// Adds the next segment. Returns false, without a change, if that turns
+  /// back.
+  bool join(const Direction &next) {
+    if (m_x * next.m_x < 0 || m_y * next.m_y < 0) {
+      return false;
     }
-    const auto scaled0 = addEndPoint(p0);
-    const auto scaled1 = addEndPoint(p1);
-    m_segments.push_back(SubSegRef{Segment(scaled0, scaled1), std::move(ref)});
+    m_x = m_x != 0 ? m_x : next.m_x;
+    m_y = m_y != 0 ? m_y : next.m_y;
+    return true;
   }
 
-  Point addEndPoint(const Point &p) {
-    return SnapRoundPixels::addEndpoint(p, m_precision, false, m_pixels);
-  }
-
-  /// Takes points in pixels, and doesn't try to add endpoints to pixels -- this
-  /// assumes that this was done manually with addEndPoint
-  void add_quad(Point p0, Point p1, Point p2, PathCookie ref) {
-    if (equals(p0, p2)) {
-      return;
-    }
-    m_segments.push_back(SubSegRef{Bezier2(p0, p1, p2), std::move(ref)});
-  }
-
-  double m_precision = 1.0;
-  SnapRoundPixels::PixelSet &m_pixels;
-  std::vector<SubSegRef> &m_segments;
+  int m_x;
+  int m_y;
 };
 
 }  // namespace priv
@@ -118,7 +104,11 @@ void Level1StoreBuilder::simplify_graph_to_store(int pathId,
 
   double splitTolSq = splitQuadTolerance * splitQuadTolerance;
 
-  priv::SplitStore store(m_precision, m_origs.m_pixels, m_splits);
+  // However short a segment is, its endpoints may round to different pixels,
+  // and then dropping it leaves a gap. So only do that if they are the same.
+  auto toPixels = [this](const Point &pt) {
+    return SnapRoundPixels::snapToPin(pt * m_precision);
+  };
 
   auto processSimplified = [&](std::vector<CoordsWithT> &segments,
                                int curveId) {
@@ -137,13 +127,10 @@ void Level1StoreBuilder::simplify_graph_to_store(int pathId,
         prevCoord = coordT;
         continue;
       }
-      // Quantize and add to store
-      Point quantizedStart = prevCoord.pn() * m_precision;
-      Point quantizedCtrl = coordT.c0() * m_precision;
-      Point quantizedEnd = store.addEndPoint(coordT.pn());
-
-      store.add_quad(quantizedStart, quantizedCtrl, quantizedEnd,
-                     PathCookie{pathId, curveId, {prevCoord.m_t, coordT.m_t}});
+      m_splits.push_back(
+          {Bezier2(toPixels(prevCoord.pn()), coordT.c0() * m_precision,
+                   toPixels(coordT.pn())),
+           {pathId, curveId, {prevCoord.m_t, coordT.m_t}}});
       prevCoord = coordT;
     }
   };
@@ -193,7 +180,10 @@ void Level1StoreBuilder::simplify_graph_to_store(int pathId,
     curves.push_back({curve, graph.edgeDataById(edgeId).mSource});
 
     if (const auto *line = std::get_if<Bezier1>(&curve.data())) {
-      store.add_segment(line->p0(), line->pn(), PathCookie{pathId, curveId});
+      if (!equals(line->p0(), line->pn())) {
+        m_splits.push_back({Segment(toPixels(line->p0()), toPixels(line->pn())),
+                            {pathId, curveId, {}}});
+      }
       continue;
     }
 
@@ -212,12 +202,24 @@ void Level1StoreBuilder::simplify_graph_to_store(int pathId,
   }
 }
 
-std::span<const SubSegRef> EdgeStore::lines_at(size_t index) const {
-  if (m_lvl1[index].mSegment.is_line()) {
-    return {&m_lvl1[index], 1};
+EdgeStore::EdgeStore(PathStoreContainer &&origs, std::vector<SubSegRef> &&lvl1)
+    : m_origs(std::move(origs)), m_lvl1(std::move(lvl1)) {
+  for (size_t first = 0, end = 0; first < m_lvl1.size(); first = end) {
+    const auto &[segment, cookie] = m_lvl1[first];
+    priv::Direction direction(segment);
+    for (end = first + 1; end < m_lvl1.size() && !segment.is_line(); ++end) {
+      const auto &[next, nextCookie] = m_lvl1[end];
+      if (nextCookie.m_path_id != cookie.m_path_id ||
+          nextCookie.m_curve_index != cookie.m_curve_index ||
+          !direction.join(priv::Direction(next))) {
+        break;
+      }
+    }
+    const int lineCount = segment.is_line() ? 1 : 0;
+    m_pieces.push_back({segment.p0(), m_lvl1[end - 1].mSegment.pn(), int(first),
+                        int(end), 0, lineCount, lineCount});
   }
-  const auto &interval = m_flattened[index];
-  return std::span(m_lvl2).subspan(interval.start(), interval.size());
+  m_chain_count = m_pieces.size();
 }
 
 const OriginalCurve *EdgeStore::curve_at(const PathCookie &cookie) const {
@@ -232,39 +234,67 @@ const OriginalCurve *EdgeStore::curve_at(const PathCookie &cookie) const {
   return &curves[size_t(cookie.m_curve_index)];
 }
 
-void EdgeStore::flatten_at(size_t index, double flattenTolerance) {
-  const auto &[segment, quadCookie] = m_lvl1[index];
-
-  if (segment.is_line() || !m_flattened[index].is_empty()) {
-    // Nothing to do
-    return;
-  }
-
-  flatten_curve_incremental(*segment.as_monotonic_quad(), flattenTolerance,
-                            m_flatten_buffer);
-
-  const auto start = m_lvl2.size();
-  const auto quadRange = quadCookie.m_time_range;
-  PathCookie cookie = quadCookie;
-
-  // Already in pixels
-  priv::SplitStore store(1.0, m_origs.m_pixels, m_lvl2);
-
-  auto from = m_flatten_buffer.front().pt;
-  double t0 = quadRange.t0;
-
-  for (const auto &coord : m_flatten_buffer) {
-    if (equals(coord.pt, from)) {
-      continue;
+PathCookie EdgeStore::cookie_of(const Piece &piece) const {
+  auto cookie = m_lvl1[size_t(piece.m_first)].mCookie;
+  auto &range = cookie.m_time_range;
+  if (piece.m_end - piece.m_first > 1) {
+    range.t1 = m_lvl1[size_t(piece.m_end) - 1].mCookie.m_time_range.t1;
+  } else if (piece.m_line_count > 1) {
+    const double step = 1.0 / piece.m_line_count;
+    const auto [t0, t1] = range;
+    if (piece.m_first_line > 0) {
+      range.t0 = std::lerp(t0, t1, piece.m_first_line * step);
     }
-    const double t1 = std::lerp(quadRange.t0, quadRange.t1, coord.t);
-    cookie.m_time_range = {t0, t1};
-    store.add_segment(from, coord.pt, cookie);
-    from = coord.pt;
-    t0 = t1;
+    if (piece.m_end_line < piece.m_line_count) {
+      range.t1 = std::lerp(t0, t1, piece.m_end_line * step);
+    }
   }
+  return cookie;
+}
 
-  m_flattened[index] = IntegralInterval{start, m_lvl2.size()};
+void EdgeStore::add_endpoints() {
+  auto add = [this](Point pt) {
+    SnapRoundPixels::addEndpoint(pt, 1.0, false, m_origs.m_pixels);
+  };
+  for (size_t i = 0; i < m_chain_count; ++i) {
+    add(m_pieces[i].m_p0);
+    visit_parts(int(i), [&](const Piece &part) { add(part.m_pn); });
+  }
+}
+
+bool EdgeStore::split_new_piece(int index, double flattenTolerance) {
+  Piece piece = m_pieces[size_t(index)];
+  if (is_line(piece)) {
+    return false;
+  }
+  Piece first = piece;
+  Piece second = piece;
+  if (piece.m_end - piece.m_first > 1) {
+    first.m_end = second.m_first = std::midpoint(piece.m_first, piece.m_end);
+    first.m_pn = m_lvl1[size_t(first.m_end) - 1].mSegment.pn();
+  } else {
+    const auto &quad =
+        *m_lvl1[size_t(piece.m_first)].mSegment.as_monotonic_quad();
+    if (piece.m_line_count == 0) {
+      piece.m_line_count = piece.m_end_line =
+          flatten_step_count(quad, flattenTolerance);
+      first = second = m_pieces[size_t(index)] = piece;
+      if (is_line(piece)) {
+        return false;
+      }
+    }
+    first.m_end_line = second.m_first_line =
+        std::midpoint(piece.m_first_line, piece.m_end_line);
+    const double step = 1.0 / piece.m_line_count;
+    first.m_pn =
+        SnapRoundPixels::snapToPin(quad.value_at(first.m_end_line * step));
+  }
+  second.m_p0 = first.m_pn;
+
+  m_pieces[size_t(index)].m_halves = int(m_pieces.size());
+  m_pieces.push_back(first);
+  m_pieces.push_back(second);
+  return true;
 }
 
 }  // namespace flbool

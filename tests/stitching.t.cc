@@ -217,10 +217,11 @@ void checkCounts(const TestPath &a, const TestPath &b, Limits limits) {
 void checkSameOutline(const TestPath &a, const TestPath &b, bool slivers) {
   for (auto op : kOperators) {
     CAPTURE(int(op));
-    // These have to be fine enough to not matter for the distance
+    // These have to be fine enough to not matter for the distance. A piece can
+    // be as long as a whole curve.
     const auto result = run(a, b, op);
     const auto stitched = flatten(result, 32);
-    const auto pieces = flatten(run(a, b, op, false), 16);
+    const auto pieces = flatten(run(a, b, op, false), 64);
 
     CHECK(strayCount(stitched, pieces) == 0);
     if (!slivers) {

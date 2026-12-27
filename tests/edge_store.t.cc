@@ -39,7 +39,6 @@ EdgeStore makeStore(std::initializer_list<TestPath> paths) {
                                     VertexIndex());
   }
   EdgeStore store(std::move(container), std::move(segments));
-  store.sort_and_prune_pixels();
   return store;
 }
 
@@ -47,10 +46,11 @@ double distance(Point a, Point b) {
   return std::hypot(a.x - b.x, a.y - b.y);
 }
 
-/// Checks that the cookie of `segment` leads to the part of the original curve
-/// that it came from
-void checkCookie(const EdgeStore &store, const SubSegRef &segment) {
-  const auto &cookie = segment.mCookie;
+/// Checks that `cookie` leads to the part of the original curve
+/// that `segment` came from
+void checkCookie(const EdgeStore &store,
+                 const PathCookie &cookie,
+                 const Segment &segment) {
   const auto *original = store.curve_at(cookie);
   REQUIRE(original);
   const auto &range = cookie.m_time_range;
@@ -61,16 +61,14 @@ void checkCookie(const EdgeStore &store, const SubSegRef &segment) {
   const auto part = original->m_curve.split_between(range.t0, range.t1);
   const auto cubic = part.to_cubic();
   const double maxDistance = kSimplifyTolerance + 1e-9;
-  CHECK(distance(cubic.p0(), segment.mSegment.p0() / kPrecision) <=
-        maxDistance);
-  CHECK(distance(cubic.pn(), segment.mSegment.pn() / kPrecision) <=
-        maxDistance);
+  CHECK(distance(cubic.p0(), segment.p0() / kPrecision) <= maxDistance);
+  CHECK(distance(cubic.pn(), segment.pn() / kPrecision) <= maxDistance);
 }
 
 }  // namespace
 
 TEST_CASE("[edge_store] lines are stored as they are") {
-  const auto store = makeStore({rect(30, 30, 60, 30), rect(0, 0, 10, 10)});
+  auto store = makeStore({rect(30, 30, 60, 30), rect(0, 0, 10, 10)});
   const auto &segments = store.level1_segments();
   REQUIRE(segments.size() == 8);
   for (size_t i = 0; i < segments.size(); ++i) {
@@ -78,10 +76,15 @@ TEST_CASE("[edge_store] lines are stored as they are") {
     CHECK(segments[i].mSegment.is_line());
     CHECK(segments[i].mCookie.m_path_id == int(i / 4));
     CHECK(segments[i].mCookie.m_curve_index == int(i % 4));
-    checkCookie(store, segments[i]);
+    checkCookie(store, segments[i].mCookie, segments[i].mSegment.segment());
+    CHECK(store.is_line(store.pieces()[i]));
+    CHECK(!store.split_piece(int(i), kFlattenTolerance));
   }
 
   // On the grid, and every corner once
+  CHECK(store.chain_count() == 8);
+  store.add_endpoints();
+  store.sort_and_prune_pixels();
   CHECK(store.pixel_set().m_pins.size() == 8);
   CHECK(store.pixel_set().m_magnets.empty());
 
@@ -91,39 +94,64 @@ TEST_CASE("[edge_store] lines are stored as they are") {
   CHECK(!store.curve_at({2, 0}));
 }
 
-TEST_CASE("[edge_store] curves are split, and then flattened on demand") {
+TEST_CASE("[edge_store] curves are chains, and flattened on demand") {
   auto store = makeStore({circle(50, 50, 30)});
-  const size_t count = store.level1_segments().size();
-  REQUIRE(count >= 4);
+  // It turns back at the ends of its four curves
+  const size_t count = store.chain_count();
+  REQUIRE(count == 4);
+  REQUIRE(store.level1_segments().size() > count);
 
-  for (size_t i = 0; i < count; ++i) {
-    CAPTURE(i);
-    const auto quad = store.level1_segments()[i];
-    REQUIRE(!quad.mSegment.is_line());
-    CHECK(store.lines_at(i).empty());
-    checkCookie(store, quad);
+  for (int chain = 0; chain < int(count); ++chain) {
+    CAPTURE(chain);
+    const auto whole = store.pieces()[size_t(chain)];
+    CHECK(!store.is_line(whole));
+    checkCookie(store, store.cookie_of(whole), {whole.m_p0, whole.m_pn});
 
-    // Pieces continue each other, all around the circle
-    const auto &next = store.level1_segments()[(i + 1) % count];
-    CHECK(distance(quad.mSegment.pn(), next.mSegment.p0()) < 1e-6);
+    // Chains continue each other, all around the circle
+    const auto &next = store.pieces()[(size_t(chain) + 1) % count];
+    CHECK(distance(whole.m_pn, next.m_p0) < 1e-6);
 
-    store.flatten_at(i, kFlattenTolerance);
-    const auto lines = store.lines_at(i);
-    REQUIRE(!lines.empty());
+    // Split it until only lines are left
+    int lines = 0;
+    auto splitAll = [&](auto &&self, int index) -> void {
+      if (!store.split_piece(index, kFlattenTolerance)) {
+        CHECK(store.is_line(store.pieces()[size_t(index)]));
+        ++lines;
+        return;
+      }
+      const int halves = store.pieces()[size_t(index)].m_halves;
+      const auto size = store.pieces().size();
+      CHECK(store.split_piece(index, kFlattenTolerance));  // Only once
+      CHECK(store.pieces()[size_t(index)].m_halves == halves);
+      CHECK(store.pieces().size() == size);
+      self(self, halves);
+      self(self, halves + 1);
+    };
+    splitAll(splitAll, chain);
 
-    Point at = quad.mSegment.p0();
-    for (const auto &line : lines) {
-      CHECK(line.mSegment.is_line());
-      CHECK(distance(line.mSegment.p0(), at) < 1e-6);
-      checkCookie(store, line);
-      at = line.mSegment.pn();
-    }
-    CHECK(distance(at, quad.mSegment.pn()) < 1e-6);
+    int parts = 0;
+    Point at = whole.m_p0;
+    double t = 0;
+    store.visit_parts(chain, [&](const Piece &part) {
+      ++parts;
+      CHECK(equals(part.m_p0, at));
+      const auto cookie = store.cookie_of(part);
+      CHECK(cookie.m_time_range.t0 == doctest::Approx(t));
+      checkCookie(store, cookie, {part.m_p0, part.m_pn});
 
-    // Only once
-    store.flatten_at(i, kFlattenTolerance);
-    CHECK(store.lines_at(i).data() == lines.data());
-    CHECK(store.lines_at(i).size() == lines.size());
+      // The line is as close to the curve as the tolerances say
+      const auto curve = store.curve_at(cookie)->m_curve.split_between(
+          cookie.m_time_range.t0, cookie.m_time_range.t1);
+      const auto middle = curve.to_cubic().value_at(0.5) * kPrecision;
+      CHECK(std::sqrt(
+                distance_squared_to_segment(middle, part.m_p0, part.m_pn)) <=
+            kFlattenTolerance + 1.2 * kSimplifyTolerance * kPrecision);
+      at = part.m_pn;
+      t = cookie.m_time_range.t1;
+    });
+    CHECK(parts == lines);
+    CHECK(equals(at, whole.m_pn));
+    CHECK(t == doctest::Approx(1));
   }
 }
 

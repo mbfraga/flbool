@@ -89,7 +89,7 @@ BooleanStatus clip_lines(const IPathSource &lines,
   }
 
   auto edgeStore = create_edge_store(lineGraph, areaGraph, opts);
-  StableSnapRound::run_partial(edgeStore, opts.m_flatten_tolerance);
+  StableSnapRound::run_partial(edgeStore, opts);
   auto pieces = sweep_lines(StableSnapRound::create_sweep_event_queue(
                                 edgeStore, 1.0 / opts.m_snap_round_tolerance),
                             opts.m_winding_opA, side);

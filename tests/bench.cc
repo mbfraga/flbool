@@ -453,7 +453,7 @@ void timed_boolean_op(const std::vector<const IPathSource *> &paths,
     auto store = create_edge_store(current, next, opts);
     finish(++step);
 
-    StableSnapRound::run_partial(store, opts.m_flatten_tolerance);
+    StableSnapRound::run_partial(store, opts);
     finish(++step);
 
     const auto queue = StableSnapRound::create_sweep_event_queue(

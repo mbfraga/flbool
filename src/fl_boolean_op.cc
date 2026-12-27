@@ -381,7 +381,7 @@ CookieGraph create_result_graph(EdgeStore &edgeStore,
                                 const RawGraph &a,
                                 const RawGraph &b,
                                 const BooleanOptions &opts) {
-  StableSnapRound::run_partial(edgeStore, opts.m_flatten_tolerance);
+  StableSnapRound::run_partial(edgeStore, opts);
   auto graph = sweep(StableSnapRound::create_sweep_event_queue(
                          edgeStore, 1.0 / opts.m_snap_round_tolerance),
                      opts);

@@ -57,6 +57,12 @@ inline void addPixel(PointI pixel, std::vector<PointI> &pixels) {
   }
 }
 
+/// Moves a point, in pixels, to the center of its pixel if that would be a pin
+inline Point snapToPin(Point scaled) {
+  const auto snapped = round(scaled);
+  return priv::isPin(snapped, scaled) ? snapped : scaled;
+}
+
 /// Returns `p` in pixels. Its pixel has to fit in 64 bits.
 inline Point addEndpoint(Point p, double precision, bool snap, PixelSet &set) {
   // Note: `snap` demotes `p` to a magnet (useful when lines should perfectly
