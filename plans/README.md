@@ -14,8 +14,8 @@ What is left to do, and why. Every plan has its own directory here, with a
 
 - [Queries](queries/README.md): where outlines cross. Overlap, area, bounds and points in a
   path are done
-- [Small curves](small-curves/README.md): only flatten curves where something is close. A
-  draft is done, and needs a review
+- [Small curves](small-curves/README.md): only flatten curves where something is close.
+  Done, except for a few ideas
 - [Performance](performance/README.md): where the time goes, and what to do about it
 
 ## Later

@@ -1,9 +1,7 @@
 # Small curves
 
 Why a few curves take much longer than a few lines, and what was done about it.
-Measured at `b05b96b`. A draft is on the branch `perf/small-curves`, and step 4 on
-`perf/cubics-on-demand`. What is left is
-[at the end](#what-is-left).
+Measured at `b3109ac`, before any of it. What is left is [at the end](#what-is-left).
 
 ## Summary
 
@@ -13,7 +11,8 @@ Measured at `b05b96b`. A draft is on the branch `perf/small-curves`, and step 4 
   same curve.
 - Curves are now only flattened where something is close. Benchmarks with curves take 21 to
   90% less time, most of them more than 55%. Equal and almost equal curves gain nothing.
-- One benchmark is slower: `almost_equal/circles`, by 12%. See [below](#what-is-slower).
+- Outlines that are equal or almost equal are up to 15% slower. See
+  [below](#what-is-slower).
 - WebAssembly is slower because of the generated code, not memory or settings. No flag
   helps.
 
@@ -80,6 +79,9 @@ for circles and polygons.
 4. **Cubics are only approximated with quads where something is close.** Parts whose control
    points go in one direction stay cubics until they are halved, see
    [below](#cubics-on-demand).
+
+5. **Pieces are joined again** where a single line can replace them, see
+   [below](#joining-pieces).
 
 "Not planned" in [the list of plans](../README.md#not-planned) warns that a point on the true
 curve can miss the pixels of the flattened lines. That does not happen here:
@@ -161,6 +163,48 @@ In WebAssembly without the JavaScript part, in µs:
 A first version was 7% slower for `circles/equal`. Its halves were filled in through
 references, which made every split of a piece slower, also of quads.
 
+### Joining pieces
+
+Halving leaves a trail of ever smaller pieces towards everything that is close. Afterwards,
+neighbors are joined if nothing else is in the area between the new line and those that it
+replaces, or within the same distance as before around it. Lines are replaced one at a time,
+and each is compared with the current lines of the others, so the order of everything stays
+the same.
+
+Two circles that cross twice have 16 edges instead of 59, `quads/10` has 70 instead of 137,
+and `cubics/10` 92 instead of 162. Change of the total in cycles, compared with step 4, best
+of four runs:
+
+| Case | Change |
+|------|-------:|
+| `circles/radius_*`         | -14 to -35% |
+| `circles/shifted`          | -20% |
+| `circles/shifted_little`   | -36% |
+| `paths`                    | -25 to -27% |
+| `base/cubics/few`          | -19 to -25% |
+| `base/quads/few`           | +2 to -8% |
+| `glyphs/union_shifted`     | -20% |
+| `small_in_large`           | -3 to -6% |
+| `base/cubics/many`         | +1% |
+| `circles/equal`, `almost_equal/circles` | +3% |
+| `almost_equal/cubics`      | +6.5% |
+
+Unions of two circles with a radius of 100 from JavaScript, only the operation, in µs. Most
+circles do not cross where their curves meet, as `circles/overlap` does, and Skia is much
+faster there than anywhere else:
+
+| Shift | Skia | Step 4 | Step 5 |
+|-------|-----:|-------:|-------:|
+| 10, 3    | 33 | 62 | 40 |
+| 50, 20   | 24 | 25 | 20 |
+| 100, 0   | 25 | 23 | 19 |
+| 100, 100 |  9 | 22 | 16 |
+| 130, 30  | 21 | 20 | 17 |
+| 190, 5   | 19 | 18 | 16 |
+
+The conformance runs below have the same outcome as before. Three benchmarks have other bits:
+`circles/shifted`, `circles/shifted_little` and `glyphs/union_shifted`.
+
 ### What is slower
 
 - **`almost_equal/circles`**: two circles that are almost the same are close everywhere, so
@@ -171,7 +215,7 @@ references, which made every split of a piece slower, also of quads.
 
 ### Correctness
 
-Compared with `b05b96b`, with `--variants`:
+Compared with `b3109ac`, with `--variants`:
 
 | Check | Operations | Before | After |
 |-------|-----------:|--------|-------|
@@ -209,15 +253,13 @@ number of lines is not what takes long anymore.
 
 ## What is left
 
-- [ ] Review the draft. The rules for when a line may replace a curve are the part to look
-      at, `Intersector` in `src/fl_stable_snap_round.cc`.
 - [x] Do not approximate a whole cubic with quads, only the parts that are flattened.
-- [ ] Fewer edges per crossing. Two circles that cross twice have 59 edges, and 15 with
-      minimal lines: every halving leaves a piece behind. In WebAssembly that is about 10 of
-      21 µs. A closer test than bounds, like the triangle around a piece, may tell curves
-      apart sooner. Not tried.
-- [ ] Equal curves (`circles/equal`) are still flattened completely. Finding them before
-      would avoid that, also for those that are almost equal.
+- [x] Fewer edges per crossing.
+- [ ] Circles that are only shifted a little are still slower than with Skia. Their outlines
+      are within the width of a sliver for longer, and all of that is flattened.
+- [ ] (Less important than curves that cross) Equal curves (`circles/equal`) are still
+      flattened completely. Finding them before would avoid that, also for those that are
+      almost equal.
 - [ ] Add enlarged cases to the conformance runner, with tolerances that are not scaled.
 - [ ] Sort indices in the queue instead of whole events. Expected to help WebAssembly most,
       where copying them is slow. Not measured.
