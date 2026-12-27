@@ -5,11 +5,13 @@
 
 #include "fl_edge_store.h"
 #include "fl_path_graph_storage.h"
+#include "fl_path_simplify.h"
 #include "fl_vertex_index.h"
 #include "test_path.h"
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <initializer_list>
 #include <utility>
@@ -123,5 +125,37 @@ TEST_CASE("[edge_store] curves are split, and then flattened on demand") {
     store.flatten_at(i, kFlattenTolerance);
     CHECK(store.lines_at(i).data() == lines.data());
     CHECK(store.lines_at(i).size() == lines.size());
+  }
+}
+
+TEST_CASE("[edge_store] cubics are close to their quads") {
+  Random random(1);
+  for (int i = 0; i < 200; ++i) {
+    CAPTURE(i);
+    const auto at = [&] {
+      const auto pt = random.point();
+      return Point(pt.x, pt.y);
+    };
+    const Point p0 = at(), p1 = at(), p2 = at(), p3 = at();
+    const Bezier3 cubic{p0, p1, p2, p3};
+    std::vector<CoordsWithT> quads;
+    simplify_to_monotonic(cubic, kSimplifyTolerance, quads, 0.0, 1.0);
+
+    double maxError = 0;
+    for (size_t k = 1; k < quads.size(); ++k) {
+      const Bezier2 quad(quads[k - 1].pn(), quads[k].c0(), quads[k].pn());
+      const double t0 = quads[k - 1].m_t;
+      const double t1 = quads[k].m_t;
+      CHECK(t0 < t1);
+      for (const double t : {1.0 / 3, 0.5, 2.0 / 3}) {
+        maxError = std::max(
+            maxError,
+            distance(quad.value_at(t), cubic.value_at(std::lerp(t0, t1, t))));
+      }
+    }
+    // See `simplify_to_monotonic`. With half as many quads it would be 8 times
+    // as large.
+    CHECK(maxError <= 1.19 * kSimplifyTolerance);
+    CHECK(maxError > kSimplifyTolerance / 16);
   }
 }

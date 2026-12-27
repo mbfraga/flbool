@@ -76,45 +76,57 @@ inline void simplify_quad_to_monotonic(const Bezier2 &c,
   }
 }
 
-/// Every level doubles the number of quads, and divides the error by 8. So this
-/// is enough for errors of 1e10 times the tolerance, but still stops in time if
-/// rounding errors are larger than the tolerance (or if that is 0).
-///
-/// I think a recursive approach is better for our purposes than an incremental
-/// approach. Could easily be swapped in the future.
-///
-/// Downside of recursive is uneven segment sizes.
+/// Halving a cubic this many times is enough for errors of 1e10 times the
+/// tolerance. Prevents running out of memory for more than that.
 static constexpr int kMaxCubicDepth = 12;
 
-/// Improved Cubic Approximation with Error Check via recursive algorithm
-inline void approximate_cubic_to_quads(const Bezier3 &c,
-                                       double tolerance,
-                                       std::vector<CoordsWithT> &output,
-                                       double t0,
-                                       double t1,
-                                       int depth = 0) {
-  Point pc1 = lerp(c.m_p0, c.m_p1, 0.75);
-  Point pc2 = lerp(c.m_p3, c.m_p2, 0.75);
-  Point quadMid = lerp(pc1, pc2, 0.5);
+/// Approximates a cubic by two quads. They meet at the middle of the cubic.
+inline std::pair<Bezier2, Bezier2> approximate_with_two_quads(
+    const Bezier3 &c) {
+  const Point pc1 = lerp(c.m_p0, c.m_p1, 0.75);
+  const Point pc2 = lerp(c.m_p3, c.m_p2, 0.75);
+  const Point middle = lerp(pc1, pc2, 0.5);
+  return {{c.m_p0, pc1, middle}, {middle, pc2, c.m_p3}};
+}
 
-  // Note: quadMid is always exactly the midpoint of the cubic, so the error has
-  // to be measured inside of each half. The largest error is at 2/3 of a half,
-  // and is 32/27 of the one measured here.
-  const Bezier2 quad0{c.m_p0, pc1, quadMid};
-  const Bezier2 quad1{quadMid, pc2, c.m_p3};
+/// How often to halve a cubic, so that two quads are close enough to each part.
+///
+/// The error is proportional to the third difference of the control points,
+/// which is the same all along the cubic. So it is as large in both halves, and
+/// halving always divides it by 8.
+inline int cubic_depth(const Bezier3 &c, double tolerance) {
+  // The error has to be measured inside of the halves, as the middle is exact.
+  // The largest one is at 2/3 of a half, and is 32/27 of the one measured here.
+  const auto [quad0, quad1] = approximate_with_two_quads(c);
   const double errorSq = std::max(
       length_squared_between_points(c.value_at(0.25), quad0.value_at(0.5)),
       length_squared_between_points(c.value_at(0.75), quad1.value_at(0.5)));
 
-  if (errorSq > tolerance * tolerance && depth < kMaxCubicDepth) {
-    auto [cLeft, cRight] = c.split_at_half();
-    double midT = (t0 + t1) * 0.5;
-    approximate_cubic_to_quads(cLeft, tolerance, output, t0, midT, depth + 1);
-    approximate_cubic_to_quads(cRight, tolerance, output, midT, t1, depth + 1);
-  } else {
-    simplify_quad_to_monotonic(quad0, output, t0, (t0 + t1) * 0.5);
-    simplify_quad_to_monotonic(quad1, output, (t0 + t1) * 0.5, t1);
+  const double toleranceSq = tolerance * tolerance;
+  int depth = 0;
+  for (double e = errorSq; e > toleranceSq && depth < kMaxCubicDepth; ++depth) {
+    e /= 64.0;
   }
+  return depth;
+}
+
+/// I think a recursive approach is better for our purposes than an incremental
+/// approach. Could easily be swapped in the future.
+inline void approximate_cubic_to_quads(const Bezier3 &c,
+                                       int depth,
+                                       std::vector<CoordsWithT> &output,
+                                       double t0,
+                                       double t1) {
+  const double midT = (t0 + t1) * 0.5;
+  if (depth > 0) {
+    const auto [left, right] = c.split_at_half();
+    approximate_cubic_to_quads(left, depth - 1, output, t0, midT);
+    approximate_cubic_to_quads(right, depth - 1, output, midT, t1);
+    return;
+  }
+  const auto [quad0, quad1] = approximate_with_two_quads(c);
+  simplify_quad_to_monotonic(quad0, output, t0, midT);
+  simplify_quad_to_monotonic(quad1, output, midT, t1);
 }
 
 }  // namespace priv
@@ -143,7 +155,8 @@ inline void simplify_to_monotonic(const Bezier3 &input,
                                   double startT,
                                   double endT) {
   output.push_back(CoordsWithT::move_to(input.p0(), startT));
-  priv::approximate_cubic_to_quads(input, tolerance, output, startT, endT);
+  priv::approximate_cubic_to_quads(input, priv::cubic_depth(input, tolerance),
+                                   output, startT, endT);
 }
 
 }  // namespace flbool
