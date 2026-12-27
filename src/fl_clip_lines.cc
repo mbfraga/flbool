@@ -92,7 +92,7 @@ BooleanStatus clip_lines(const IPathSource &lines,
   StableSnapRound::run_partial(edgeStore, opts.m_flatten_tolerance);
   auto pieces = sweep_lines(StableSnapRound::create_sweep_event_queue(
                                 edgeStore, 1.0 / opts.m_snap_round_tolerance),
-                            edgeStore, opts.m_winding_opA, side);
+                            opts.m_winding_opA, side);
   // In the order in which they are drawn
   std::ranges::sort(pieces, {}, [](const LinePiece &piece) {
     return std::pair(piece.m_curve_index, piece.m_range.t0);

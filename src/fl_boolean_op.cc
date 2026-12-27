@@ -321,7 +321,6 @@ CookieGraph sweep(const std::vector<StableSnapRound::SweepEvent> &queue,
 
 std::vector<LinePiece> sweep_lines(
     const std::vector<StableSnapRound::SweepEvent> &queue,
-    const EdgeStore &edgeStore,
     WindingOperator areaWinding,
     ClipSide side) {
   std::vector<const StableSnapRound::SweepEvent *> leftEvents(queue.size() / 2 +
@@ -346,8 +345,7 @@ std::vector<LinePiece> sweep_lines(
     // Equal segments are sorted by path. So lines on the outline come before
     // it, and it is still in the status.
     const auto &cookie = left->m_cookie;
-    const auto range = edgeStore.time_range_at(cookie);
-    if (cookie.m_path_id == 0 && range) {
+    if (cookie.m_path_id == 0) {
       const auto sides = status.sides_of(statusIndex);
       const bool isInside = is_inside(sides.m_before.m_b, areaWinding) ||
                             is_inside(sides.m_after.m_b, areaWinding);
@@ -356,7 +354,7 @@ std::vector<LinePiece> sweep_lines(
       if (left->m_original_is_reverse) {
         std::swap(from, to);
       }
-      result.push_back({cookie.m_curve_index, *range, from, to,
+      result.push_back({cookie.m_curve_index, cookie.m_time_range, from, to,
                         isInside == (side == ClipSide::Inside)});
     }
     status.erase(statusIndex);

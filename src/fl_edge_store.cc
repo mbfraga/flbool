@@ -8,7 +8,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <optional>
 #include <span>
 #include <type_traits>
 #include <utility>
@@ -143,11 +142,8 @@ void Level1StoreBuilder::simplify_graph_to_store(int pathId,
       Point quantizedCtrl = coordT.c0() * m_precision;
       Point quantizedEnd = store.addEndPoint(coordT.pn());
 
-      const int splitIndex = int(m_origs.m_time_ranges.size());
       store.add_quad(quantizedStart, quantizedCtrl, quantizedEnd,
-                     PathCookie{pathId, curveId, splitIndex});
-
-      m_origs.m_time_ranges.push_back(TimeRange{prevCoord.m_t, coordT.m_t});
+                     PathCookie{pathId, curveId, {prevCoord.m_t, coordT.m_t}});
       prevCoord = coordT;
     }
   };
@@ -236,20 +232,6 @@ const OriginalCurve *EdgeStore::curve_at(const PathCookie &cookie) const {
   return &curves[size_t(cookie.m_curve_index)];
 }
 
-std::optional<TimeRange> EdgeStore::time_range_at(
-    const PathCookie &cookie) const {
-  if (cookie.m_split_index < 0) {
-    return cookie.m_time_range;
-  }
-  if (size_t(cookie.m_split_index) >= m_origs.m_time_ranges.size()) {
-    FL_ASSERT(false);
-    return {};
-  }
-  const auto [t0, t1] = m_origs.m_time_ranges[size_t(cookie.m_split_index)];
-  return TimeRange{std::lerp(t0, t1, cookie.m_time_range.t0),
-                   std::lerp(t0, t1, cookie.m_time_range.t1)};
-}
-
 void EdgeStore::flatten_at(size_t index, double flattenTolerance) {
   const auto &[segment, quadCookie] = m_lvl1[index];
 
@@ -258,30 +240,25 @@ void EdgeStore::flatten_at(size_t index, double flattenTolerance) {
     return;
   }
 
-  const auto quadRange = time_range_at(quadCookie);
-  if (!quadRange) {
-    return;
-  }
-
   flatten_curve_incremental(*segment.as_monotonic_quad(), flattenTolerance,
                             m_flatten_buffer);
 
   const auto start = m_lvl2.size();
+  const auto quadRange = quadCookie.m_time_range;
   PathCookie cookie = quadCookie;
 
   // Already in pixels
   priv::SplitStore store(1.0, m_origs.m_pixels, m_lvl2);
 
   auto from = m_flatten_buffer.front().pt;
-  double t0 = quadRange->t0;
+  double t0 = quadRange.t0;
 
   for (const auto &coord : m_flatten_buffer) {
     if (equals(coord.pt, from)) {
       continue;
     }
-    const double t1 = std::lerp(quadRange->t0, quadRange->t1, coord.t);
-    cookie.m_split_index = int(m_origs.m_time_ranges.size());
-    m_origs.m_time_ranges.push_back(TimeRange{t0, t1});
+    const double t1 = std::lerp(quadRange.t0, quadRange.t1, coord.t);
+    cookie.m_time_range = {t0, t1};
     store.add_segment(from, coord.pt, cookie);
     from = coord.pt;
     t0 = t1;

@@ -95,7 +95,6 @@ struct LinePiece {
 /// pieces, in no particular order.
 std::vector<LinePiece> sweep_lines(
     const std::vector<StableSnapRound::SweepEvent> &queue,
-    const EdgeStore &edgeStore,
     WindingOperator areaWinding,
     ClipSide side);
 

@@ -482,7 +482,7 @@ static void add_segment_candidate(
     const Point &r1,
     double t0,
     double t1,
-    PathCookie cookie,
+    const PathCookie &curve,
     double precision,
     SplitBuffers &buffers,
     std::vector<StableSnapRound::CookiedEdge> &output) {
@@ -491,7 +491,10 @@ static void add_segment_candidate(
     if (epsilon_equals(from, to)) {
       return;
     }
-    cookie.m_time_range = {start, end};
+    const auto &range = curve.m_time_range;
+    PathCookie cookie = curve;
+    cookie.m_time_range = {std::lerp(range.t0, range.t1, start),
+                           std::lerp(range.t0, range.t1, end)};
     // Pixels far from the origin can be the same point after scaling back
     if (const Segment seg(from / precision, to / precision);
         !equals(seg.p0(), seg.pn())) {

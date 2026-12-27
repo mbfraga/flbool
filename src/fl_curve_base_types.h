@@ -44,17 +44,12 @@ class IntegralInterval {
   size_t m_end;
 };
 
-/// Refers to an original curve, or to a part of it.
-///
-/// A curve may be split several times in different steps of the algorithm. Only
-/// `EdgeStore` can tell which part it is, see `EdgeStore::time_range_at`.
+/// Refers to an original curve, or to a part of it
 struct PathCookie {
   int m_path_id = -1;      ///< Index to original path
   int m_curve_index = -1;  ///< Index to curve within path
-  int m_split_index = -1;  ///< Index to the time range of a split, for all
-                           ///< paths. -1 is the whole curve
 
-  TimeRange m_time_range;  ///< Part of the split above, relative to it
+  TimeRange m_time_range;  ///< Part of the curve
 
   bool m_reverse = false;  ///< Cookie may refer to the reverse of the original
 };

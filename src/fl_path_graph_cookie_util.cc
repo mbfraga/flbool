@@ -82,18 +82,18 @@ CurvePiece findPiece(const RawCookieGraph &g,
   const auto [from, to] = g.edgeById(id);
   const auto &cookie = g.cookieById(id);
   const auto *original = edgeStore.curve_at(cookie);
-  const auto range = edgeStore.time_range_at(cookie);
-  if (original && range) {
+  if (original) {
+    const auto range = cookie.m_time_range;
     const auto &[curve, source] = *original;
     if (cookie.m_reverse) {
       return {from,
               to,
               curve.reversed(),
               {source.m_path, source.m_command, source.m_t1, source.m_t0},
-              {1.0 - range->t1, 1.0 - range->t0},
+              {1.0 - range.t1, 1.0 - range.t0},
               cookie.m_path_id};
     }
-    return {from, to, curve, source, *range, cookie.m_path_id};
+    return {from, to, curve, source, range, cookie.m_path_id};
   }
   FL_ASSERT(false);
   return {
