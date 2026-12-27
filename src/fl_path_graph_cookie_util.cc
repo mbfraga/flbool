@@ -44,9 +44,22 @@ constexpr double kStitchTolerancePixels = kMaxSliverWidthPixels;
 constexpr double kSameCurveEpsilonPixels = 1e-8;
 
 /// How far a corner may move from the grid to its accurate place, in pixels.
-/// Rounding and flattening move it by about one. If it is further away, the
-/// curves are almost parallel, or it is another corner.
+/// Rounding and flattening move it by about one. If it is further away, it is
+/// another corner, or a crossing at a small angle.
 constexpr double kMaxCornerErrorPixels = 2.0;
+
+/// The same if curves of different paths cross there, as the error along them
+/// grows with 1 / sin(angle).
+///
+/// Curves of the same path have to use the lower limit. If the other path cuts
+/// off the tip of a corner, then both sides of the tip end at the same node,
+/// and their crossing would bring it back.
+constexpr double kMaxCrossingErrorPixels = 100.0;
+
+/// Square of the sine of the smallest angle where that is used, 1 degree. At
+/// smaller ones, both sides of a tip can also come from different paths, if
+/// those are almost equal.
+constexpr double kMinSinSquaredOfFarCrossing = 3e-4;
 
 /// The same, relative to the size of the smallest curve at the corner
 constexpr double kMaxRelativeCornerError = 1.0 / 16.0;
@@ -309,9 +322,7 @@ class CornerRefiner {
   CornerRefiner(RawGraph &graph,
                 std::vector<StitchedEdge> &edges,
                 double pixelSize)
-      : mGraph(graph),
-        mEdges(edges),
-        mMaxError(kMaxCornerErrorPixels * pixelSize) {}
+      : mGraph(graph), mEdges(edges), mPixelSize(pixelSize) {}
 
   void refineAll() {
     const AdjacencyLists adjacencyLists(mGraph);
@@ -344,9 +355,6 @@ class CornerRefiner {
     [[nodiscard]] double &time() const {
       return mIsLast ? mEdge->mRange.t1 : mEdge->mRange.t0;
     }
-    [[nodiscard]] bool isLine() const {
-      return std::holds_alternative<Bezier1>(curve().data());
-    }
     [[nodiscard]] bool isEndOfCurve() const {
       return epsilon_equals(time(), mIsLast ? 1.0 : 0.0);
     }
@@ -355,12 +363,33 @@ class CornerRefiner {
   /// Whether a corner is close enough to where it was on the grid
   [[nodiscard]] bool isClose(std::span<const End> ends,
                              Point corner,
-                             Point pt) const {
+                             Point pt,
+                             double maxErrorPixels) const {
     const double error = std::sqrt(length_squared_between_points(corner, pt));
-    return error <= mMaxError && std::ranges::all_of(ends, [&](const End &end) {
+    return error <= maxErrorPixels * mPixelSize &&
+           std::ranges::all_of(ends, [&](const End &end) {
              const auto box = end.curve().bounds();
              return error <= kMaxRelativeCornerError *
                                  std::max(box.width(), box.height());
+           });
+  }
+
+  /// Whether a crossing of `a` and `b` is the accurate place of a corner.
+  /// `sinSq` is for the angle between them.
+  [[nodiscard]] bool isCorner(std::span<const End> ends,
+                              const End &a,
+                              const End &b,
+                              double sinSq,
+                              Point crossing,
+                              Point pt) const {
+    if (isClose(ends, crossing, pt, kMaxCornerErrorPixels)) {
+      return true;
+    }
+    return sinSq >= kMinSinSquaredOfFarCrossing &&
+           a.mEdge->mPiece->mPathId != b.mEdge->mPiece->mPathId &&
+           isClose(ends, crossing, pt, kMaxCrossingErrorPixels) &&
+           std::ranges::all_of(ends, [&](const End &end) {
+             return isBeforeOtherEnd(end, timeAt(end, crossing));
            });
   }
 
@@ -371,7 +400,7 @@ class CornerRefiner {
         const auto corner = std::visit(
             [&](const auto &c) { return end.mIsLast ? c.pn() : c.p0(); },
             end.curve().data());
-        if (isClose(ends, corner, pt)) {
+        if (isClose(ends, corner, pt, kMaxCornerErrorPixels)) {
           return corner;
         }
       }
@@ -395,7 +424,9 @@ class CornerRefiner {
       return {};
     }
     const auto corner = findCrossing(*a, *b);
-    return corner && isClose(ends, *corner, pt) ? corner : std::nullopt;
+    return corner && isCorner(ends, *a, *b, maxSinSq, *corner, pt)
+               ? corner
+               : std::nullopt;
   }
 
   [[nodiscard]] static double sinSquaredBetween(const End &a, const End &b) {
@@ -470,21 +501,37 @@ class CornerRefiner {
     }
   }
 
-  /// Without this, the control points would still be those of the old corner
+  /// Time of the curve that is closest to a corner near its end
+  [[nodiscard]] static double timeAt(const End &end, Point corner) {
+    if (const auto *line = std::get_if<Bezier1>(&end.curve().data())) {
+      const auto direction = line->pn() - line->p0();
+      return dot_product(corner - line->p0(), direction) /
+             length_squared(direction);
+    }
+    return closest_time(end.curve().to_cubic(), corner, end.time());
+  }
+
+  /// Otherwise the edge would turn around if it ended at `t`
+  [[nodiscard]] static bool isBeforeOtherEnd(const End &end, double t) {
+    const auto [t0, t1] = end.mEdge->mRange;
+    return end.mIsLast ? t > t0 : t < t1;
+  }
+
+  /// Without this, the control points and the source would still be those of
+  /// the old corner
   void moveEnd(const End &end, Point corner) const {
-    if (end.isLine() || end.isEndOfCurve()) {
+    if (end.isEndOfCurve()) {
       return;
     }
-    const double t = closest_time(end.curve().to_cubic(), corner, end.time());
-    const auto [t0, t1] = end.mEdge->mRange;
-    if (end.mIsLast ? t > t0 : t < t1) {
+    const double t = timeAt(end, corner);
+    if (isBeforeOtherEnd(end, t)) {
       end.time() = t;
     }
   }
 
   RawGraph &mGraph;
   std::vector<StitchedEdge> &mEdges;
-  double mMaxError;
+  double mPixelSize;
 };
 
 RawGraph replaceAll(const RawCookieGraph &g, const EdgeStore &edgeStore) {

@@ -232,6 +232,145 @@ void checkSameOutline(const TestPath &a, const TestPath &b, bool slivers) {
   }
 }
 
+/// A line, quad or cubic
+struct Segment {
+  Pt from;
+  TestPath::Cmd cmd;
+};
+
+std::vector<Segment> segmentsOf(const TestPath &path) {
+  std::vector<Segment> out;
+  Pt start, cur;
+  for (const auto &cmd : path.cmds) {
+    if (cmd.type == 'M') {
+      start = cur = cmd.p;
+      continue;
+    }
+    const Pt to = cmd.type == 'Z' ? start : cmd.p;
+    if (cmd.type != 'Z' || to.x != cur.x || to.y != cur.y) {
+      out.push_back(
+          {cur, cmd.type == 'Z' ? TestPath::Cmd{'L', {}, {}, to} : cmd});
+    }
+    cur = to;
+  }
+  return out;
+}
+
+/// Part of a segment between two times
+struct Part {
+  const Segment *segment;
+  double t0 = 0;
+  double t1 = 1;
+
+  [[nodiscard]] Pt at(double t) const {
+    return pointOn(segment->from, segment->cmd, t);
+  }
+  [[nodiscard]] double mid() const { return (t0 + t1) / 2; }
+};
+
+/// Box around a part. A curve is within an eighth of its largest second
+/// derivative of the line between its ends.
+struct Box {
+  explicit Box(const Part &part) {
+    const auto &[from, cmd] = *part.segment;
+    auto bend = [](Pt a, Pt b, Pt c) {
+      return std::hypot(a.x - 2 * b.x + c.x, a.y - 2 * b.y + c.y);
+    };
+    double second = 0;
+    if (cmd.type == 'Q') {
+      second = 2 * bend(from, cmd.c0, cmd.p);
+    } else if (cmd.type == 'C') {
+      second =
+          6 * std::max(bend(from, cmd.c0, cmd.c1), bend(cmd.c0, cmd.c1, cmd.p));
+    }
+    const double dt = part.t1 - part.t0;
+    const double margin = second * dt * dt / 8 + 1e-9;
+    const Pt a = part.at(part.t0);
+    const Pt b = part.at(part.t1);
+    lo = {std::min(a.x, b.x) - margin, std::min(a.y, b.y) - margin};
+    hi = {std::max(a.x, b.x) + margin, std::max(a.y, b.y) + margin};
+  }
+  [[nodiscard]] double size() const {
+    return std::max(hi.x - lo.x, hi.y - lo.y);
+  }
+  [[nodiscard]] bool overlaps(const Box &other) const {
+    return lo.x <= other.hi.x && other.lo.x <= hi.x && lo.y <= other.hi.y &&
+           other.lo.y <= hi.y;
+  }
+  Pt lo, hi;
+};
+
+void addCrossings(const Part &a, const Part &b, std::vector<Pt> &out) {
+  const Box boxA(a);
+  const Box boxB(b);
+  if (!boxA.overlaps(boxB)) {
+    return;
+  }
+  if (std::max(boxA.size(), boxB.size()) > 1e-4) {
+    const bool splitA = boxA.size() >= boxB.size();
+    const auto &whole = splitA ? a : b;
+    for (const auto &half : {Part{whole.segment, whole.t0, whole.mid()},
+                             Part{whole.segment, whole.mid(), whole.t1}}) {
+      splitA ? addCrossings(half, b, out) : addCrossings(a, half, out);
+    }
+    return;
+  }
+  // As good as straight. Without their ends, so nothing is found twice.
+  const Pt p = a.at(a.t0);
+  const Pt q = b.at(b.t0);
+  const Pt endP = a.at(a.t1);
+  const Pt endQ = b.at(b.t1);
+  const Pt va{endP.x - p.x, endP.y - p.y};
+  const Pt vb{endQ.x - q.x, endQ.y - q.y};
+  const double det = va.x * vb.y - va.y * vb.x;
+  const double t = ((q.x - p.x) * vb.y - (q.y - p.y) * vb.x) / det;
+  const double u = ((q.x - p.x) * va.y - (q.y - p.y) * va.x) / det;
+  if (t >= 0 && t < 1 && u >= 0 && u < 1) {
+    out.push_back({p.x + t * va.x, p.y + t * va.y});
+  }
+}
+
+/// Where the original outlines cross. Halves them until they are as good as
+/// straight, so this has nothing in common with how the library does it.
+std::vector<Pt> exactCrossings(const TestPath &a, const TestPath &b) {
+  std::vector<Pt> out;
+  const auto segmentsB = segmentsOf(b);
+  for (const auto &segmentA : segmentsOf(a)) {
+    for (const auto &segmentB : segmentsB) {
+      addCrossings({&segmentA}, {&segmentB}, out);
+    }
+  }
+  return out;
+}
+
+double distanceToCorner(const TestPath &path, Pt pt) {
+  double distance = 1e9;
+  for (const auto &cmd : path.cmds) {
+    if (cmd.type != 'Z') {
+      distance = std::min(distance, std::hypot(cmd.p.x - pt.x, cmd.p.y - pt.y));
+    }
+  }
+  return distance;
+}
+
+/// Checks that a result has a corner at each of the two places where the
+/// outlines cross, at several angles as it depends on the grid
+void checkCorners(const TestPath &a, const TestPath &b, BooleanOperator op) {
+  CAPTURE(int(op));
+  for (int i = 0; i < 12; ++i) {
+    CAPTURE(i);
+    // Not on the grid
+    const auto turnedA = moved(rotated(a, i * 30 + 1), 0.1234, 0.5678);
+    const auto turnedB = moved(rotated(b, i * 30 + 1), 0.1234, 0.5678);
+    const auto result = run(turnedA, turnedB, op);
+    const auto crossings = exactCrossings(turnedA, turnedB);
+    REQUIRE(crossings.size() == 2);
+    for (const auto &crossing : crossings) {
+      CHECK(distanceToCorner(result, crossing) < 1e-6);
+    }
+  }
+}
+
 }  // namespace
 
 // The limits are a bit above the counts at the time of writing, which are
@@ -455,6 +594,94 @@ TEST_CASE("[stitching] corners are where the original curves cross") {
       }
     }
     CHECK(cornerCount >= 2);
+  }
+}
+
+TEST_CASE("[stitching] corners are exact if curves cross at a small angle") {
+  const auto a = circle(0, 0, 80);
+  for (const auto op :
+       {BooleanOperator::Union, BooleanOperator::Intersection}) {
+    // About 7 and 10 degrees
+    for (const double distance : {10, 14}) {
+      CAPTURE(distance);
+      checkCorners(a, circle(distance, 0, 80), op);
+    }
+    // About 2 to 9 degrees
+    for (const double depth : {0.05, 0.1, 0.3, 1.0}) {
+      CAPTURE(depth);
+      checkCorners(a, rect(-200, 80 - depth, 400, 100), op);
+    }
+  }
+}
+
+TEST_CASE("[stitching] corners of close crossings are not mixed up") {
+  // The closest ones are 0.4 apart. Overlaps this thin are not part of an
+  // intersection.
+  for (const double radius : {2, 5, 20}) {
+    CAPTURE(radius);
+    for (const double depth : {0.01, 0.02, 0.05}) {
+      CAPTURE(depth);
+      checkCorners(circle(0, 0, radius), rect(-200, radius - depth, 400, 100),
+                   BooleanOperator::Union);
+    }
+  }
+}
+
+TEST_CASE("[stitching] a tip that was cut off does not come back") {
+  // Only the tip is inside of `a`. It is so thin that both of its sides end at
+  // the same place on the grid.
+  const auto a = rect(-90, -60, 180, 60);
+  for (int degrees = 6; degrees <= 11; ++degrees) {
+    CAPTURE(degrees);
+    const double angle = degrees * std::numbers::pi / 180;
+    const Pt tip{0.3 * std::cos(angle), -0.3 * std::sin(angle)};
+    const auto b = polygon({{-60 * std::cos(angle), 60 * std::sin(angle)},
+                            tip,
+                            {tip.x - 20, tip.y + 20 * std::sin(angle) + 4}});
+    const auto result = run(moved(a, 0.1234, 0.5678), moved(b, 0.1234, 0.5678),
+                            BooleanOperator::BWithoutA);
+    CHECK(distanceToCorner(result, {tip.x + 0.1234, tip.y + 0.5678}) > 0.1);
+  }
+}
+
+TEST_CASE(
+    "[stitching] the same for tips between outlines that almost overlap") {
+  // `random-almost-equal-3-4513` of the conformance cases. Two edges cross at
+  // 0.1 degrees, 0.15 away from the tip.
+  const auto a = polygon({{13.293, 13.495},
+                          {68.294, 55.446},
+                          {63.63, 52.583},
+                          {16.172, 70.183},
+                          {71.605, 5.328},
+                          {98.725, 98.497},
+                          {38.423, 50.109},
+                          {80.433, 25.187}});
+  const auto b = polygon({{13.349, 13.452},
+                          {68.29, 55.481},
+                          {63.674, 52.564},
+                          {16.192, 70.166},
+                          {71.651, 5.281},
+                          {98.759, 98.514},
+                          {38.369, 50.107},
+                          {80.447, 25.182}});
+  const auto result = run(a, b, BooleanOperator::Exclusion);
+  CHECK(distanceToCorner(result, {51.3985, 42.5593}) > 0.1);
+}
+
+TEST_CASE("[stitching][random] corners do not move past their neighbors") {
+  // Otherwise an edge turns around, and the outline crosses itself there
+  for (const bool cubic : {false, true}) {
+    CAPTURE(cubic);
+    Random random(101);
+    for (int i = 0; i < 60; ++i) {
+      CAPTURE(i);
+      const auto a = random.curves(4, cubic);
+      const auto b = random.curves(4, cubic);
+      for (const auto op : kOperators) {
+        CAPTURE(int(op));
+        CHECK(crossingsAtNodes(run(a, b, op), 1e-3) == 0);
+      }
+    }
   }
 }
 
