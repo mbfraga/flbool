@@ -66,7 +66,7 @@ static void for_each_part(const BezierT &curve,
 
 /// Direction of a segment, per axis: -1, 0 or 1
 struct Direction {
-  explicit Direction(const LineOrMonoQuad &segment)
+  explicit Direction(const LineOrMonoCurve &segment)
       : m_x(sign(segment.pn().x - segment.p0().x)),
         m_y(sign(segment.pn().y - segment.p0().y)) {}
 
@@ -106,11 +106,9 @@ void Level1StoreBuilder::simplify_graph_to_store(int pathId,
 
   // However short a segment is, its endpoints may round to different pixels,
   // and then dropping it leaves a gap. So only do that if they are the same.
-  auto toPixels = [this](const Point &pt) {
-    return SnapRoundPixels::snapToPin(pt * m_precision);
-  };
+  auto toPixels = [this](const Point &pt) { return m_origs.to_pixels(pt); };
 
-  auto processSimplified = [&](std::vector<CoordsWithT> &segments,
+  auto processSimplified = [&](const std::vector<CoordsWithT> &segments,
                                int curveId) {
     if (segments.empty())
       return;
@@ -119,7 +117,7 @@ void Level1StoreBuilder::simplify_graph_to_store(int pathId,
         segments[0];  // Start with the first segment (usually MOVE_TO)
 
     for (size_t i = 1; i < segments.size(); ++i) {
-      auto &coordT = segments[i];
+      const auto &coordT = segments[i];
 
       // Every piece starts with a MOVE_TO
       if (coordT.m_cmd != PathCmd::QUAD_TO ||
@@ -128,7 +126,7 @@ void Level1StoreBuilder::simplify_graph_to_store(int pathId,
         continue;
       }
       m_splits.push_back(
-          {Bezier2(toPixels(prevCoord.pn()), coordT.c0() * m_precision,
+          {Bezier2(toPixels(prevCoord.pn()), coordT.c0() * m_origs.m_precision,
                    toPixels(coordT.pn())),
            {pathId, curveId, {prevCoord.m_t, coordT.m_t}}});
       prevCoord = coordT;
@@ -187,18 +185,28 @@ void Level1StoreBuilder::simplify_graph_to_store(int pathId,
       continue;
     }
 
-    vertices.find_on(curve.to_cubic(), priv::kMaxVertexDistance / m_precision,
-                     splits);
+    vertices.find_on(curve.to_cubic(),
+                     priv::kMaxVertexDistance / m_origs.m_precision, splits);
     simplified.clear();
     if (const auto *quad = std::get_if<Bezier2>(&curve.data())) {
       priv::for_each_part(*quad, splits, simplifyQuad);
+      processSimplified(simplified, curveId);
     } else if (const auto *cubic = std::get_if<Bezier3>(&curve.data())) {
       priv::for_each_part(
           *cubic, splits, [&](const Bezier3 &part, double t0, double t1) {
-            simplify_to_monotonic(part, simplifyTolerance, simplified, t0, t1);
+            split_to_monotonic(
+                part, simplifyTolerance, t0, t1, simplified,
+                [&](const MonoCubic &mono, double from, double to) {
+                  if (!equals(mono.m_curve.p0(), mono.m_curve.pn())) {
+                    m_splits.push_back(
+                        {m_origs.add_cubic(mono, toPixels(mono.m_curve.p0()),
+                                           toPixels(mono.m_curve.pn())),
+                         {pathId, curveId, {from, to}}});
+                  }
+                },
+                [&] { processSimplified(simplified, curveId); });
           });
     }
-    processSimplified(simplified, curveId);
   }
 }
 
@@ -220,6 +228,15 @@ EdgeStore::EdgeStore(PathStoreContainer &&origs, std::vector<SubSegRef> &&lvl1)
                         int(end), 0, lineCount, lineCount});
   }
   m_chain_count = m_pieces.size();
+
+  // Halving a few curves should not have to move all of them. Both start with
+  // as many as fit exactly.
+  constexpr size_t kMinSpace = 64;
+  m_pieces.reserve(2 * m_pieces.size() + kMinSpace);
+  if (!m_origs.m_cubics.empty()) {
+    m_lvl1.reserve(2 * m_lvl1.size() + kMinSpace);
+    m_origs.m_cubics.reserve(2 * m_origs.m_cubics.size() + kMinSpace);
+  }
 }
 
 const OriginalCurve *EdgeStore::curve_at(const PathCookie &cookie) const {
@@ -262,11 +279,48 @@ void EdgeStore::add_endpoints() {
   }
 }
 
+void EdgeStore::halve_cubic(Piece &piece) {
+  // Copies, as adding the halves moves them
+  const auto [segment, cookie] = m_lvl1[size_t(piece.m_first)];
+  const auto [curve, depth] =
+      m_origs.m_cubics[size_t(segment.as_monotonic_cubic()->m_index)];
+
+  auto cookie0 = cookie;
+  auto cookie1 = cookie;
+  const auto [t0, t1] = cookie.m_time_range;
+  cookie0.m_time_range.t1 = cookie1.m_time_range.t0 = (t0 + t1) * 0.5;
+
+  piece.m_first = int(m_lvl1.size());
+  if (depth > 0) {
+    const auto [left, right] = curve.split_at_half();
+    const auto middle = m_origs.to_pixels(right.p0());
+    m_lvl1.push_back(
+        {m_origs.add_cubic({left, depth - 1}, piece.m_p0, middle), cookie0});
+    m_lvl1.push_back(
+        {m_origs.add_cubic({right, depth - 1}, middle, piece.m_pn), cookie1});
+  } else {
+    // Monotonic as well, see `is_control_polygon_monotonic`
+    const auto [quad0, quad1] = priv::approximate_with_two_quads(curve);
+    const auto middle = m_origs.to_pixels(quad1.p0());
+    const double precision = m_origs.m_precision;
+    m_lvl1.push_back(
+        {Bezier2(piece.m_p0, quad0.p1() * precision, middle), cookie0});
+    m_lvl1.push_back(
+        {Bezier2(middle, quad1.p1() * precision, piece.m_pn), cookie1});
+  }
+  piece.m_end = int(m_lvl1.size());
+}
+
 bool EdgeStore::split_new_piece(int index, double flattenTolerance) {
-  Piece piece = m_pieces[size_t(index)];
-  if (is_line(piece)) {
+  if (is_line(m_pieces[size_t(index)])) {
     return false;
   }
+  if (auto &whole = m_pieces[size_t(index)];
+      whole.m_end - whole.m_first == 1 &&
+      m_lvl1[size_t(whole.m_first)].mSegment.as_monotonic_cubic()) {
+    halve_cubic(whole);
+  }
+  Piece piece = m_pieces[size_t(index)];
   Piece first = piece;
   Piece second = piece;
   if (piece.m_end - piece.m_first > 1) {

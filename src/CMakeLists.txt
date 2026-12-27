@@ -29,7 +29,7 @@ set (FLBOOL_PRIVATE_HEADERS
     fl_folded_curves.h
     fl_geometry.h
     fl_intersect_util.h
-    fl_line_or_mono_quad.h
+    fl_line_or_mono_curve.h
     fl_math.h
     fl_path_flatten.h
     fl_path_graph.h

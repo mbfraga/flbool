@@ -110,23 +110,14 @@ inline int cubic_depth(const Bezier3 &c, double tolerance) {
   return depth;
 }
 
-/// I think a recursive approach is better for our purposes than an incremental
-/// approach. Could easily be swapped in the future.
-inline void approximate_cubic_to_quads(const Bezier3 &c,
-                                       int depth,
-                                       std::vector<CoordsWithT> &output,
-                                       double t0,
-                                       double t1) {
-  const double midT = (t0 + t1) * 0.5;
-  if (depth > 0) {
-    const auto [left, right] = c.split_at_half();
-    approximate_cubic_to_quads(left, depth - 1, output, t0, midT);
-    approximate_cubic_to_quads(right, depth - 1, output, midT, t1);
-    return;
-  }
-  const auto [quad0, quad1] = approximate_with_two_quads(c);
-  simplify_quad_to_monotonic(quad0, output, t0, midT);
-  simplify_quad_to_monotonic(quad1, output, midT, t1);
+/// Whether all control points go in one direction, in both x and y. Then so do
+/// those of both halves, and of the quads that approximate them.
+inline bool is_control_polygon_monotonic(const Bezier3 &c) {
+  auto isMonotonic = [](double a, double b, double c, double d) {
+    return (a <= b && b <= c && c <= d) || (a >= b && b >= c && c >= d);
+  };
+  return isMonotonic(c.m_p0.x, c.m_p1.x, c.m_p2.x, c.m_p3.x) &&
+         isMonotonic(c.m_p0.y, c.m_p1.y, c.m_p2.y, c.m_p3.y);
 }
 
 }  // namespace priv
@@ -142,21 +133,63 @@ inline void simplify_to_monotonic(const Bezier2 &input,
   priv::simplify_quad_to_monotonic(input, output, startT, endT);
 }
 
-/// Appends a MOVE_TO and quads that are monotonic in x and y to `output`.
+/// Cubic that is monotonic in x and y, and how often to halve it until two
+/// quads are close enough to each part. That is only done where it is
+/// necessary.
+struct MonoCubic {
+  Bezier3 m_curve;
+  int m_depth;
+};
+
+/// Splits a cubic into parts that are monotonic in x and y, in order: calls
+/// `addCubic(MonoCubic, t0, t1)` for parts where that is known for the cubic,
+/// and `addQuads()` for others, with a MOVE_TO and monotonic quads in `buffer`.
 ///
-/// `startT` and `endT` are the times of the cubic in the curve it is a part of.
+/// All parts are found by halving. So the quads are the same, however much of a
+/// cubic is left to be split later.
 ///
+/// `t0` and `t1` are the times of the cubic in the curve it is a part of.
+template <typename AddCubic, typename AddQuads>
+void split_to_monotonic(const MonoCubic &cubic,
+                        double t0,
+                        double t1,
+                        std::vector<CoordsWithT> &buffer,
+                        AddCubic &&addCubic,
+                        AddQuads &&addQuads) {
+  const auto &[curve, depth] = cubic;
+  if (priv::is_control_polygon_monotonic(curve)) {
+    addCubic(cubic, t0, t1);
+    return;
+  }
+  const double midT = (t0 + t1) * 0.5;
+  if (depth > 0) {
+    const auto [left, right] = curve.split_at_half();
+    split_to_monotonic({left, depth - 1}, t0, midT, buffer, addCubic, addQuads);
+    split_to_monotonic({right, depth - 1}, midT, t1, buffer, addCubic,
+                       addQuads);
+    return;
+  }
+  const auto [quad0, quad1] = priv::approximate_with_two_quads(curve);
+  buffer.clear();
+  buffer.push_back(CoordsWithT::move_to(curve.p0(), t0));
+  priv::simplify_quad_to_monotonic(quad0, buffer, t0, midT);
+  priv::simplify_quad_to_monotonic(quad1, buffer, midT, t1);
+  addQuads();
+}
+
 /// @param[in] tolerance - max distance between cubic and quad approximation,
 ///                        measured at the middle of each quad. The real
 ///                        distance can be up to 19% larger.
-inline void simplify_to_monotonic(const Bezier3 &input,
-                                  double tolerance,
-                                  std::vector<CoordsWithT> &output,
-                                  double startT,
-                                  double endT) {
-  output.push_back(CoordsWithT::move_to(input.p0(), startT));
-  priv::approximate_cubic_to_quads(input, priv::cubic_depth(input, tolerance),
-                                   output, startT, endT);
+template <typename AddCubic, typename AddQuads>
+void split_to_monotonic(const Bezier3 &cubic,
+                        double tolerance,
+                        double t0,
+                        double t1,
+                        std::vector<CoordsWithT> &buffer,
+                        AddCubic &&addCubic,
+                        AddQuads &&addQuads) {
+  split_to_monotonic(MonoCubic{cubic, priv::cubic_depth(cubic, tolerance)}, t0,
+                     t1, buffer, addCubic, addQuads);
 }
 
 }  // namespace flbool

@@ -13,7 +13,8 @@
 
 #include "fl_curve.h"
 #include "fl_curve_base_types.h"
-#include "fl_line_or_mono_quad.h"
+#include "fl_line_or_mono_curve.h"
+#include "fl_path_simplify.h"
 #include "fl_snap_round_pixels.h"
 
 namespace flbool {
@@ -24,9 +25,9 @@ class VertexIndex;
 /// An operation is always between two paths
 inline constexpr size_t kPathCount = 2;
 
-/// Line or monotonic quad, along with the part of a curve that it came from
+/// Line or monotonic curve, along with the part of a curve that it came from
 struct SubSegRef {
-  LineOrMonoQuad mSegment;
+  LineOrMonoCurve mSegment;
   PathCookie mCookie;
 };
 
@@ -41,6 +42,20 @@ struct OriginalCurve {
 struct PathStoreContainer {
   SnapRoundPixels::PixelSet m_pixels;
   std::array<std::vector<OriginalCurve>, kPathCount> m_curves;  ///< By path id
+
+  /// Parts of cubics that `MonoCubicRef` refers to. Not in pixels.
+  std::vector<MonoCubic> m_cubics;
+  double m_precision = 1.0;  ///< Pixels per unit
+
+  [[nodiscard]] Point to_pixels(const Point &pt) const {
+    return SnapRoundPixels::snapToPin(pt * m_precision);
+  }
+
+  /// Stores a cubic. `p0` and `pn` are its ends, in pixels.
+  MonoCubicRef add_cubic(const MonoCubic &cubic, Point p0, Point pn) {
+    m_cubics.push_back(cubic);
+    return {p0, pn, int(m_cubics.size()) - 1};
+  }
 };
 
 /// Builder for level1 store, populating registry of original curves, as well as
@@ -52,7 +67,9 @@ class Level1StoreBuilder {
   Level1StoreBuilder(double precision,
                      PathStoreContainer &origs,
                      std::vector<SubSegRef> &splits)
-      : m_precision(precision), m_origs(origs), m_splits(splits) {}
+      : m_origs(origs), m_splits(splits) {
+    m_origs.m_precision = precision;
+  }
 
   /// @param[in] pathId - 0 or 1. Only once for each.
   /// @param[in] vertices - where to split curves that go through them
@@ -63,13 +80,12 @@ class Level1StoreBuilder {
                                const VertexIndex &vertices);
 
  private:
-  double m_precision;
   PathStoreContainer &m_origs;
   std::vector<SubSegRef> &m_splits;
 };
 
-/// Part of a chain, see `EdgeStore`: some of its quads, or some of the lines
-/// that one of them is flattened into. Always goes from `m_p0` to `m_pn`
+/// Part of a chain, see `EdgeStore`: some of its curves, or some of the lines
+/// that a quad is flattened into. Always goes from `m_p0` to `m_pn`
 /// without turning back in x or y, so these are also its bounds.
 struct Piece {
   Point m_p0;
@@ -79,8 +95,8 @@ struct Piece {
   int m_first;
   int m_end;
 
-  /// Lines, if there is only one level 1 segment. The end is 0 if it is not
-  /// known yet how many that takes.
+  /// Lines, if there is only one level 1 segment and it is not a cubic. The end
+  /// is 0 if it is not known yet how many that takes.
   int m_first_line = 0;
   int m_end_line = 0;
   int m_line_count = 0;  ///< Of the whole level 1 segment
@@ -90,10 +106,10 @@ struct Piece {
   int m_halves = -1;
 };
 
-/// Stores curves as level 1 segments, which are lines and monotonic quads, and
-/// decides how finely they are flattened.
+/// Stores curves as level 1 segments, which are lines and monotonic curves, and
+/// decides how finely they are flattened. Cubics are replaced by quads first.
 ///
-/// Consecutive quads of a curve that go in the same direction are a chain, and
+/// Consecutive parts of a curve that go in the same direction are a chain, and
 /// so is every line. A chain starts as a single piece, and is only split where
 /// something else is close. What is left of it is replaced by a straight line,
 /// however far from the curve that is: nothing is in between.
@@ -126,6 +142,7 @@ class EdgeStore {
 
   // accessors
 
+  /// Halves of cubics are added at the end, once they are split
   const std::vector<SubSegRef> &level1_segments() const { return m_lvl1; }
 
   /// The first ones are the whole chains
@@ -166,6 +183,10 @@ class EdgeStore {
 
  private:
   bool split_new_piece(int index, double flattenTolerance);
+
+  /// Makes a piece that is a single cubic refer to two halves of it instead:
+  /// either cubics, or quads if those are close enough
+  void halve_cubic(Piece &piece);
 
   PathStoreContainer m_origs;
   std::vector<SubSegRef> m_lvl1;

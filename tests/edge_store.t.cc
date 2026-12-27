@@ -99,7 +99,8 @@ TEST_CASE("[edge_store] curves are chains, and flattened on demand") {
   // It turns back at the ends of its four curves
   const size_t count = store.chain_count();
   REQUIRE(count == 4);
-  REQUIRE(store.level1_segments().size() > count);
+  // They stay whole until they are split
+  REQUIRE(store.level1_segments().size() == count);
 
   for (int chain = 0; chain < int(count); ++chain) {
     CAPTURE(chain);
@@ -165,8 +166,32 @@ TEST_CASE("[edge_store] cubics are close to their quads") {
     };
     const Point p0 = at(), p1 = at(), p2 = at(), p3 = at();
     const Bezier3 cubic{p0, p1, p2, p3};
-    std::vector<CoordsWithT> quads;
-    simplify_to_monotonic(cubic, kSimplifyTolerance, quads, 0.0, 1.0);
+    std::vector<CoordsWithT> quads{CoordsWithT::move_to(p0, 0.0)};
+    std::vector<CoordsWithT> buffer;
+    auto addQuads = [&] {
+      quads.insert(quads.end(), buffer.begin() + 1, buffer.end());
+    };
+    // Split it until only quads are left, as `EdgeStore` does near others
+    auto splitAll = [&](auto &&self, const MonoCubic &mono, double t0,
+                        double t1) -> void {
+      const double midT = (t0 + t1) / 2;
+      if (mono.m_depth > 0) {
+        const auto [left, right] = mono.m_curve.split_at_half();
+        self(self, {left, mono.m_depth - 1}, t0, midT);
+        self(self, {right, mono.m_depth - 1}, midT, t1);
+        return;
+      }
+      const auto [quad0, quad1] =
+          priv::approximate_with_two_quads(mono.m_curve);
+      quads.push_back(CoordsWithT::quad_to(quad0.p1(), quad0.pn(), midT));
+      quads.push_back(CoordsWithT::quad_to(quad1.p1(), quad1.pn(), t1));
+    };
+    split_to_monotonic(
+        cubic, kSimplifyTolerance, 0.0, 1.0, buffer,
+        [&](const MonoCubic &mono, double t0, double t1) {
+          splitAll(splitAll, mono, t0, t1);
+        },
+        addQuads);
 
     double maxError = 0;
     for (size_t k = 1; k < quads.size(); ++k) {
@@ -180,9 +205,46 @@ TEST_CASE("[edge_store] cubics are close to their quads") {
             distance(quad.value_at(t), cubic.value_at(std::lerp(t0, t1, t))));
       }
     }
-    // See `simplify_to_monotonic`. With half as many quads it would be 8 times
+    // See `split_to_monotonic`. With half as many quads it would be 8 times
     // as large.
     CHECK(maxError <= 1.19 * kSimplifyTolerance);
     CHECK(maxError > kSimplifyTolerance / 16);
   }
+}
+
+TEST_CASE("[edge_store] only cubics that go in one direction stay whole") {
+  TestPath path;
+  path.move_to(0, 0);
+  path.cubic_to(10, 0, 30, 20, 40, 50);  // Whole
+  path.cubic_to(90, 80, -10, 90, 0, 0);  // Turns back
+  path.close();
+  auto store = makeStore({path});
+
+  int cubics = 0;
+  int quads = 0;
+  for (const auto &[segment, cookie] : store.level1_segments()) {
+    REQUIRE(!segment.is_line());
+    cubics += segment.as_monotonic_cubic() != nullptr;
+    quads += segment.as_monotonic_quad() != nullptr;
+    checkCookie(store, cookie, segment.segment());
+    if (cookie.m_curve_index == 0) {
+      CHECK(segment.as_monotonic_cubic());
+      CHECK(cookie.m_time_range.t0 == 0.0);
+      CHECK(cookie.m_time_range.t1 == 1.0);
+    }
+  }
+  CHECK(cubics > 1);
+  CHECK(quads > 0);  // Around the points where it turns
+
+  // Splitting one keeps its ends, and both halves meet
+  const auto whole = store.pieces()[0];
+  REQUIRE(store.split_piece(0, kFlattenTolerance));
+  const int halves = store.pieces()[0].m_halves;
+  const auto &first = store.pieces()[size_t(halves)];
+  const auto &second = store.pieces()[size_t(halves) + 1];
+  CHECK(equals(first.m_p0, whole.m_p0));
+  CHECK(equals(first.m_pn, second.m_p0));
+  CHECK(equals(second.m_pn, whole.m_pn));
+  CHECK(store.cookie_of(first).m_time_range.t1 == 0.5);
+  CHECK(store.cookie_of(second).m_time_range.t0 == 0.5);
 }
