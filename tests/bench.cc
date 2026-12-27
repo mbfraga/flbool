@@ -314,6 +314,11 @@ std::vector<Case> all_cases() {
     cases.push_back({std::format("circles/radius_{}", radius),
                      {circle(0, 0, r), circle(r, r, r)}});
   }
+  // The ones above cross exactly where their curves meet. Most do not.
+  cases.push_back(
+      {"circles/shifted", {circle(0, 0, 100), circle(50, 20, 100)}});
+  cases.push_back(
+      {"circles/shifted_little", {circle(0, 0, 100), circle(10, 3, 100)}});
   cases.push_back({"circles/equal", {circle(0, 0, 300), circle(0, 0, 300)}});
 
   // Interesting ones
