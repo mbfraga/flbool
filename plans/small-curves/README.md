@@ -1,7 +1,8 @@
 # Small curves
 
 Why a few curves take much longer than a few lines, and what was done about it.
-Measured at `b05b96b`. A draft is on the branch `perf/small-curves`. What is left is
+Measured at `b05b96b`. A draft is on the branch `perf/small-curves`, and step 4 on
+`perf/cubics-on-demand`. What is left is
 [at the end](#what-is-left).
 
 ## Summary
@@ -76,6 +77,10 @@ for circles and polygons.
    same direction are a *chain*. It starts as one piece from end to end, and is halved
    only where another chain is close. Other pieces are replaced by a straight line.
 
+4. **Cubics are only approximated with quads where something is close.** Parts whose control
+   points go in one direction stay cubics until they are halved, see
+   [below](#cubics-on-demand).
+
 "Not planned" in [the list of plans](../README.md#not-planned) warns that a point on the true
 curve can miss the pixels of the flattened lines. That does not happen here:
 
@@ -129,6 +134,33 @@ are with JavaScript paths on both sides, those of the others only of the operati
 | `text/cut_by_band`  | 1754 |  707 |  414 | 3950 |
 | `polygon/10`        |   13 |   13 |     |      |
 
+### Cubics on demand
+
+The tables above are without step 4. It ends at the same quads, so the results of all
+benchmarks have the same bits, and those of the conformance runs below are the same. Change
+of the total in cycles, compared with step 3:
+
+| Case | Change |
+|------|-------:|
+| `circles/radius_1`, `radius_100`, `radius_10000` | -4%, -11%, -31% |
+| `base/cubics/few`  | -8 to -12% |
+| `base/cubics/many` | -1% |
+| `paths`            | -9 to -10% |
+| `small_in_large`   | -11 to -16% |
+| All others         | -1 to +1% |
+
+In WebAssembly without the JavaScript part, in µs:
+
+| Case | Step 3 | Step 4 |
+|------|-------:|-------:|
+| `circles/overlap` | 24.8 | 21.0 |
+| `circles/apart`   | 12.1 |  7.7 |
+| `cubics/10`       | 74.8 | 63.5 |
+| `cubics/100`      |  500 |  407 |
+
+A first version was 7% slower for `circles/equal`. Its halves were filled in through
+references, which made every split of a piece slower, also of quads.
+
 ### What is slower
 
 - **`almost_equal/circles`**: two circles that are almost the same are close everywhere, so
@@ -164,6 +196,10 @@ distance. The furthest point is 0.005 away then, and 0.05 are allowed.
   halving** do not make `almost_equal/circles` faster.
 - **A line instead of `std::lerp`** (`a + t * (b - a)`) saves 4 to 18%, but changes the last
   bits of results. Not done.
+- **Halving chains near the middle in time**, instead of by the number of parts. Since step 4
+  the parts can be of very different sizes, and `cubics/10` has 162 edges instead of 139. But
+  it has 166 with this, so that is not the reason. `base/cubics/few` takes 2 to 4% less time,
+  `circles/equal` 2% more, and the rest about the same. Results have the same bits.
 - **Bounds only, for lines.** The bounds of a long diagonal line cover everything next to
   it, so curves there were flattened for nothing. Lines are now compared exactly. For a
   circle that is cut by one, that is 10 instead of 146 µs.
@@ -175,8 +211,11 @@ number of lines is not what takes long anymore.
 
 - [ ] Review the draft. The rules for when a line may replace a curve are the part to look
       at, `Intersector` in `src/fl_stable_snap_round.cc`.
-- [ ] Do not approximate a whole cubic with quads, only the parts that are flattened. It is
-      a third of the time of `cubics/10`: 12 of 37 µs.
+- [x] Do not approximate a whole cubic with quads, only the parts that are flattened.
+- [ ] Fewer edges per crossing. Two circles that cross twice have 59 edges, and 15 with
+      minimal lines: every halving leaves a piece behind. In WebAssembly that is about 10 of
+      21 µs. A closer test than bounds, like the triangle around a piece, may tell curves
+      apart sooner. Not tried.
 - [ ] Equal curves (`circles/equal`) are still flattened completely. Finding them before
       would avoid that, also for those that are almost equal.
 - [ ] Add enlarged cases to the conformance runner, with tolerances that are not scaled.
