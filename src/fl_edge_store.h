@@ -7,6 +7,7 @@
 
 #include <array>
 #include <cstddef>
+#include <span>
 #include <vector>
 
 #include "../include/flbool/fl_path_source.h"
@@ -106,6 +107,14 @@ struct Piece {
   int m_halves = -1;
 };
 
+/// Straight line that replaces consecutive pieces of a chain
+struct Part {
+  Point m_p0;
+  Point m_pn;
+  int m_first_piece;
+  int m_last_piece;
+};
+
 /// Stores curves as level 1 segments, which are lines and monotonic curves, and
 /// decides how finely they are flattened. Cubics are replaced by quads first.
 ///
@@ -123,8 +132,16 @@ class EdgeStore {
     m_origs.m_pixels.m_magnets.push_back(new_magnet);
   }
 
-  /// Adds the pixels of all points where the parts of chains start or end. Only
-  /// once, after the last of them was split.
+  /// Creates the parts of all chains: one for each piece that was not split
+  /// further. Only once, after the last of them was split.
+  void create_parts();
+
+  /// Only keeps the first parts of a chain, after some of them were joined
+  void truncate_parts(int chain, size_t count) {
+    m_part_ranges[size_t(chain)].m_count = count;
+  }
+
+  /// Adds the pixels of all points where parts start or end. Only once.
   void add_endpoints();
 
   void sort_and_prune_pixels() {
@@ -152,6 +169,26 @@ class EdgeStore {
   /// The part of a curve that a piece stands for
   PathCookie cookie_of(const Piece &piece) const;
 
+  /// The part of a curve that a line stands for
+  PathCookie cookie_of(const Part &part) const {
+    auto cookie = cookie_of(m_pieces[size_t(part.m_first_piece)]);
+    if (part.m_first_piece != part.m_last_piece) {
+      cookie.m_time_range.t1 =
+          cookie_of(m_pieces[size_t(part.m_last_piece)]).m_time_range.t1;
+    }
+    return cookie;
+  }
+
+  /// What a chain is replaced by, in order. Only after `create_parts`.
+  std::span<const Part> parts_of(int chain) const {
+    const auto &[begin, count] = m_part_ranges[size_t(chain)];
+    return std::span(m_parts).subspan(begin, count);
+  }
+  std::span<Part> parts_of(int chain) {
+    const auto &[begin, count] = m_part_ranges[size_t(chain)];
+    return std::span(m_parts).subspan(begin, count);
+  }
+
   int path_id_of(const Piece &piece) const {
     return m_lvl1[size_t(piece.m_first)].mCookie.m_path_id;
   }
@@ -161,17 +198,17 @@ class EdgeStore {
     return piece.m_line_count > 0 && piece.m_end_line - piece.m_first_line == 1;
   }
 
-  /// Calls `visit` for each part of a piece that was not split further, in
-  /// order
+  /// Calls `visit(piece, index)` for each piece within another one that was not
+  /// split further, in order
   template <typename Visitor>
-  void visit_parts(int index, Visitor &&visit) const {
+  void visit_pieces(int index, Visitor &&visit) const {
     const auto &piece = m_pieces[size_t(index)];
     if (piece.m_halves < 0) {
-      visit(piece);
+      visit(piece, index);
       return;
     }
-    visit_parts(piece.m_halves, visit);
-    visit_parts(piece.m_halves + 1, visit);
+    visit_pieces(piece.m_halves, visit);
+    visit_pieces(piece.m_halves + 1, visit);
   }
 
   const SnapRoundPixels::PixelSet &pixel_set() const {
@@ -192,6 +229,13 @@ class EdgeStore {
   std::vector<SubSegRef> m_lvl1;
   std::vector<Piece> m_pieces;
   size_t m_chain_count = 0;
+
+  struct PartRange {
+    size_t m_begin;
+    size_t m_count;
+  };
+  std::vector<Part> m_parts;
+  std::vector<PartRange> m_part_ranges;  ///< By chain
 };
 
 }  // namespace flbool

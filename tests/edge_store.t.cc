@@ -83,6 +83,7 @@ TEST_CASE("[edge_store] lines are stored as they are") {
 
   // On the grid, and every corner once
   CHECK(store.chain_count() == 8);
+  store.create_parts();
   store.add_endpoints();
   store.sort_and_prune_pixels();
   CHECK(store.pixel_set().m_pins.size() == 8);
@@ -133,7 +134,7 @@ TEST_CASE("[edge_store] curves are chains, and flattened on demand") {
     int parts = 0;
     Point at = whole.m_p0;
     double t = 0;
-    store.visit_parts(chain, [&](const Piece &part) {
+    store.visit_pieces(chain, [&](const Piece &part, int) {
       ++parts;
       CHECK(equals(part.m_p0, at));
       const auto cookie = store.cookie_of(part);

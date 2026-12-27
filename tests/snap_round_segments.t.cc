@@ -20,6 +20,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 #include <random>
 #include <vector>
 
@@ -112,79 +113,136 @@ std::vector<Segment> roundedSegments(const Figure &a, const Figure &b) {
   return out;
 }
 
-/// Whether a segment touches a box, or is less than `margin` away per axis
-bool isClose(const Segment &s, const Segment &box, double margin) {
-  // Clip it with each side
-  const auto bounds = box.bounds();
-  double t0 = 0;
-  double t1 = 1;
-  auto clip = [&](double from, double to, double min, double max) {
-    if (from == to) {
-      return from > min && from < max;
-    }
-    const auto [a, b] =
-        std::minmax((min - from) / (to - from), (max - from) / (to - from));
-    t0 = std::max(t0, a);
-    t1 = std::min(t1, b);
-    return t0 < t1;
-  };
-  return clip(s.p0().x, s.pn().x, bounds.left() - margin,
-              bounds.right() + margin) &&
-         clip(s.p0().y, s.pn().y, bounds.top() - margin,
-              bounds.bottom() + margin);
+/// Whether two segments cross
+bool doCross(const Segment &s, const Segment &t) {
+  return signed_area(s.p0(), s.pn(), t.p0()) *
+                 signed_area(s.p0(), s.pn(), t.pn()) <
+             0 &&
+         signed_area(t.p0(), t.pn(), s.p0()) *
+                 signed_area(t.p0(), t.pn(), s.pn()) <
+             0;
 }
 
-/// Number of parts that are only replaced by a straight line, but are close to
-/// something else. The next part of the same path always is, but then no other
-/// point of it may be.
-int badParts(const EdgeStore &store) {
-  std::vector<std::vector<Piece>> chains(store.chain_count());
-  for (size_t i = 0; i < chains.size(); ++i) {
-    store.visit_parts(int(i),
-                      [&](const Piece &part) { chains[i].push_back(part); });
+double distanceBetween(const Segment &s, const Segment &t) {
+  if (doCross(s, t)) {
+    return 0;
   }
+  return std::sqrt(
+      std::min({distance_squared_to_segment(s.p0(), t.p0(), t.pn()),
+                distance_squared_to_segment(s.pn(), t.p0(), t.pn()),
+                distance_squared_to_segment(t.p0(), s.p0(), s.pn()),
+                distance_squared_to_segment(t.pn(), s.p0(), s.pn())}));
+}
 
-  auto count = 0;
-  for (size_t i = 0; i < chains.size(); ++i) {
-    for (const auto &part : chains[i]) {
-      if (store.is_line(part)) {
+/// Even-odd
+bool isInside(const std::vector<Point> &polygon, const Point &pt) {
+  bool inside = false;
+  for (size_t i = 0, j = polygon.size() - 1; i < polygon.size(); j = i++) {
+    const auto &a = polygon[i];
+    const auto &b = polygon[j];
+    if ((a.y > pt.y) != (b.y > pt.y) &&
+        pt.x < a.x + (b.x - a.x) * (pt.y - a.y) / (b.y - a.y)) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
+/// Points on the part of a curve that a line replaces
+std::vector<Point> curvePoints(const EdgeStore &store, const Part &part) {
+  constexpr int kSteps = 128;
+  const auto cookie = store.cookie_of(part);
+  const auto curve = store.curve_at(cookie)->m_curve.split_between(
+      cookie.m_time_range.t0, cookie.m_time_range.t1);
+  const auto cubic = curve.to_cubic();
+  std::vector<Point> points{part.m_p0};
+  for (int i = 1; i < kSteps; ++i) {
+    points.push_back(cubic.value_at(double(i) / kSteps));
+  }
+  points.push_back(part.m_pn);
+  return points;
+}
+
+/// Both go in one direction, so their ends are the bounds
+bool doBoundsOverlap(const Part &a, const Part &b) {
+  auto overlap = [](double a0, double a1, double b0, double b1) {
+    return std::max(a0, a1) >= std::min(b0, b1) &&
+           std::max(b0, b1) >= std::min(a0, a1);
+  };
+  return overlap(a.m_p0.x, a.m_pn.x, b.m_p0.x, b.m_pn.x) &&
+         overlap(a.m_p0.y, a.m_pn.y, b.m_p0.y, b.m_pn.y);
+}
+
+/// Number of mistakes where lines replace more of a curve than flattening does.
+///
+/// Such a line may not be close to other lines. Those may have been moved away
+/// from their curve as well, so these are compared with each other: they may
+/// not cross either. The ends of chains never move, so they may not be between
+/// a line and its curve.
+///
+/// The next chain of the same path is always close, but no other point of it
+/// may be.
+int badParts(const EdgeStore &store) {
+  const int count = int(store.chain_count());
+  int bad = 0;
+  for (int i = 0; i < count; ++i) {
+    const auto &chain = store.pieces()[size_t(i)];
+    for (const auto &part : store.parts_of(i)) {
+      if (part.m_first_piece == part.m_last_piece &&
+          store.is_line(store.pieces()[size_t(part.m_first_piece)])) {
         continue;
       }
-      const Segment box(part.m_p0, part.m_pn);
-      for (size_t j = 0; j < chains.size(); ++j) {
+      const Segment line(part.m_p0, part.m_pn);
+      const auto curve = curvePoints(store, part);
+
+      for (int j = 0; j < count; ++j) {
         if (i == j) {
           continue;  // A chain never turns back
         }
+        const auto &other = store.pieces()[size_t(j)];
         const bool isSamePath =
-            store.path_id_of(part) == store.path_id_of(chains[j].front());
-        const auto &chain = chains[i];
+            store.path_id_of(chain) == store.path_id_of(other);
+        auto isShared = [&](const Point &pt) {
+          return isSamePath && (equals(round(pt), round(chain.m_p0)) ||
+                                equals(round(pt), round(chain.m_pn)));
+        };
         const bool isNext =
-            isSamePath && (equals(chain.front().m_p0, chains[j].back().m_pn) ||
-                           equals(chain.back().m_pn, chains[j].front().m_p0) ||
-                           equals(chain.front().m_p0, chains[j].front().m_p0) ||
-                           equals(chain.back().m_pn, chains[j].back().m_pn));
-        for (const auto &other : chains[j]) {
-          if (!isNext) {
-            count +=
-                isClose({other.m_p0, other.m_pn}, box, isSamePath ? 1.0 : 5.0);
+            isSamePath &&
+            (equals(chain.m_p0, other.m_pn) || equals(chain.m_pn, other.m_p0) ||
+             equals(chain.m_p0, other.m_p0) || equals(chain.m_pn, other.m_pn));
+        for (const auto &pt : {other.m_p0, other.m_pn}) {
+          bad += !isShared(pt) && isInside(curve, pt);
+        }
+
+        for (const auto &otherPart : store.parts_of(j)) {
+          const Segment otherLine(otherPart.m_p0, otherPart.m_pn);
+          if (isNext) {
+            for (const auto &pt : {otherPart.m_p0, otherPart.m_pn}) {
+              bad += !isShared(pt) && distanceBetween(line, {pt, pt}) < 1.0;
+            }
             continue;
           }
-          for (const auto &pt : {other.m_p0, other.m_pn}) {
-            const bool isShared =
-                equals(round(pt), round(chain.front().m_p0)) ||
-                equals(round(pt), round(chain.back().m_pn));
-            count += !isShared && isClose({pt, pt}, box, 1.0);
+          bad += distanceBetween(line, otherLine) < (isSamePath ? 1.0 : 5.0);
+
+          if (doBoundsOverlap(part, otherPart)) {
+            const auto otherCurve = curvePoints(store, otherPart);
+            for (size_t k = 0; k + 1 < curve.size(); ++k) {
+              for (size_t m = 0; m + 1 < otherCurve.size(); ++m) {
+                bad += doCross({curve[k], curve[k + 1]},
+                               {otherCurve[m], otherCurve[m + 1]});
+              }
+            }
           }
         }
       }
     }
   }
-  return count;
+  return bad;
 }
 
 /// Number of segment pairs that cross, or touch other than at endpoints
 int badContacts(const std::vector<Segment> &segments) {
-  auto isInside = [](const Segment &s, const Point &p) {
+  auto isOn = [](const Segment &s, const Point &p) {
     return signed_area(s.p0(), s.pn(), p) == 0 &&
            (p.x - s.p0().x) * (p.x - s.pn().x) +
                    (p.y - s.p0().y) * (p.y - s.pn().y) <
@@ -196,14 +254,8 @@ int badContacts(const std::vector<Segment> &segments) {
     for (size_t j = i + 1; j < segments.size(); ++j) {
       const auto &s = segments[i];
       const auto &t = segments[j];
-      const bool cross = signed_area(s.p0(), s.pn(), t.p0()) *
-                                 signed_area(s.p0(), s.pn(), t.pn()) <
-                             0 &&
-                         signed_area(t.p0(), t.pn(), s.p0()) *
-                                 signed_area(t.p0(), t.pn(), s.pn()) <
-                             0;
-      if (cross || isInside(s, t.p0()) || isInside(s, t.pn()) ||
-          isInside(t, s.p0()) || isInside(t, s.pn())) {
+      if (doCross(s, t) || isOn(s, t.p0()) || isOn(s, t.pn()) ||
+          isOn(t, s.p0()) || isOn(t, s.pn())) {
         ++count;
       }
     }
@@ -338,34 +390,59 @@ TEST_CASE("[snapround][segments] straightened curves are far from the rest") {
   }
 }
 
+TEST_CASE("[snapround][segments] nothing gets between a curve and its line") {
+  const double radius = 10000;
+  const auto circle = test::circle(0, 0, radius);
+  for (const double offset : {-300, -100, -30, -10, 10, 30}) {
+    for (int degrees = 3; degrees < 360; degrees += 7) {
+      CAPTURE(offset);
+      CAPTURE(degrees);
+      const double angle = degrees * std::numbers::pi / 180;
+      const double x = (radius + offset) * std::cos(angle);
+      const double y = (radius + offset) * std::sin(angle);
+      const auto small =
+          test::polygon({{x, y}, {x + 3, y}, {x + 3, y + 3}, {x, y + 3}});
+      CHECK(badParts(intersected(circle, small)) == 0);
+      CHECK(badParts(intersected(small, circle)) == 0);
+    }
+  }
+}
+
 TEST_CASE("[snapround][segments] curves are only flattened where necessary") {
   auto countParts = [](const EdgeStore &store) {
-    int count = 0;
-    for (size_t i = 0; i < store.chain_count(); ++i) {
-      store.visit_parts(int(i), [&count](const Piece &) { ++count; });
+    size_t count = 0;
+    for (int i = 0; i < int(store.chain_count()); ++i) {
+      count += store.parts_of(i).size();
     }
     return count;
   };
   const auto circleA = test::circle(0, 0, 10000);
 
   SUBCASE("not at all if nothing is close") {
-    // Also not where the curves of a circle meet. Bounds of opposite quarters
-    // touch in the center, so one of each two is halved once: 4 + 2 per circle.
-    CHECK(countParts(intersected(circleA, test::circle(30000, 0, 10000))) ==
-          12);
-    CHECK(countParts(intersected(circleA, test::circle(0, 0, 9000))) < 100);
+    // Also not where the curves of a circle meet
+    CHECK(countParts(intersected(circleA, test::circle(30000, 0, 10000))) == 8);
+    CHECK(countParts(intersected(circleA, test::circle(0, 0, 9000))) < 40);
   }
   SUBCASE("only close to where a diagonal line crosses") {
     const auto line =
         test::polygon({{-9000, -20000}, {20000, 9000}, {20000, -20000}});
-    CHECK(countParts(intersected(circleA, line)) < 60);
+    CHECK(countParts(intersected(circleA, line)) < 20);
+  }
+  SUBCASE("only at both crossings of two circles") {
+    // One line at each for both, and what is before and after it
+    CHECK(countParts(intersected(circleA, test::circle(5000, 2000, 10000))) <
+          30);
+    CHECK(countParts(intersected(circleA, test::circle(10000, 10000, 10000))) <
+          20);
   }
   SUBCASE("everywhere if another path is almost the same") {
     // There may be slivers, which are found by comparing points
     const auto store = intersected(circleA, test::circle(0, 0, 10003));
-    for (size_t i = 0; i < store.chain_count(); ++i) {
-      store.visit_parts(int(i),
-                        [&](const Piece &part) { CHECK(store.is_line(part)); });
+    for (int i = 0; i < int(store.chain_count()); ++i) {
+      for (const auto &part : store.parts_of(i)) {
+        CHECK(part.m_first_piece == part.m_last_piece);
+        CHECK(store.is_line(store.pieces()[size_t(part.m_first_piece)]));
+      }
     }
   }
 }

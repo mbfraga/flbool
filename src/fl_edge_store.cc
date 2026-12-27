@@ -269,13 +269,27 @@ PathCookie EdgeStore::cookie_of(const Piece &piece) const {
   return cookie;
 }
 
+void EdgeStore::create_parts() {
+  m_parts.reserve(m_pieces.size());
+  m_part_ranges.reserve(m_chain_count);
+  for (int i = 0; i < int(m_chain_count); ++i) {
+    const auto begin = m_parts.size();
+    visit_pieces(i, [this](const Piece &piece, int index) {
+      m_parts.push_back({piece.m_p0, piece.m_pn, index, index});
+    });
+    m_part_ranges.push_back({begin, m_parts.size() - begin});
+  }
+}
+
 void EdgeStore::add_endpoints() {
   auto add = [this](Point pt) {
     SnapRoundPixels::addEndpoint(pt, 1.0, false, m_origs.m_pixels);
   };
-  for (size_t i = 0; i < m_chain_count; ++i) {
-    add(m_pieces[i].m_p0);
-    visit_parts(int(i), [&](const Piece &part) { add(part.m_pn); });
+  for (int i = 0; i < int(m_chain_count); ++i) {
+    add(m_pieces[size_t(i)].m_p0);
+    for (const auto &part : parts_of(i)) {
+      add(part.m_pn);
+    }
   }
 }
 

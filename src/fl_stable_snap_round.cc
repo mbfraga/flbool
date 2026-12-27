@@ -69,6 +69,96 @@ struct PieceBounds {
   Point m_max;
 };
 
+/// Line that replaces several connected ones, along with the area in between.
+/// They all go in the same direction, so the ends are also the bounds.
+class JoinedLine {
+ public:
+  explicit JoinedLine(std::span<const Point> points)
+      : m_p0(points.front()),
+        m_pn(points.back()),
+        m_min(std::min(m_p0.x, m_pn.x), std::min(m_p0.y, m_pn.y)),
+        m_max(std::max(m_p0.x, m_pn.x), std::max(m_p0.y, m_pn.y)),
+        m_normal(m_p0.y - m_pn.y, m_pn.x - m_p0.x) {
+    for (const auto &pt : points.subspan(1, points.size() - 2)) {
+      const double d = dot_product(m_normal, pt - m_p0);
+      m_low = std::min(m_low, d);
+      m_high = std::max(m_high, d);
+    }
+  }
+
+  /// Whether the bounds are within `gap` of those from `q0` to `qn`
+  [[nodiscard]] bool is_near_bounds(Point q0, Point qn, double gap) const {
+    return std::min(q0.x, qn.x) - m_max.x <= gap &&
+           m_min.x - std::max(q0.x, qn.x) <= gap &&
+           std::min(q0.y, qn.y) - m_max.y <= gap &&
+           m_min.y - std::max(q0.y, qn.y) <= gap;
+  }
+
+  /// Range of the parts of a chain that can be within `gap`, by index. The
+  /// chain goes in `direction`, and so do all of its parts.
+  [[nodiscard]] std::pair<size_t, size_t> find_near(std::span<const Part> parts,
+                                                    Point direction,
+                                                    double gap) const {
+    // Along the axis where fewer are likely to be near
+    const bool isX = std::abs(m_normal.y) >= std::abs(m_normal.x);
+    const auto axis = isX ? &Point::x : &Point::y;
+    const double sign = direction.*axis >= 0 ? 1.0 : -1.0;
+    const double from = (sign > 0 ? m_min.*axis : -(m_max.*axis)) - gap;
+    const double to = (sign > 0 ? m_max.*axis : -(m_min.*axis)) + gap;
+    const auto begin = std::partition_point(
+        parts.begin(), parts.end(),
+        [&](const Part &part) { return sign * (part.m_pn.*axis) < from; });
+    const auto end = std::partition_point(
+        begin, parts.end(),
+        [&](const Part &part) { return sign * (part.m_p0.*axis) <= to; });
+    return {size_t(begin - parts.begin()), size_t(end - parts.begin())};
+  }
+
+  /// Whether the area is further than `gap` from a line, as in
+  /// `PieceBounds::is_within`. Can miss that at the corners.
+  [[nodiscard]] bool is_apart(Point q0, Point qn, double gap) const {
+    if (!is_near_bounds(q0, qn, gap)) {
+      return true;
+    }
+
+    const double d0 = dot_product(m_normal, q0 - m_p0);
+    const double dn = dot_product(m_normal, qn - m_p0);
+    const double reach = gap * manhattan_length(m_normal);
+    if (std::min(d0, dn) - m_high > reach || m_low - std::max(d0, dn) > reach) {
+      return true;
+    }
+
+    // The same with the normal of the other line
+    const Point normal(q0.y - qn.y, qn.x - q0.x);
+    const double lengthSq = length_squared(m_normal);
+    if (lengthSq == 0.0) {
+      return false;
+    }
+    const double e0 = dot_product(normal, m_p0 - q0);
+    const double en = dot_product(normal, m_pn - q0);
+    const double scale = dot_product(normal, m_normal) / lengthSq;
+    const auto [low, high] = std::minmax({m_low * scale, m_high * scale});
+    const double otherReach = gap * manhattan_length(normal);
+    return std::min(e0, en) + low > otherReach ||
+           std::max(e0, en) + high < -otherReach;
+  }
+
+ private:
+  static double manhattan_length(Point pt) {
+    return std::abs(pt.x) + std::abs(pt.y);
+  }
+
+  Point m_p0;
+  Point m_pn;
+  Point m_min;
+  Point m_max;
+
+  // Distances to the line, times its length
+  Point m_normal;
+  double m_low = 0.0;
+  double m_high = 0.0;
+};
+
 /// Finds where chains cross, and splits them where they are close to each other
 class Intersector {
  public:
@@ -114,10 +204,25 @@ class Intersector {
   /// Splits all parts of a piece that are close to `pt`
   bool split_near(int index, Point pt);
 
+  /// Chain that is close to another one
+  struct Neighbor {
+    int m_chain;  ///< The one that this is a neighbor of
+    int m_other;
+    double m_gap;    ///< How far to stay away from it
+    int m_junction;  ///< Index of the junction between them, or -1
+  };
+
+  /// Halving leaves a trail of ever smaller pieces towards everything that is
+  /// close. Joins those that a single line can replace: nothing else may be
+  /// between it and the lines that it replaces, or within the gap around that.
+  void join_parts();
+  void join_parts_of(int chain, std::span<const Neighbor> neighbors);
+
   EdgeStore &m_store;
   double m_flatten_tolerance;
+  std::vector<Neighbor> m_neighbors;
   std::vector<Junction> m_junctions;
-  std::vector<Point> m_points;  ///< Only used by `separate`
+  std::vector<Point> m_points;  ///< Only reused to not allocate it again
   std::vector<Point> m_crossings;
 };
 
@@ -161,10 +266,15 @@ void Intersector::find_crossings(int a, int b) {
   }
   if (isSamePath) {
     if (const auto point = find_junction(chainA, chainB)) {
+      const int junction = int(m_junctions.size());
       m_junctions.push_back({a, b, *point});
+      m_neighbors.push_back({a, b, gap, junction});
+      m_neighbors.push_back({b, a, gap, junction});
       return;
     }
   }
+  m_neighbors.push_back({a, b, gap, -1});
+  m_neighbors.push_back({b, a, gap, -1});
   intersect(a, boundsA, b, boundsB, gap);
 }
 
@@ -230,7 +340,7 @@ bool Intersector::separate(const Junction &junction) {
                                  std::pair(junction.m_b, junction.m_a)}) {
     const PieceBounds bounds(piece(to));
     m_points.clear();
-    m_store.visit_parts(from, [&](const Piece &part) {
+    m_store.visit_pieces(from, [&](const Piece &part, int) {
       for (const auto &pt : {part.m_p0, part.m_pn}) {
         // Both chains have a vertex in the pixel of the junction
         if (bounds.is_within(pt, kMinGap) && !equals(round(pt), pixel)) {
@@ -243,6 +353,111 @@ bool Intersector::separate(const Junction &junction) {
     }
   }
   return isSplit;
+}
+
+void Intersector::join_parts_of(int chain,
+                                std::span<const Neighbor> neighbors) {
+  const auto parts = m_store.parts_of(chain);
+  m_points.assign(1, parts.front().m_p0);
+  for (const auto &part : parts) {
+    m_points.push_back(part.m_pn);
+  }
+
+  auto isApart = [&](const JoinedLine &line, const Neighbor &neighbor,
+                     const Part &other) {
+    if (neighbor.m_junction < 0) {
+      return line.is_apart(other.m_p0, other.m_pn, neighbor.m_gap);
+    }
+    // They can not cross, but no point may be close to the line. Both have one
+    // in the pixel of the junction.
+    const auto pixel = round(m_junctions[size_t(neighbor.m_junction)].m_point);
+    return (equals(round(other.m_p0), pixel) ||
+            line.is_apart(other.m_p0, other.m_p0, neighbor.m_gap)) &&
+           (equals(round(other.m_pn), pixel) ||
+            line.is_apart(other.m_pn, other.m_pn, neighbor.m_gap));
+  };
+
+  // What was in the way is most likely also in the way of the next one
+  size_t lastNeighbor = 0;
+  size_t lastPart = 0;
+  auto canJoin = [&](const JoinedLine &line) {
+    const auto lastParts = m_store.parts_of(neighbors[lastNeighbor].m_other);
+    if (!isApart(line, neighbors[lastNeighbor], lastParts[lastPart])) {
+      return false;
+    }
+    for (size_t i = 0; i < neighbors.size(); ++i) {
+      const auto &neighbor = neighbors[i];
+      const auto &whole = piece(neighbor.m_other);
+      if (!line.is_near_bounds(whole.m_p0, whole.m_pn, neighbor.m_gap)) {
+        continue;
+      }
+      const auto others = m_store.parts_of(neighbor.m_other);
+      const auto [begin, end] =
+          line.find_near(others, whole.m_pn - whole.m_p0, neighbor.m_gap);
+      for (size_t k = begin; k < end; ++k) {
+        if (!isApart(line, neighbor, others[k])) {
+          lastNeighbor = i;
+          lastPart = k;
+          return false;
+        }
+      }
+    }
+    return true;
+  };
+
+  // Single lines are already close to something. If that goes on for long, as
+  // with outlines that are almost equal, joining them always fails. So skip
+  // more of them after every failure.
+  constexpr size_t kMaxSkipped = 8;
+  auto isSingleLine = [&](const Part &part) {
+    return part.m_first_piece == part.m_last_piece &&
+           m_store.is_line(piece(part.m_first_piece));
+  };
+  size_t failures = 0;
+  size_t skip = 0;
+
+  // Every try goes over all points again, so do not join too many
+  constexpr size_t kMaxJoined = 64;
+  size_t count = 0;
+  for (size_t first = 0, last = 0; first < parts.size(); first = last + 1) {
+    last = first;
+    const bool areSingle = first + 1 < parts.size() &&
+                           isSingleLine(parts[first]) &&
+                           isSingleLine(parts[first + 1]);
+    if (areSingle && skip > 0) {
+      --skip;
+    } else {
+      while (last + 1 < parts.size() && last - first + 1 < kMaxJoined &&
+             canJoin(JoinedLine(
+                 std::span(m_points).subspan(first, last - first + 3)))) {
+        ++last;
+      }
+      failures = areSingle && last == first ? failures + 1 : 0;
+      skip = std::min(failures, kMaxSkipped);
+    }
+    // Neighbors have to see this from now on
+    parts[count++] = {m_points[first], m_points[last + 1],
+                      parts[first].m_first_piece, parts[last].m_last_piece};
+  }
+  m_store.truncate_parts(chain, count);
+}
+
+void Intersector::join_parts() {
+  std::erase_if(m_neighbors, [this](const Neighbor &neighbor) {
+    return m_store.parts_of(neighbor.m_chain).size() < 2;
+  });
+  std::sort(m_neighbors.begin(), m_neighbors.end(),
+            [](const Neighbor &a, const Neighbor &b) {
+              return a.m_chain != b.m_chain ? a.m_chain < b.m_chain
+                                            : a.m_other < b.m_other;
+            });
+  for (size_t first = 0, end = 0; first < m_neighbors.size(); first = end) {
+    const int chain = m_neighbors[first].m_chain;
+    while (end < m_neighbors.size() && m_neighbors[end].m_chain == chain) {
+      ++end;
+    }
+    join_parts_of(chain, std::span(m_neighbors).subspan(first, end - first));
+  }
 }
 
 void Intersector::run() {
@@ -313,6 +528,9 @@ void Intersector::run() {
       isSplit |= separate(junction);
     }
   }
+
+  m_store.create_parts();
+  join_parts();
 
   for (const auto &crossing : m_crossings) {
     const auto pt = round(crossing);
@@ -870,11 +1088,11 @@ StableSnapRound::create_sweep_event_queue(const EdgeStore &edgeStore,
   edges.reserve(edgeStore.pieces().size() + 2 * pixels.m_magnets.size());
 
   priv::SplitBuffers buffers;
-  for (size_t i = 0; i < edgeStore.chain_count(); ++i) {
-    edgeStore.visit_parts(int(i), [&](const Piece &part) {
+  for (int i = 0; i < int(edgeStore.chain_count()); ++i) {
+    for (const auto &part : edgeStore.parts_of(i)) {
       priv::process_segment({part.m_p0, part.m_pn}, edgeStore.cookie_of(part),
                             precision, index, buffers, edges);
-    });
+    }
   }
 
   return priv::sorted_queue(edges, precision);
