@@ -95,13 +95,36 @@ int main() {
 `boolean_op` returns `BooleanStatus::Ok` on success. If the sink is null, or a
 tolerance or coordinate is not valid, it returns which of them it was, without
 writing anything. The default tolerances are meant for units of about a
-pixel. For anything else, use `opts.with_pixel_tolerance(pixel_size)`.
+pixel. For anything else, see [Small shapes and other units](#small-shapes-and-other-units).
 
 `clip_lines` is a separate function for paths that are not areas, such as roads on a
 map. It keeps the parts of them that are inside or outside of a shape.
 
 `flbool/fl_queries.h` has functions for questions that do not need a new path as the
 answer, such as whether two shapes overlap.
+
+### Small shapes and other units
+
+The grid has the same size however large the shapes are, so the defaults are too coarse
+for shapes of only a few units. With random curved shapes about 3 units large, a tenth of
+the crossings were off, by up to 0.6 units. With `with_pixel_tolerance(1.0 / 64)`, none
+were.
+
+If a unit is not about a pixel, pass the size of a pixel in your units. To get the same
+relative precision at any size, make the tolerance follow the shapes instead:
+
+```cpp
+// `size` is the larger side of the bounds of all operands, and must not be 0.
+// Same relative precision as shapes of 200 units with the defaults
+opts = opts.with_pixel_tolerance(size / 200);
+```
+
+- Scaling the shapes up and the result back down is not needed, as it does the same.
+- A finer grid costs little for ordinary shapes, but more where outlines almost overlap.
+- Slivers are removed relative to the tolerance too, so a smaller one keeps thin strips
+  that would be removed otherwise.
+- Use one tolerance for a whole drawing if its results are combined again later.
+  Otherwise, each result is rounded to a different grid.
 
 ### From C
 
