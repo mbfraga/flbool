@@ -268,6 +268,10 @@ class EdgeStore {
     return piece.m_line_count > 0 && piece.m_end_line - piece.m_first_line == 1;
   }
 
+  /// How far a piece can be from the straight line between its ends, in pixels.
+  /// Not exact, but never too small.
+  double max_deviation(const Piece &piece) const;
+
   /// Calls `visit(piece, index)` for each piece within another one that was not
   /// split further, in order
   template <typename Visitor>

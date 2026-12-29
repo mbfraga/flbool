@@ -95,6 +95,53 @@ TEST_CASE("[edge_store] lines are stored as they are") {
   CHECK(!store.curve_at({2, 0}));
 }
 
+TEST_CASE("[edge_store] curves stay within the deviation of their pieces") {
+  TestPath curves;
+  curves.move_to(0, 0);
+  curves.cubic_to(30, 1, 40, 15, 45, 60);    // Both control points on one side
+  curves.cubic_to(80, 62, 50, 99, 90, 100);  // On different sides
+  curves.quad_to(90, 180, 200, 190);
+  curves.line_to(0, 300);
+  curves.close();
+  auto store = makeStore({curves, circle(50, 50, 30)});
+
+  auto check = [&](auto &&self, int index) -> void {
+    const auto piece = store.pieces()[size_t(index)];
+    const double deviation = store.max_deviation(piece);
+    CAPTURE(index);
+    CHECK((deviation == 0.0) == store.is_line(piece));
+
+    const auto cookie = store.cookie_of(piece);
+    const auto cubic =
+        store.curve_at(cookie)
+            ->m_curve
+            .split_between(cookie.m_time_range.t0, cookie.m_time_range.t1)
+            .to_cubic();
+    double furthest = 0;
+    for (int i = 0; i <= 32; ++i) {
+      furthest = std::max(furthest, std::sqrt(distance_squared_to_segment(
+                                        cubic.value_at(i / 32.0) * kPrecision,
+                                        piece.m_p0, piece.m_pn)));
+    }
+    // Quads are off by the simplify tolerance, and lines by the other one too
+    const double error = 1.2 * kSimplifyTolerance * kPrecision;
+    CHECK(furthest <=
+          deviation + error + (store.is_line(piece) ? kFlattenTolerance : 0));
+    // Not much larger either, or it would be of no use. The control point of a
+    // quad can be up to three times as far away as its curve.
+    CHECK(deviation <= 3 * (furthest + error));
+
+    if (store.split_piece(index, kFlattenTolerance)) {
+      const int halves = store.pieces()[size_t(index)].m_halves;
+      self(self, halves);
+      self(self, halves + 1);
+    }
+  };
+  for (int chain = 0; chain < int(store.chain_count()); ++chain) {
+    check(check, chain);
+  }
+}
+
 TEST_CASE("[edge_store] curves are chains, and flattened on demand") {
   auto store = makeStore({circle(50, 50, 30)});
   // It turns back at the ends of its four curves

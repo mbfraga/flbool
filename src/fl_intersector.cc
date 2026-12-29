@@ -49,16 +49,6 @@ struct PieceBounds {
     return m_min.x - pt.x <= gap && pt.x - m_max.x <= gap &&
            m_min.y - pt.y <= gap && pt.y - m_max.y <= gap;
   }
-  /// Whether the line that `line` is on passes by, and stays further away than
-  /// `gap`. Long diagonal lines have large bounds, but are not close to most of
-  /// what is inside of them.
-  [[nodiscard]] bool is_beside(const Piece &line, double gap) const {
-    const auto d = line.m_pn - line.m_p0;
-    const Point center = (m_min + m_max) * 0.5;
-    const Point half = (m_max - m_min) * 0.5 + gap;
-    return std::abs(cross_product(d, center - line.m_p0)) >
-           std::abs(d.x) * half.y + std::abs(d.y) * half.x;
-  }
   [[nodiscard]] double size() const {
     return std::max(m_max.x - m_min.x, m_max.y - m_min.y);
   }
@@ -182,6 +172,24 @@ class Intersector {
   [[nodiscard]] static std::optional<Point> find_junction(const Piece &a,
                                                           const Piece &b);
 
+  /// Whether two pieces can be within `gap` of each other. Long diagonal ones
+  /// have large bounds, but are not close to most of what is inside of them.
+  ///
+  /// Only looks along `b`, so that should not be the one that was just halved.
+  /// Also looking along `a` rarely finds more, and takes longer where outlines
+  /// are almost equal.
+  [[nodiscard]] bool are_close(const Piece &a,
+                               const PieceBounds &boundsA,
+                               const Piece &b,
+                               const PieceBounds &boundsB,
+                               double gap) const;
+
+  /// Whether `other` stays further than `gap` away from the straight line that
+  /// `piece` is on or next to, all of it on the same side
+  [[nodiscard]] bool is_beside(const Piece &piece,
+                               const Piece &other,
+                               double gap) const;
+
   /// Finds all crossings of two chains
   void find_crossings(int a, int b);
 
@@ -244,6 +252,31 @@ std::optional<Point> Intersector::find_junction(const Piece &a,
   return {};
 }
 
+bool Intersector::is_beside(const Piece &piece,
+                            const Piece &other,
+                            double gap) const {
+  // Distances are times the length of the line
+  const auto d = piece.m_pn - piece.m_p0;
+  const double from = cross_product(d, other.m_p0 - piece.m_p0);
+  const double to = cross_product(d, other.m_pn - piece.m_p0);
+  const double distance = std::min(std::abs(from), std::abs(to)) -
+                          gap * (std::abs(d.x) + std::abs(d.y));
+  if (distance <= 0 || (from > 0) != (to > 0)) {
+    return false;  // Most are, so do not look at the curves for them
+  }
+  const double deviation =
+      m_store.max_deviation(piece) + m_store.max_deviation(other);
+  return distance * distance > deviation * deviation * length_squared(d);
+}
+
+bool Intersector::are_close(const Piece &a,
+                            const PieceBounds &boundsA,
+                            const Piece &b,
+                            const PieceBounds &boundsB,
+                            double gap) const {
+  return boundsA.is_within(boundsB, gap) && !is_beside(b, a, gap);
+}
+
 void Intersector::find_crossings(int a, int b) {
   const auto &chainA = piece(a);
   const auto &chainB = piece(b);
@@ -257,9 +290,7 @@ void Intersector::find_crossings(int a, int b) {
   const double gap = isSamePath ? kMinGap : kMinGapBetweenPaths;
   const PieceBounds boundsA(chainA);
   const PieceBounds boundsB(chainB);
-  if (!boundsA.is_within(boundsB, gap) ||
-      (m_store.is_line(chainA) && boundsB.is_beside(chainA, gap)) ||
-      (m_store.is_line(chainB) && boundsA.is_beside(chainB, gap))) {
+  if (!are_close(chainA, boundsA, chainB, boundsB, gap)) {
     return;
   }
   if (isSamePath) {
@@ -298,11 +329,9 @@ void Intersector::intersect(int a,
   const int halves = piece(isASplit ? a : b).m_halves;
   const int other = isASplit ? b : a;
   const auto &otherBounds = isASplit ? boundsB : boundsA;
-  const bool isOtherLine = m_store.is_line(piece(other));
   for (const int half : {halves, halves + 1}) {
     const PieceBounds bounds(piece(half));
-    if (bounds.is_within(otherBounds, gap) &&
-        !(isOtherLine && bounds.is_beside(piece(other), gap))) {
+    if (are_close(piece(half), bounds, piece(other), otherBounds, gap)) {
       intersect(half, bounds, other, otherBounds, gap);
     }
   }

@@ -375,6 +375,46 @@ PathCookie EdgeStore::cookie_of(const Piece &piece) const {
   return cookie;
 }
 
+double EdgeStore::max_deviation(const Piece &piece) const {
+  if (is_line(piece)) {
+    return 0.0;
+  }
+  // Only for rounding errors, as ends are moved to the center of their pixel
+  constexpr double kMargin = 1e-6;
+
+  if (piece.m_end - piece.m_first == 1) {
+    if (const auto *quad =
+            m_lvl1[size_t(piece.m_first)].mSegment.as_monotonic_quad()) {
+      // Furthest in the middle. Parts of a quad only differ in their length.
+      const double part = piece.m_line_count == 0
+                              ? 1.0
+                              : double(piece.m_end_line - piece.m_first_line) /
+                                    piece.m_line_count;
+      const auto bend = quad->p0() - quad->p1() * 2.0 + quad->pn();
+      return 0.25 * part * part * std::sqrt(length_squared(bend)) + kMargin;
+    }
+  }
+
+  // Curves stay within their control points
+  const auto d = piece.m_pn - piece.m_p0;
+  double furthest = 0.0;  // Times the length of the line
+  auto add = [&](Point pt) {
+    furthest = std::max(furthest, std::abs(cross_product(d, pt - piece.m_p0)));
+  };
+  for (int i = piece.m_first; i < piece.m_end; ++i) {
+    const auto &segment = m_lvl1[size_t(i)].mSegment;
+    add(segment.pn());
+    if (const auto *quad = segment.as_monotonic_quad()) {
+      add(quad->p1());
+    } else if (const auto *cubic = segment.as_monotonic_cubic()) {
+      const auto &curve = m_origs.m_cubics[size_t(cubic->m_index)].m_curve;
+      add(curve.p1() * m_origs.m_precision);
+      add(curve.p2() * m_origs.m_precision);
+    }
+  }
+  return furthest / std::sqrt(length_squared(d)) + kMargin;
+}
+
 void EdgeStore::create_parts() {
   m_parts.reserve(m_pieces.size());
   m_part_ranges.reserve(chain_count());
