@@ -92,6 +92,7 @@ inline void sortAndPrune(PixelSet &set) {
   auto lastUniquePin = std::unique(set.m_pins.begin(), set.m_pins.end());
 
   std::vector<PointI> newPins;
+  newPins.reserve(set.m_pins.size());
   std::set_difference(set.m_pins.begin(), lastUniquePin, set.m_magnets.begin(),
                       set.m_magnets.end(), std::back_inserter(newPins),
                       priv::SimpleCompI{});

@@ -88,7 +88,7 @@ struct GraphBase {
 enum struct OpenFigures {
   Close,  ///< Only areas are operated on, so close them as well
   Keep,   ///< Only `close` leads back to the node where a figure starts. If it
-         ///< is there already, that is a line without length.
+          ///< is there already, that is a line without length.
 };
 
 /// Graph of a path, where every edge is a curve
@@ -124,6 +124,13 @@ struct RawCookieGraph : GraphBase {
   [[nodiscard]] const PathCookie &cookieById(EdgeId id) const {
     FL_ASSERT(mayHaveEdge(id));
     return mCookies[size_t(id)];
+  }
+
+  /// All figures are closed, so there are never more nodes than edges
+  void reserve(size_t edgeCount) {
+    mNodes.reserve(edgeCount);
+    mEdges.reserve(edgeCount);
+    mCookies.reserve(edgeCount);
   }
 
   EdgeId add_edge(NodeId from, NodeId to, const PathCookie &cookie) {

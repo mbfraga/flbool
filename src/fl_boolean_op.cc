@@ -221,6 +221,7 @@ EdgeStore create_edge_store(const RawGraph &a,
                             const BooleanOptions &opts) {
   PathStoreContainer container;
   std::vector<SubSegRef> lvl1_segments;
+  lvl1_segments.reserve(a.mEdges.size() + b.mEdges.size());
   Level1StoreBuilder lvl1(1.0 / opts.m_snap_round_tolerance, container,
                           lvl1_segments);
 
@@ -250,11 +251,13 @@ CookieGraph sweep(const std::vector<StableSnapRound::SweepEvent> &queue,
   std::vector<LeftEvent> leftEvents(queue.size() / 2 + 1);
   SweepStatus status;
   RawCookieGraph graph;
+  graph.reserve(queue.size() / 2);
 
   // Events are sorted by point and on the snap rounding grid, so events at the
   // same point are consecutive. Points are numbered in that order, and only get
   // a node when they are used.
   std::vector<NodeId> pointNodes;
+  pointNodes.reserve(queue.size());
   Point currentPoint;
 
   auto nodeAt = [&pointNodes, &graph](int pointIndex, const Point &pt) {

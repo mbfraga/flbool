@@ -303,6 +303,15 @@ EdgeStore::EdgeStore(PathStoreContainer &&origs, std::vector<SubSegRef> &&lvl1)
   auto part = parts.begin();
   auto indexOf = [&](auto it) { return int(it - parts.begin()); };
   m_chains.reserve(m_lvl1.size());
+
+  // Halving a few curves should not have to move all of them
+  constexpr size_t kMinSpace = 64;
+  m_pieces.reserve(2 * m_lvl1.size() + kMinSpace);
+  if (!m_origs.m_cubics.empty()) {
+    m_lvl1.reserve(2 * m_lvl1.size() + kMinSpace);
+    m_origs.m_cubics.reserve(2 * m_origs.m_cubics.size() + kMinSpace);
+  }
+
   for (size_t first = 0, end = 0; first < m_lvl1.size(); first = end) {
     while (part != parts.end() &&
            (part->m_next_twin == indexOf(part) || part->m_end <= first)) {
@@ -333,15 +342,6 @@ EdgeStore::EdgeStore(PathStoreContainer &&origs, std::vector<SubSegRef> &&lvl1)
                                                  const CurvePart &twin) {
       m_chains.back().m_paths |= 1U << unsigned(twin.m_cookie.m_path_id);
     });
-  }
-
-  // Halving a few curves should not have to move all of them. Both start with
-  // as many as fit exactly.
-  constexpr size_t kMinSpace = 64;
-  m_pieces.reserve(2 * m_pieces.size() + kMinSpace);
-  if (!m_origs.m_cubics.empty()) {
-    m_lvl1.reserve(2 * m_lvl1.size() + kMinSpace);
-    m_origs.m_cubics.reserve(2 * m_origs.m_cubics.size() + kMinSpace);
   }
 }
 

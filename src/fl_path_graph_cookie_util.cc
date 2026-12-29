@@ -551,7 +551,10 @@ RawGraph stitchAll(const RawCookieGraph &g,
                    const EdgeStore &edgeStore,
                    double pixelSize) {
   RawGraph result;
+  result.mNodes.reserve(g.mNodes.size());
+  result.mEdges.reserve(g.mEdges.size());
   std::vector<StitchedEdge> edges;
+  edges.reserve(g.mEdges.size());
   std::vector<NodeId> nodeMap(g.mNodes.size(), -1);
   auto mapNode = [&](NodeId id) {
     auto &newId = nodeMap[size_t(id)];

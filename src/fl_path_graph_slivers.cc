@@ -146,7 +146,9 @@ Sides findSides(const CookieGraph &g) {
 }
 
 std::vector<Point> pointsOf(const CookieGraph &g, const Side &side) {
-  std::vector<Point> points{g.rawGraph().nodeById(side.mFrom).pt()};
+  std::vector<Point> points;
+  points.reserve(side.mEdges.size() + 1);
+  points.push_back(g.rawGraph().nodeById(side.mFrom).pt());
   for (const EdgeId id : side.mEdges) {
     const NodeId to = g.rawGraph().edgeById(id).mTo;
     points.push_back(g.rawGraph().nodeById(to).pt());
