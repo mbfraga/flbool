@@ -79,8 +79,8 @@ These could be a first, small pull request, if upstream wants them separately.
 
 - [ ] Port the conformance cases to `UNIT` tests.
 - [ ] Compare with flbool on random inputs. `Math::lerp` rounds differently, so results
-      will not have the same bits. To find real mistakes, first compare with
-      `std::lerp` in the port, and switch after that.
+      will not have the same bits. To find real mistakes, first compare with our
+      `lerp` in the port, and switch after that.
 - [ ] Check if any comparison for sorting can tie. `bl::quick_sort` and `std::sort` may
       order equal elements differently, and then the results differ too.
 - [ ] Build with `BLEND2D_NO_STDCXX`, and check that no C++ runtime symbols were added.

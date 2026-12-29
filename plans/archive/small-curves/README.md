@@ -339,12 +339,30 @@ One existing test had to change. `[stitching] joining does not move the outline`
 piece with 16 lines, and pieces are longer now. It takes 64, and still allows the same
 distance. The furthest point is 0.005 away then, and 0.05 are allowed.
 
+## Simpler `lerp`
+
+Points use `a + t * (b - a)` instead of `std::lerp`, and return `b` at `t = 1`. Without
+that, 9.6% of random pairs miss `b` by a rounding error, and the end of a curve could round
+to another pixel than the start of the next one. That was never seen, but the check costs
+next to nothing.
+
+| Benchmarks | Change in CPU cycles |
+|------------|---------------------:|
+| `base/cubics`    |  -7 to -11% |
+| `base/quads`     |  -4 to -8%  |
+| `circles`        | -10 to -13% |
+| `glyphs`         |  -6 to -18% |
+| `shared/divided` | -34%        |
+| `base/polygon`   |  +1 to -4%  |
+
+14 of the 41 benchmark results have other bits. In 181000 random operations, 6000 of them
+with `--enlarge 10`, none is wrong or an error, and the same 12 are messy as before. Not
+measured in WebAssembly.
+
 ## What did not work
 
 - **Adding pixels in order**, **a smaller distance between paths** and **taking turns with
   halving** do not make `almost_equal/circles` faster.
-- **A line instead of `std::lerp`** (`a + t * (b - a)`) saves 4 to 18%, but changes the last
-  bits of results. Not done.
 - **Halving chains near the middle in time**, instead of by the number of parts. Since step 4
   the parts can be of very different sizes, and `cubics/10` has 162 edges instead of 139. But
   it has 166 with this, so that is not the reason. `base/cubics/few` takes 2 to 4% less time,
@@ -363,9 +381,7 @@ number of lines is not what takes long anymore.
 - [x] Find equal curves before they are flattened.
 - [x] Enlarged cases in the conformance runner, with tolerances that are not scaled. That is
       `--enlarge`, and `ctest` runs some with 10 times the size.
-
-One small idea was not done, and moved to
-[later](../../later/README.md#small-ideas-for-curves).
+- [x] The simpler `lerp`, see [above](#simpler-lerp).
 
 ## Won't do
 

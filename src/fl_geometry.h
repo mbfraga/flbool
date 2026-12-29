@@ -213,8 +213,16 @@ inline constexpr double kPixelReach = 0.5 + 1e-6;
 }
 
 /// Performs lerp on each dimension between points
+///
+/// Much faster than `std::lerp`, which also handles infinity and overflows. The
+/// result is exactly `p1` at 0 and `p2` at 1.
 [[nodiscard]] inline Point lerp(const Point &p1, const Point &p2, double t) {
-  return Point(std::lerp(p1.x, p2.x, t), std::lerp(p1.y, p2.y, t));
+  // The line below can miss `p2` by a rounding error. The end of a curve could
+  // then round to another pixel than the start of the next one.
+  if (t == 1.0) {
+    return p2;
+  }
+  return Point(p1.x + t * (p2.x - p1.x), p1.y + t * (p2.y - p1.y));
 }
 
 [[nodiscard]] inline double cross_product(Point p1, Point p2) {

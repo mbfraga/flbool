@@ -79,10 +79,3 @@ by one, slivers are removed after every step, and the previous result counts as 
 - [ ] Only with a real use for many paths. Slivers between three or more paths have to be
       solved first. Using it only for unions and intersections avoids that, but keeps both
       ways in the code.
-
-## Small ideas for curves
-
-What is left of [small curves](../archive/small-curves/README.md).
-
-- [ ] Decide on the simpler `lerp`, `a + t * (b - a)`. It saves 4 to 18%, but changes the
-      last bits of results.

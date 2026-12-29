@@ -19,7 +19,7 @@ What is left to do, and why. Every plan has its own directory here, with a
 ## Later
 
 - [Later](later/README.md): nesting of holes, dividing shapes, where outlines cross, a path
-  type, one sweep for many paths, and small ideas for curves. Not anytime soon
+  type, and one sweep for many paths. Not anytime soon
 
 ## External
 
