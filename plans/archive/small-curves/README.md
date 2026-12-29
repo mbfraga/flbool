@@ -3,7 +3,7 @@
 Why a few curves take much longer than a few lines, and what was done about it.
 Measured at `b3109ac`, before any of it.
 
-**Done**, except for a few ideas, see [the end](#what-is-left).
+**Done**, except for one idea, see [the end](#what-is-left).
 
 ## Summary
 
@@ -327,9 +327,9 @@ Compared with `b3109ac`, with `--variants`:
 | `--random 5000`, 3 seeds | 461700 | 23 messy | the same 23 |
 | 1000 times as large with the same tolerances, `--random 1800`, 2 seeds | 111900 | 89 messy | the same 89 |
 
-None is wrong, open or an error in either. The second one is not in the repository: the
-runner scales tolerances along with a case, so it never flattens finely. That is also why
-it missed the open figures.
+None is wrong, open or an error in either. The second one was not in the repository then:
+the runner scaled tolerances along with a case, so it never flattened finely. That is also
+why it missed the open figures. Now it has `--enlarge` for this.
 
 Ten of the 34 benchmark results have other bits. In an earlier version of the draft, 61800
 results were compared: 17 had different segments, always as many as before, where curves
@@ -361,8 +361,10 @@ number of lines is not what takes long anymore.
 - [x] Do not approximate a whole cubic with quads, only the parts that are flattened.
 - [x] Fewer edges per crossing.
 - [x] Find equal curves before they are flattened.
+- [x] Enlarged cases in the conformance runner, with tolerances that are not scaled. That is
+      `--enlarge`, and `ctest` runs some with 10 times the size.
 
-Two small ideas were not done, and moved to
+One small idea was not done, and moved to
 [later](../../later/README.md#small-ideas-for-curves).
 
 ## Won't do

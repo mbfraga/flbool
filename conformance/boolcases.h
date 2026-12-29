@@ -75,6 +75,13 @@ std::string to_string(const Case &c);
 /// swapped operands, one operand reversed, rotated, scaled and offset.
 std::vector<Case> with_variants(const Case &c);
 
+/// The case with larger paths, but the same tolerance. So curves are flattened
+/// into more lines, unlike in the scaled version of `with_variants`.
+///
+/// Has no stated areas. They would be the same as those of the case, but they
+/// are too imprecise for this tolerance, as circles are approximated.
+Case enlarged(const Case &c, int factor);
+
 // random.cc
 
 /// The same for the same arguments, on every platform

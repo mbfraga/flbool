@@ -212,6 +212,7 @@ struct Options {
   std::string write_file;
   std::string check_file;
   int random_count = 0;
+  int enlarge = 1;
   uint64_t seed = 1;
   bool variants = false;
   bool strict = false;
@@ -226,6 +227,7 @@ constexpr std::string_view kUsage =
   --random COUNT   Also run COUNT random cases. No case files are needed then
   --seed N         Get other random cases, 1 by default
   --variants       Also run swapped, reversed, rotated, scaled, offset versions
+  --enlarge N      Make all paths N times as large, with the same tolerances
   --strict         Also fail because of stray edges in otherwise right results
   --svg DIR        Draw every failure to DIR
   --html FILE      Draw every result to a page, failures first
@@ -262,6 +264,8 @@ Options parse_options(int argc, char **argv) {
       out.random_count = parse_integer<int>(value(), 1);
     } else if (arg == "--seed") {
       out.seed = parse_integer<uint64_t>(value(), 0);
+    } else if (arg == "--enlarge") {
+      out.enlarge = parse_integer<int>(value(), 1);
     } else if (arg == "--variants") {
       out.variants = true;
     } else if (arg == "--strict") {
@@ -307,11 +311,15 @@ std::vector<Case> load_cases(const Options &options) {
 
   std::vector<Case> out;
   std::map<std::string, std::string> names;
-  auto add = [&](const Case &c) {
-    if (const auto [it, added] = names.emplace(c.name, c.file); !added) {
+  auto add = [&](const Case &original) {
+    if (const auto [it, added] = names.emplace(original.name, original.file);
+        !added) {
       throw std::runtime_error(std::format("case {} is in both {} and {}",
-                                           c.name, it->second, c.file));
+                                           original.name, it->second,
+                                           original.file));
     }
+    const Case c =
+        options.enlarge > 1 ? enlarged(original, options.enlarge) : original;
     const auto all = options.variants ? with_variants(c) : std::vector{c};
     std::ranges::copy_if(all, std::back_inserter(out), [&](const Case &v) {
       return v.name.find(options.filter) != std::string::npos;

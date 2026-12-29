@@ -347,4 +347,14 @@ std::vector<Case> with_variants(const Case &c) {
   return out;
 }
 
+Case enlarged(const Case &c, int factor) {
+  Case out = c;
+  out.name += std::format("@{}x", factor);
+  auto fn = [factor](Pt p) { return Pt{p.x * factor, p.y * factor}; };
+  out.a = transformed(out.a, fn);
+  out.b = transformed(out.b, fn);
+  out.areas.clear();
+  return out;
+}
+
 }  // namespace boolcases

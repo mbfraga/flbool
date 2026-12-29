@@ -89,6 +89,22 @@ that are almost equal. They have no expected area, but are checked like any othe
 build/conformance/conformance/flbool_cases --random 20000 --seed 2
 ```
 
+## Larger paths
+
+The `scale` variant scales the tolerance along with the paths, so curves are flattened
+into as many lines as before. `--enlarge N` only makes the paths larger, for files and
+random cases, which finds problems that need many lines:
+
+```
+build/conformance/conformance/flbool_cases --enlarge 10 --random 300 --seed 3
+```
+
+Checking takes much longer that way, so use few cases with more than 10. Stated areas
+are left out, as they are not precise enough. More cases can be messy than usual, since
+details that were within the tolerance are larger too.
+
+## Failures
+
 To turn a failure into a case, print it with the same options, `--export`, and
 `--filter` with its name. Then remove points and digits while it still fails.
 

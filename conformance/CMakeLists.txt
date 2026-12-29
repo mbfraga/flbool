@@ -21,6 +21,12 @@ add_test(NAME cases_flbool COMMAND flbool_cases --variants ${CASES_DIR})
 add_test(NAME cases_cut_pieces
          COMMAND flbool_cases --variants --strict ${CASES_DIR}/cut_pieces.cases)
 add_test(NAME cases_random COMMAND flbool_cases --random 900)
+# Curves are flattened into more lines if only the paths are larger. With this
+# seed, the random ones had open figures before `b3109ac`.
+add_test(NAME cases_enlarged COMMAND flbool_cases --enlarge 10 ${CASES_DIR})
+add_test(NAME cases_random_enlarged
+         COMMAND flbool_cases --enlarge 10 --random 500 --seed 2
+                 --filter grid-curves)
 
 # Fails if a case fails, but the page is written either way
 set(REPORT_FILE ${PROJECT_BINARY_DIR}/report.html)

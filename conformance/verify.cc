@@ -75,8 +75,11 @@ std::vector<Segment> flatten(const Path &path, double max_error) {
       const double second =
           cubic ? 6 * std::max(bend(from, c.c0, c.c1), bend(c.c0, c.c1, c.p))
                 : 2 * bend(from, c.c0, c.p);
-      const int steps = int(std::clamp(
-          std::ceil(std::sqrt(second / (8 * max_error))), 1.0, 2000.0));
+      const double wanted = std::sqrt(second / (8 * max_error));
+      // Many lines are slow to check, so very large curves have fewer. The
+      // error is at most 10 times as large then, a fifth of the tolerance.
+      const double limit = std::max(2000.0, wanted / std::sqrt(10.0));
+      const int steps = int(std::ceil(std::clamp(wanted, 1.0, limit)));
       for (int i = 1; i < steps; ++i) {
         const double t = double(i) / steps;
         const double m = 1 - t;

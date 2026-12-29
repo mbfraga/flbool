@@ -84,7 +84,5 @@ by one, slivers are removed after every step, and the previous result counts as 
 
 What is left of [small curves](../archive/small-curves/README.md).
 
-- [ ] Add enlarged cases to the conformance runner, with tolerances that are not scaled.
-      The runner scales them along with a case, so it never flattens finely.
 - [ ] Decide on the simpler `lerp`, `a + t * (b - a)`. It saves 4 to 18%, but changes the
       last bits of results.
