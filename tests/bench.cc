@@ -324,6 +324,14 @@ std::vector<Case> all_cases() {
   cases.push_back({"circles/equal_reversed",
                    {circle(0, 0, 300), reversed(circle(0, 0, 300))}});
 
+  // The bounds of long diagonal lines cover many curves that they are not close
+  // to
+  cases.push_back(
+      {"circles/cut_diagonally",
+       {circle_grid(5),
+        polygon({{-200, -210}, {300, 290}, {300, 300}, {-200, -200}})},
+       BooleanOperator::AWithoutB});
+
   // Curves that are a part of another one, or have a part of it in common
   const auto wavy = wavy_circle(Kind::Cubics, 100, 0, 0);
   cases.push_back({"shared/divided", {wavy, divided(wavy, 0.37)}});
