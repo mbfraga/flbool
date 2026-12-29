@@ -450,8 +450,8 @@ static void process_segment(const Segment &urSeg,
 /// integers and radix sorted. What is left to compare are the few events at the
 /// same point.
 ///
-/// Events are large and there are two per edge, so they are only created once
-/// their order is known.
+/// Events are large and there are two per edge, so large queues only create
+/// them once their order is known.
 static std::vector<StableSnapRound::SweepEvent> sorted_queue(
     const std::vector<StableSnapRound::CookiedEdge> &edges,
     double precision) {
@@ -494,10 +494,21 @@ static std::vector<StableSnapRound::SweepEvent> sorted_queue(
   const bool fits = max.x - min.x <= kMaxRange && max.y - min.y <= kMaxRange;
 
   if (eventCount < kMinRadixSize || !fits) {
+    std::vector<SweepEvent> events;
+    events.reserve(eventCount);
     for (size_t i = 0; i < eventCount; ++i) {
-      result.push_back(createEvent(i));
+      events.push_back(createEvent(i));
     }
-    std::sort(result.begin(), result.end(), SweepEvent::QueueCompare{});
+
+    // Sort indices, as moving events is slow in WebAssembly
+    std::vector<size_t> order(eventCount);
+    std::iota(order.begin(), order.end(), size_t(0));
+    std::sort(order.begin(), order.end(), [&events](size_t lhs, size_t rhs) {
+      return SweepEvent::QueueCompare{}(events[lhs], events[rhs]);
+    });
+    for (const size_t i : order) {
+      result.push_back(events[i]);
+    }
     return result;
   }
 
