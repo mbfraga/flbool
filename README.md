@@ -38,6 +38,12 @@ A smaller grid is more precise, but still not exact. If you need exact results, 
 for geometric proofs, or CAD where every thin gap matters, use a library with exact
 arithmetic, such as CGAL.
 
+## On LLMs
+
+The original code pre-dates usable LLMs. But in the last stretch I have used LLMs heavily
+to help me with tests, optimization and documentation. All core code was checked line by
+line.
+
 ## Example
 
 flbool has no path type of its own. Implement `IPathSource` to pass your paths,
