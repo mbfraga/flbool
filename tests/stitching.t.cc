@@ -3,7 +3,8 @@
 //
 // Author: Martin B. Fraga
 
-/// Checks how well pieces of the result are joined, see `plans/stitching.md`.
+/// Checks how well pieces of the result are joined, see
+/// `plans/archive/stitching.md`.
 /// Whether the result is the right region is up to `boolean_op_winding.t.cc`.
 
 #include "fl_vertex_index.h"

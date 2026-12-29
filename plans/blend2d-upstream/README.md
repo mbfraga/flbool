@@ -5,8 +5,11 @@ operation on `BLPath`. Compared with v0.21.3 (`58ca946`). Nothing has been porte
 
 flbool stays its own library. The port is an adapted copy in a branch of Blend2D, and
 nothing here changes this repository. Improvements that flbool should have anyway are
-in [simpler data](../archive/simpler-data/README.md) and [performance](../performance/README.md).
-Do those first, or they have to be done twice.
+in [simpler data](../archive/simpler-data/README.md) and
+[performance](../archive/performance/README.md), which are both done.
+
+The tables are from `4a46c5e`. Look at the code again before starting, as it has changed
+since: curves are only flattened on demand, and equal ones are shared.
 
 ## Summary
 

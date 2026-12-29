@@ -4,6 +4,12 @@ Here I am tracking manual validation
 Last validation commit: 0aafdf6b9175768e75bc8bc208f5d89f50138556
 
 - [X] CMakeLists.txt
+- [X] include/flbool/fl_base_types.h
+- [X] include/flbool/fl_boolean_op.h
+- [X] include/flbool/fl_export.h
+- [X] include/flbool/fl_path_source.h
+- [X] include/flbool/fl_queries.h
+- [X] include/flbool/flbool.h
 - [X] fl_assert.h
 - [X] fl_geometry.h
 - [X] fl_bezier.cc

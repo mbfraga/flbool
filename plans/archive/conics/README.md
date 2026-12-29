@@ -4,14 +4,56 @@ Circles made of cubics are not exact, so a circle that is rotated is only almost
 As conics they would be equal, and equal curves are fast since they are
 [shared](../small-curves/README.md#sharing-equal-curves).
 
+**Not planned**, and kept for context. See [why](#why-it-is-not-planned). The rest is the
+plan as it was before that, except for corrections that are marked.
+
 Written after `c31eb2c`, with shared curves. Nothing of it is implemented. Numbers are
 measured unless they are marked as an assumption.
+
+## Why it is not planned
+
+- **The gain is narrow.** It is mostly for the same circle at two different rotations.
+  Circles that start at the same angle already take 3.8 µs, and small shifts would not get
+  faster.
+- **The cost is not.** About 20 files, the C API and its ABI, both bindings, and a new way to
+  compare curves for stitching, which is unsolved.
+- **No caller is known** that needs it. Exact conics in results would be a better reason than
+  speed, if somebody asks for them.
+- **Comparing shapes first**, step 1, was tried as well and is not merged. It helps less than
+  expected.
+
+### Step 1, measured
+
+Union of a circle with itself, rotated by every whole degree from 1° to 89°, at `2d2c29d`:
+
+| Radius | Median before | Median after | Angles that take less than 30 µs |
+|-------:|--------------:|-------------:|---------------------------------:|
+| 2   |  44 µs |  20 µs | 89 of 89 |
+| 3   |  60 µs |  20 µs | 89 of 89 |
+| 5   |  91 µs |  21 µs | 57 of 89 |
+| 10  | 135 µs | 125 µs | 33 of 89 |
+| 18  | 180 µs | 171 µs | 23 of 89 |
+| 30  | 206 µs | 194 µs | 15 of 89 |
+| 100 | 274 µs | 275 µs |  2 of 89 |
+| 300 | 387 µs | 392 µs |  0 of 89 |
+
+- 1°, 30° and 45°, which are used below, are not typical. For small circles, the limit is
+  probably `kMaxVertexDistance`. A larger one was not tried here, as it can move curves that
+  are only close to each other.
+- **No map of times is necessary** if shapes are only compared for curves of the second path.
+  Of equal edges, the sweep uses the first one, so nothing reads the times of the others.
+  Only `clip_lines` needs those of the first path.
+- Comparing 16 places in both directions also finds curves that go back over themselves.
+- That was 47 new lines and 22 removed. All benchmarks had the same bits, but most of those
+  with circles took 1 to 2% longer. 1500 random rotated circles and ellipses were right, and
+  the conformance runs had the same outcome with 8 seeds. The test that curves are the same
+  up to half a pixel would have to change, as it moves a control point and not the shape.
 
 ## Summary
 
 - **Compare the shape of cubics first**, instead of their control points. It is a small
-  change, helps callers with cubics, and already covers rotated circles up to a radius of
-  about 18 with the default grid, at any angle.
+  change, and helps callers with cubics. Corrected: it only covers rotated circles at any
+  angle up to a radius of about 3 with the default grid, not 18.
 - Conics are worth it for larger circles, for exact results, and for callers that have
   conics already, like Skia. Not for small shifts, which stay as slow as they are.
 - If so, support **conics**, not only circular arcs. They cost about the same inside, and
@@ -54,9 +96,9 @@ though, as the same point is at another time.
 
 ### What the notes say
 
-[Background](../../docs/background.md#result) says that there is not much benefit in arcs
+[Background](../../../docs/background.md#result) says that there is not much benefit in arcs
 once shapes are clipped, and the header tells callers to convert them.
-[Source tracking](../archive/source-tracking/README.md#arcs) can restore them.
+[Source tracking](../source-tracking/README.md#arcs) can restore them.
 
 - That still holds for the outline of a result. An error of 0.03% is not visible, and
   callers can restore arcs.

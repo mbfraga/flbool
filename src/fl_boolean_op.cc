@@ -445,7 +445,7 @@ BooleanStatus prepare_last_step(const std::vector<const IPathSource *> &paths,
 
   // Paths are combined one by one on purpose, also for unions. Faster ways
   // leave more pieces where outlines almost overlap, see "Many paths" in
-  // plans/performance/README.md.
+  // plans/archive/performance/README.md.
 
   int count = 0;
   for (size_t i = 0; i < paths.size(); ++i) {

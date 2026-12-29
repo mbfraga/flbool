@@ -1,8 +1,10 @@
 # Performance
 
-Where the time goes, measured at `3a7a9c6`, and what to do about it. Steps 1 to 5
-are done, see [the results](#results). The measurements and weak points below are
-from before that.
+**Done.** Steps 1 to 5 are done, see [the results](#results), and step 6 was decided
+against. Curves got much faster after this, see [small curves](../small-curves/README.md).
+
+Where the time goes, measured at `3a7a9c6`, and what to do about it. The measurements and
+weak points below are from before the steps.
 
 ## Summary
 
@@ -140,7 +142,7 @@ help. Steps 2, 3 and 5 must not change any result. If step 4 or 6 does, look at 
       of it. Expected to help the comb most, up to 34% is spent there.
 - [x] Flatten and simplify into a vector that is reused.
 - [x] Flat time ranges in the edge store. Already done in `71f4dff`, see
-      [the edge store plan](../archive/edge-store/README.md).
+      [the edge store plan](../edge-store/README.md).
 
 ### 4. Pixel lookups
 
@@ -191,7 +193,7 @@ paths does a lot of work twice. There are four ways around that:
 |-----|---------|
 | Merge all other paths into one operand | **Wrong results.** With a non-zero winding, figures in opposite directions cancel out |
 | Resolve every path, merge them, and resolve that | Slivers are only removed between two paths. Outlines that almost overlap leave gaps and many short pieces |
-| One sweep over all paths, each with its own winding | The same problem with slivers, see [the prototype](../later/README.md#one-sweep). Also a larger change |
+| One sweep over all paths, each with its own winding | The same problem with slivers, see [the prototype](../../later/README.md#one-sweep). Also a larger change |
 | Combine them in pairs, then the results in pairs | Only for unions. Points are rounded in another order, so results change, and slightly more gaps are left |
 
 Merging can only work for unions. The other operators depend on which path is which:
@@ -287,7 +289,7 @@ The older cases differ by about as much as noise.
   lines more, and is up to 4% slower with few active segments. Reconsider it if
   inputs with hundreds of active segments turn out to be common.
 - **Asserts off**: 1% on average, about the same as noise. Still planned for
-  [the release](../archive/release/README.md), but not for speed.
+  [the release](../release/README.md), but not for speed.
 - **`-march=native`**: 4%, and not possible for a library that others distribute.
 - **Link time optimization**: 5% slower on average.
 - **Threads**: not before the steps above. Most cases take less than 20 ms, and

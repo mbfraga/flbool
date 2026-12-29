@@ -1,7 +1,9 @@
 # Small curves
 
 Why a few curves take much longer than a few lines, and what was done about it.
-Measured at `b3109ac`, before any of it. What is left is [at the end](#what-is-left).
+Measured at `b3109ac`, before any of it.
+
+**Done**, except for a few ideas, see [the end](#what-is-left).
 
 ## Summary
 
@@ -88,7 +90,7 @@ for circles and polygons.
 6. **Equal curves are shared**, also if only a part of them is equal, see
    [below](#sharing-equal-curves).
 
-"Not planned" in [the list of plans](../README.md#not-planned) warns that a point on the true
+"Not planned" in [the list of plans](../../README.md#not-planned) warns that a point on the true
 curve can miss the pixels of the flattened lines. That does not happen here:
 
 - Near a crossing, the lines are the same as before, and the crossing is still found
@@ -315,20 +317,21 @@ number of lines is not what takes long anymore.
 
 - [x] Do not approximate a whole cubic with quads, only the parts that are flattened.
 - [x] Fewer edges per crossing.
-- [ ] Circles that are only shifted a little are still slower than with Skia. Their outlines
-      are within the width of a sliver for longer, and all of that is flattened.
 - [x] Find equal curves before they are flattened.
-- [ ] Also share curves that have the same shape, but other control points. Then the same
-      point is at another time, so half a pixel is not enough: for a circle of radius 100
-      that is rotated by 1°, the curves are up to 0.2 pixels apart, but the control points
-      22. Tried in a copy, by comparing 17 points with the closest ones of the other curve:
-      227 → 14 µs for that one, and 78 → 14 µs with radius 10. Comparing takes longer, 6.2
-      instead of 3.6 µs for equal circles, so only do it if the control points differ.
-      Times of twins need more than a linear map then, which matters for `clip_lines`.
-- [ ] Curves that are more than half a pixel apart do not benefit at all. Those are small
-      shifts, like the one above, and large circles that are rotated by anything but
-      multiples of 90°. See [conics](../conics/README.md) for those.
-- [ ] Add enlarged cases to the conformance runner, with tolerances that are not scaled.
-- [ ] Sort indices in the queue instead of whole events. Expected to help WebAssembly most,
-      where copying them is slow. Not measured.
-- [ ] Decide on the simpler `lerp`.
+
+Three small ideas were not done, and moved to
+[later](../../later/README.md#small-ideas-for-curves).
+
+## Won't do
+
+- **Make circles that are only shifted a little as fast as with Skia.** Their outlines are
+  within the width of a sliver for longer, and all of that is flattened. Since pieces are
+  joined, the smallest shift [above](#joining-pieces) takes 40 instead of 33 µs, and most
+  larger ones are faster than with Skia. More would need another algorithm.
+- **Share curves that have the same shape, but other control points.** Tried, and at most
+  angles it only helps rotated circles with a radius of up to about 5. Most benchmarks with
+  circles took 1 to 2% longer. See [the measurements](../conics/README.md#step-1-measured).
+- **Share curves that are more than half a pixel apart.** Those are small shifts, like the
+  ones above, and large circles that are rotated by anything but multiples of 90°. Vertices
+  would have to move, which changes results. [Conics](../conics/README.md) would only help
+  with the rotated ones, and are probably not worth it either.

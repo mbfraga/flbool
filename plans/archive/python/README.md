@@ -18,6 +18,5 @@ A package on top of the [C API](../c-api/README.md), in `bindings/python`.
 
 ## Not done
 
-- [ ] Publish it. Wheels for Linux need to be built in a manylinux container, and
-      `auditwheel` to check them.
-- [ ] Try it on Windows and macOS.
+Publishing it, and trying it on Windows and macOS. See
+[publishing](../../publishing/README.md#3-python).

@@ -3,7 +3,7 @@
 Questions about paths that do not need a new path as the answer. Each step is separate,
 and small except for the last.
 
-Steps 1 to 3 are done, in `fl_queries.h`. Step 4 is left, until there is a real use for it.
+**Done**, in `fl_queries.h`, except for step 4, which waits for a real use.
 
 ## Steps
 
@@ -34,7 +34,7 @@ One function answers most questions, depending on the operator:
 Of a path as it is drawn, without resolving it. Both are exact for quads and cubics.
 
 - [x] Signed area. The area of a self-overlapping path is that of `boolean_op` with only
-      that path, see [single path](../archive/single-path/README.md).
+      that path, see [single path](../single-path/README.md).
 - [x] Bounds, from `Curve::bounds`. Control points are not part of them.
 
 ### 3. Point in path
@@ -48,8 +48,4 @@ something that keeps it would be faster.
 
 ### 4. Where do outlines cross?
 
-- [ ] First find out what is needed: only points, or also the curves and times? The
-      magnets of the snap rounding are not the answer as they are. They include crossings
-      within a path, are rounded, and are found on flattened curves.
-- [ ] Only do this with a real use for it. Precise times need a step that refines them on
-      the original curves.
+Not done, and moved to [later](../../later/README.md#where-outlines-cross).

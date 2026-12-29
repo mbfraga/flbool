@@ -31,6 +31,16 @@ The same is possible now with three operations: `AWithoutB`, `Intersection` and
 steps before that, which take most of the time. With more than two paths, the number of
 combinations grows quickly, so it would be only for two.
 
+## Where outlines cross
+
+What is left of [queries](../archive/queries/README.md).
+
+- [ ] First find out what is needed: only points, or also the curves and times? The
+      magnets of the snap rounding are not the answer as they are. They include crossings
+      within a path, are rounded, and are found on flattened curves.
+- [ ] Only do this with a real use for it. Precise times need a step that refines them on
+      the original curves.
+
 ## Path type and SVG
 
 A simple path that implements `IPathSource` and `IPathSink`, and maybe reads and writes
@@ -41,7 +51,7 @@ may turn out to be enough.
 ## One sweep
 
 Sweep over all paths at once, instead of combining them one by one. This is another way to
-do step 6 of [performance](../performance/README.md#6-many-paths), which stays deferred.
+do step 6 of [performance](../archive/performance/README.md#6-many-paths), which stays deferred.
 
 It is not the same as merging the other paths into one operand. That gives wrong results:
 with a non-zero winding, figures in opposite directions cancel out. Here, every path keeps
@@ -69,3 +79,14 @@ by one, slivers are removed after every step, and the previous result counts as 
 - [ ] Only with a real use for many paths. Slivers between three or more paths have to be
       solved first. Using it only for unions and intersections avoids that, but keeps both
       ways in the code.
+
+## Small ideas for curves
+
+What is left of [small curves](../archive/small-curves/README.md).
+
+- [ ] Add enlarged cases to the conformance runner, with tolerances that are not scaled.
+      The runner scales them along with a case, so it never flattens finely.
+- [ ] Sort indices in the queue instead of whole events. Expected to help WebAssembly most,
+      where copying them is slow. Not measured.
+- [ ] Decide on the simpler `lerp`, `a + t * (b - a)`. It saves 4 to 18%, but changes the
+      last bits of results.
