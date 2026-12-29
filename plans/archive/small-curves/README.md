@@ -362,7 +362,7 @@ number of lines is not what takes long anymore.
 - [x] Fewer edges per crossing.
 - [x] Find equal curves before they are flattened.
 
-Three small ideas were not done, and moved to
+Two small ideas were not done, and moved to
 [later](../../later/README.md#small-ideas-for-curves).
 
 ## Won't do

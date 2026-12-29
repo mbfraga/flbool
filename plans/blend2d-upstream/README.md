@@ -8,8 +8,8 @@ nothing here changes this repository. Improvements that flbool should have anywa
 in [simpler data](../archive/simpler-data/README.md) and
 [performance](../archive/performance/README.md), which are both done.
 
-The tables are from `4a46c5e`. Look at the code again before starting, as it has changed
-since: curves are only flattened on demand, and equal ones are shared.
+The side of flbool was last checked at `ccf4867`, that of Blend2D only at the version above.
+Look at both again before starting.
 
 ## Summary
 
@@ -17,17 +17,19 @@ since: curves are only flattened on demand, and equal ones are shared.
 - The containers are the work. Blend2D has no general growable array, does not link to
   the C++ standard library by default if built as a shared library, and reports
   running out of memory.
-- `src/` compiles with `-fno-exceptions -fno-rtti`. With `-O2` and asserts off, what is
-  left of the C++ runtime is `new`, `delete`, `std::__throw_length_error`,
-  `__cxa_atexit` and `__cxa_guard_*`: vectors, and static local variables.
+- `src/` compiles with `-fno-exceptions -fno-rtti`, except for the C API, which is not
+  ported. With `-O2` and asserts off, what is left of the C++ runtime is `new`, `delete`,
+  a few `std::__throw_*` and `std::__detail::_Prime_rehash_policy`: vectors, and one hash
+  map.
 
 ## Steps
 
 ### 1. Before writing code
 
 - [ ] Ask in [their chat](https://app.element.io/#/room/#blend2d:matrix.org), where
-      `CONTRIBUTING.md` sends feature suggestions. Is it wanted at all, at about 4000
-      lines? Which API? Should slivers be removed by default? Say that AI was used, see
+      `CONTRIBUTING.md` sends feature suggestions. Is it wanted at all, at almost 7000
+      lines, without the C API, queries and line clipping? Which API? Should slivers be
+      removed by default? Say that AI was used, see
       [background](../../docs/background.md#use-of-ai). Stop here if the answer is no.
 - [ ] License: Blend2D is Zlib, flbool is LGPLv3. Offer the ported code under Zlib,
       which only its author can do. `fl_bezier.*` is partly from redgeometry (MIT). Use
@@ -89,14 +91,14 @@ These could be a first, small pull request, if upstream wants them separately.
 
 | flbool | Blend2D | Notes |
 |--------|---------|-------|
-| `std::vector` that grows | `ArenaVector`, new | `BLArray` only takes structs up to 32 bytes. `SubSegRef` has 96, `SweepEvent` 88 |
+| `std::vector` that grows | `ArenaVector`, new | `BLArray` only takes structs up to 32 bytes. `SubSegRef` has 88, `SweepEvent` 80 |
 | `std::vector` of known size | One allocation in the arena | |
 | `std::vector<bool>` | `ArenaBitArray` | |
+| `std::unordered_multimap` | A sorted array, or `ArenaHashMap` | Only `m_first_parts`, which finds equal curves |
 | `std::span` | `bl::Span` | Has no `subspan` or `first` |
-| `std::variant` | Type and points | `CurveCtrl`, `Curve`, `LineOrMonoQuad` |
+| `std::variant` | Type and points | `CurveCtrl`, `Curve`, `LineOrMonoCurve` |
 | `std::optional`, `std::pair` | `bool` and out parameters, or structs | |
 | `std::sort`, `std::lower_bound` | `bl::quick_sort`, `bl::lower_bound` | The comparison for sorting returns an `int` |
-| Static local variables | None | They need the runtime, and Blend2D builds with `-fno-threadsafe-statics` |
 | `IPathSource`, `IPathSink` | `BLPathView`, `PathAppender` | |
 
 Do not use `ArenaTree` for `SweepStatus`. It can not sum windings, and `remove` relies on
@@ -115,9 +117,8 @@ Blend2D only has `lower_bound`, `insertion_sort` and `quick_sort`, in
 | `std::set_difference`, `std::unique` | One loop that merges the sorted pins and magnets, and skips duplicates |
 | `std::partial_sum`, `std::exclusive_scan`, `std::iota` | Loops |
 | `std::reverse` | A small helper that swaps from both ends |
-| `std::rotate` | Three calls of that helper |
-| `std::equal_range` | `bl::lower_bound`, then continue while the key is equal |
-| `std::upper_bound` | `bl::lower_bound` with another predicate |
+| `std::upper_bound`, `std::partition_point` | `bl::lower_bound` with another predicate |
+| `std::find_if`, `std::erase_if` | Loops |
 
 ## Geometry
 

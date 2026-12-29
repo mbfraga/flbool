@@ -1,7 +1,16 @@
 
 Here I am tracking manual validation
 
-Last validation commit: 0aafdf6b9175768e75bc8bc208f5d89f50138556
+Last validation commit: bc2fddd8e3cfebb66749db75d4752bda9d26f7d6
+
+Every file below was checked by `bc2fddd`. These changed after it, up to `ccf4867`:
+
+- `a513131`, curves that pass by each other: `fl_edge_store.cc`, `fl_edge_store.h`,
+  `fl_intersector.cc`
+- `d000724`, reserving space: `fl_boolean_op.cc`, `fl_edge_store.cc`,
+  `fl_path_graph_cookie_util.cc`, `fl_path_graph_slivers.cc`, `fl_path_graph_storage.h`,
+  `fl_snap_round_pixels.h`
+- `2ad42ba`, sorting small queues: `fl_stable_snap_round.cc`
 
 - [X] CMakeLists.txt
 - [X] include/flbool/fl_base_types.h

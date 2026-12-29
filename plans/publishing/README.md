@@ -17,8 +17,8 @@ done, see [release](../archive/release/README.md).
 
 ### 1. For all of them
 
-- [ ] Finish the [manual validation](../manual_validation/README.md), or decide that a 0.1
-      does not need it.
+- [ ] Finish the [manual validation](../manual_validation/README.md) of what changed since
+      `bc2fddd`, or decide that a 0.1 does not need it.
 - [ ] Check that the name `flbool` is free on PyPI, npm and crates.io.
 - [ ] Decide on versions. Python reads its version from `CMakeLists.txt`, but
       `package.json` has a copy. Either all packages share one version, or a fix of one of
