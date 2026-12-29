@@ -127,6 +127,72 @@ TEST_CASE("[clip_lines] lines on the outline are inside") {
         "M50,0 L50,100 ");
 }
 
+TEST_CASE("[clip_lines] curves on the outline are inside") {
+  const TestPath::Cmd cubic{'C', {100, -150}, {250, -120}, {300, 40}};
+  const TestPath::Cmd quad{'Q', {180, -260}, {}, {300, 40}};
+  for (const auto &curve : {cubic, quad}) {
+    CAPTURE(curve.type);
+    auto linesOf = [&](double t0, double t1) {
+      return openSlice(curve, t0, t1);
+    };
+    auto areaOf = [&](double t0, double t1, double y) {
+      return slice(curve, t0, t1, {150, y});
+    };
+
+    for (const double y : {200.0, -400.0}) {  // On either side
+      CAPTURE(y);
+      // Whole, also if both or only one of them is divided
+      const auto line = linesOf(0, 1);
+      for (const auto &area : {areaOf(0, 1, y), reversed(areaOf(0, 1, y)),
+                               divided(areaOf(0, 1, y), 0.37)}) {
+        for (const auto &lines :
+             {line, linesOf(1, 0), divided(line, 0.37), divided(line, 0.6)}) {
+          const auto in = inside(lines, area);
+          CHECK(str(in) == str(lines));
+          CHECK(outside(lines, area).cmds.empty());
+        }
+      }
+
+      // The rest is not on the outline, and outside of the area
+      const auto area = areaOf(0.3, 0.7, y);
+      const auto in = inside(line, area);
+      const auto out = outside(line, area);
+      CHECK(in.cmds.size() == 2);
+      CHECK(out.cmds.size() == 4);
+      CHECK(length(in) ==
+            doctest::Approx(length(linesOf(0.3, 0.7))).epsilon(1e-4));
+      CHECK(length(out) ==
+            doctest::Approx(length(linesOf(0, 0.3)) + length(linesOf(0.7, 1)))
+                .epsilon(1e-4));
+      // Goes on inside of the area where it leaves the outline, or not at all
+      CHECK(str(inside(linesOf(0.4, 0.6), area)) == str(linesOf(0.4, 0.6)));
+    }
+  }
+}
+
+TEST_CASE("[clip_lines] curves on the outline that are drawn again") {
+  // Every copy is inside, however it is drawn and where the area is
+  const auto area = circle(0, 0, 100);
+  auto lines = area;
+  double expected = length(area);
+  for (const auto &copy : {area, reversed(area), divided(area, 0.37),
+                           reversed(divided(area, 0.8))}) {
+    copy.stream_to(lines);
+    expected += length(area);
+    CHECK(length(inside(lines, area)) == doctest::Approx(expected));
+    CHECK(outside(lines, area).cmds.empty());
+
+    // With the area around it
+    auto hole = rect(-200, -200, 400, 400);
+    reversed(area).stream_to(hole);
+    CHECK(length(inside(lines, hole)) == doctest::Approx(expected));
+    CHECK(outside(lines, hole).cmds.empty());
+  }
+
+  // Each copy stays where it was drawn
+  CHECK(str(inside(lines, area)) == str(lines));
+}
+
 TEST_CASE("[clip_lines] a line that crosses itself or others stays whole") {
   const auto area = rect(0, 0, 200, 200);
   const auto cross =

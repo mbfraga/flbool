@@ -152,6 +152,19 @@ bool RawGraph::is_within(double limit) const {
   return true;
 }
 
+Curve curve_of(const RawGraph &graph, EdgeId id) {
+  const auto &details = graph.edgeDataById(id).mCtrl.m_details;
+  const auto p0 = graph.nodeById(graph.edgeById(id).mFrom).pt();
+  const auto pn = graph.nodeById(graph.edgeById(id).mTo).pt();
+  if (const auto *quad = std::get_if<Bezier2::Cmds>(&details)) {
+    return Curve::make_quad(p0, *quad, pn);
+  }
+  if (const auto *cubic = std::get_if<Bezier3::Cmds>(&details)) {
+    return Curve::make_cubic(p0, cubic->m_p0, cubic->m_p1, pn);
+  }
+  return Curve::make_line(p0, pn);
+}
+
 AdjacencyLists::AdjacencyLists(const GraphBase &graph)
     : mIncoming(graph, &Edge::mTo), mOutgoing(graph, &Edge::mFrom) {}
 

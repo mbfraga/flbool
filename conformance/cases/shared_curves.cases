@@ -1,0 +1,187 @@
+# Curves that are equal, or have a part in common. The areas follow from those of
+# each shape: in every case that has them, one shape is inside of the other, or on
+# the other side of the curve.
+
+case equal-cubic
+a M0 0 C40 -60 100 -50 120 20 L60 80 Z
+b M0 0 C40 -60 100 -50 120 20 L60 80 Z
+area union 8400
+area intersection 8400
+area xor 0
+area a-b 0
+area b-a 0
+
+case equal-cubic-reversed
+a M0 0 C40 -60 100 -50 120 20 L60 80 Z
+b M60 80 L120 20 C100 -50 40 -60 0 0 Z
+area union 8400
+area intersection 8400
+area xor 0
+area a-b 0
+area b-a 0
+
+case equal-cubic-divided
+about The same curve, but divided at t = 0.37
+a M0 0 C40 -60 100 -50 120 20 L60 80 Z
+b M0 0 C14.8 -22.2 32.338 -34.817 49.57482 -38.35753 C78.924 -44.386 107.4 -24.1 120 20 L60 80 Z
+area union 8400
+area intersection 8400
+area xor 0
+area a-b 0
+area b-a 0
+
+case equal-cubic-both-divided
+about At t = 0.6 and t = 0.37
+a M0 0 C24 -36 55.2 -46.8 80.64 -34.56 C97.6 -26.4 112 -8 120 20 L60 80 Z
+b M60 80 L120 20 C107.4 -24.1 78.924 -44.386 49.57482 -38.35753 C32.338 -34.817 14.8 -22.2 0 0 Z
+area union 8400
+area intersection 8400
+area xor 0
+area a-b 0
+area b-a 0
+
+case equal-cubic-other-side
+a M0 0 C40 -60 100 -50 120 20 L60 80 Z
+b M0 0 C40 -60 100 -50 120 20 L80 -250 Z
+area union 20000
+area intersection 0
+area xor 20000
+area a-b 8400
+area b-a 11600
+
+case overlapping-cubics
+about From t = 0 to 0.7, and from 0.3 to 1
+a M0 0 C28 -42 65.8 -49.7 92.82 -26.53 L60 80 Z
+b M39.78 -35.37 C72.4 -48.6 106 -29 120 20 L60 80 Z
+
+case overlapping-cubics-other-side
+about As above, on opposite sides of the curve
+a M0 0 C28 -42 65.8 -49.7 92.82 -26.53 L60 80 Z
+b M39.78 -35.37 C72.4 -48.6 106 -29 120 20 L80 -250 Z
+area union 14231
+area intersection 0
+area xor 14231
+area a-b 6048.0840
+area b-a 8182.9160
+
+case contained-cubic
+about From t = 0.3 to 0.7
+a M0 0 C40 -60 100 -50 120 20 L60 80 Z
+b M39.78 -35.37 C58.42 -42.93 77.38 -39.77 92.82 -26.53 L60 80 Z
+area union 8400
+area intersection 3255.1680
+area xor 5144.8320
+area a-b 5144.8320
+area b-a 0
+
+case contained-cubic-other-side
+about As above, on opposite sides of the curve
+a M0 0 C40 -60 100 -50 120 20 L60 80 Z
+b M80 -250 L92.82 -26.53 C77.38 -39.77 58.42 -42.93 39.78 -35.37 Z
+area union 13984.8320
+area intersection 0
+area xor 13984.8320
+area a-b 8400
+area b-a 5584.8320
+
+case cubic-other-neighbor
+about Both start with the same curve. Where it ends for b, another one goes on in the same direction
+a M0 0 C40 -60 100 -50 120 20 L60 80 Z
+b M0 0 C20 -30 45 -42.5 67.5 -38.75 Q90 -35 130 30 L60 80 Z
+
+case cubics-other-neighbors
+about The same with a neighbor on each side
+a M0 0 C20 -30 45 -42.5 67.5 -38.75 Q90 -35 130 -30 L60 80 Z
+b M0 0 C20 -30 45 -42.5 67.5 -38.75 Q90 -35 130 30 L60 80 Z
+
+case equal-quad
+a M0 0 Q70 -120 120 20 L60 80 Z
+b M0 0 Q70 -120 120 20 L60 80 Z
+area union 9466.6667
+area intersection 9466.6667
+area xor 0
+area a-b 0
+area b-a 0
+
+case equal-quad-reversed
+a M0 0 Q70 -120 120 20 L60 80 Z
+b M60 80 L120 20 Q70 -120 0 0 Z
+area union 9466.6667
+area intersection 9466.6667
+area xor 0
+area a-b 0
+area b-a 0
+
+case equal-quad-divided
+about The same curve, but divided at t = 0.37
+a M0 0 Q70 -120 120 20 L60 80 Z
+b M0 0 Q25.9 -44.4 49.062 -53.206 Q88.5 -68.2 120 20 L60 80 Z
+area union 9466.6667
+area intersection 9466.6667
+area xor 0
+area a-b 0
+area b-a 0
+
+case equal-quad-both-divided
+about At t = 0.6 and t = 0.37
+a M0 0 Q42 -72 76.8 -50.4 Q100 -36 120 20 L60 80 Z
+b M60 80 L120 20 Q88.5 -68.2 49.062 -53.206 Q25.9 -44.4 0 0 Z
+area union 9466.6667
+area intersection 9466.6667
+area xor 0
+area a-b 0
+area b-a 0
+
+case equal-quad-other-side
+a M0 0 Q70 -120 120 20 L60 80 Z
+b M0 0 Q70 -120 120 20 L80 -250 Z
+area union 20000
+area intersection 0
+area xor 20000
+area a-b 9466.6667
+area b-a 10533.3333
+
+case overlapping-quads
+about From t = 0 to 0.7, and from 0.3 to 1
+a M0 0 Q49 -84 88.2 -40.6 L60 80 Z
+b M40.2 -48.6 Q85 -78 120 20 L60 80 Z
+
+case overlapping-quads-other-side
+about As above, on opposite sides of the curve
+a M0 0 Q49 -84 88.2 -40.6 L60 80 Z
+b M40.2 -48.6 Q85 -78 120 20 L80 -250 Z
+area union 14147
+area intersection 0
+area xor 14147
+area a-b 6552.4667
+area b-a 7594.5333
+
+case contained-quad
+about From t = 0.3 to 0.7
+a M0 0 Q70 -120 120 20 L60 80 Z
+b M40.2 -48.6 Q65.8 -65.4 88.2 -40.6 L60 80 Z
+area union 9466.6667
+area intersection 3344.2667
+area xor 6122.4000
+area a-b 6122.4000
+area b-a 0
+
+case contained-quad-other-side
+about As above, on opposite sides of the curve
+a M0 0 Q70 -120 120 20 L60 80 Z
+b M80 -250 L88.2 -40.6 Q65.8 -65.4 40.2 -48.6 Z
+area union 14122.4000
+area intersection 0
+area xor 14122.4000
+area a-b 9466.6667
+area b-a 4655.7333
+
+case quad-other-neighbor
+about Both start with the same curve. Where it ends for b, another one goes on in the same direction
+a M0 0 Q70 -120 120 20 L60 80 Z
+b M0 0 Q35 -60 65 -55 Q95 -50 130 30 L60 80 Z
+
+case quads-other-neighbors
+about The same with a neighbor on each side
+a M0 0 Q35 -60 65 -55 Q95 -50 130 -30 L60 80 Z
+b M0 0 Q35 -60 65 -55 Q95 -50 130 30 L60 80 Z

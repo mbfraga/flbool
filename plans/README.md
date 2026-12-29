@@ -17,6 +17,8 @@ What is left to do, and why. Every plan has its own directory here, with a
 - [Small curves](small-curves/README.md): only flatten curves where something is close.
   Done, except for a few ideas
 - [Performance](performance/README.md): where the time goes, and what to do about it
+- [Conics](conics/README.md): exact circles and ellipses, so that rotated ones are equal.
+  Comparing the shape of cubics comes first
 
 ## Later
 
@@ -36,8 +38,6 @@ What is left to do, and why. Every plan has its own directory here, with a
   lines, so a point on the true curve may miss their pixels. Curves are only flattened
   where something is close, see [small curves](small-curves/README.md), so there is less to
   gain than before. Only worth it if the sweep itself works on curves.
-- **Arcs.** Little benefit once shapes are clipped. Sources can convert them to
-  cubics, and could restore them with [source tracking](archive/source-tracking/README.md#arcs).
 - **Transforms.** A source can transform its points while it writes them, which is exact
   for lines, quads and cubics.
 - **Offsets, strokes, Minkowski sums and triangulation.** Other problems than boolean

@@ -91,11 +91,14 @@ struct SweepEvent {
       }
 
       // Same point, sort by angle. Equal segments are on the same line, and are
-      // sorted by the source of the curve.
+      // sorted by path, which `sweep_lines` relies on, and then by the order of
+      // the curves. Keys alone do not sort by path, see `CurvePart`.
       const int side =
           side_of(lhs.m_segment.m_p0, lhs.m_segment.m_p1, rhs.m_segment.m_p1);
       if (side == 0) {
-        return lhs.m_key < rhs.m_key;
+        const int lhsPath = lhs.m_cookie.m_path_id;
+        const int rhsPath = rhs.m_cookie.m_path_id;
+        return lhsPath != rhsPath ? lhsPath < rhsPath : lhs.m_key < rhs.m_key;
       }
       return lhs.m_left ? side > 0 : side < 0;
     }

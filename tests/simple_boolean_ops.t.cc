@@ -20,25 +20,6 @@ using namespace flbool::test;
 
 namespace {
 
-/// The same outline in the other direction. Only for a single closed figure.
-TestPath reversed(const TestPath &path) {
-  const auto &cmds = path.cmds;
-  const size_t last = cmds.size() - 2;  // Before the Z
-  TestPath out;
-  out.move_to(cmds[last].p.x, cmds[last].p.y);
-  for (size_t i = last; i > 0; --i) {
-    const auto &c = cmds[i];
-    const auto to = cmds[i - 1].p;
-    if (c.type == 'C') {
-      out.cubic_to(c.c1.x, c.c1.y, c.c0.x, c.c0.y, to.x, to.y);
-    } else {
-      out.line_to(to.x, to.y);
-    }
-  }
-  out.close();
-  return out;
-}
-
 TestPath unite(const TestPath &a, const TestPath &b) {
   TestPath result;
   REQUIRE(boolean_op({&a, &b}, BooleanOptions{}.with_pixel_tolerance(1.0),

@@ -6,7 +6,9 @@
 #include "fl_vertex_index.h"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
+#include <utility>
 
 #include "fl_curve_follower.h"
 #include "fl_math.h"
@@ -70,18 +72,27 @@ VertexIndex::VertexIndex(std::initializer_list<const RawGraph *> graphs) {
   std::sort(mVertices.begin(), mVertices.end(), lexicographically_less);
 }
 
-void VertexIndex::find_on(const Bezier3 &curve,
-                          double maxDistance,
-                          std::vector<Split> &result) const {
+std::pair<bool, bool> VertexIndex::find_on(const Bezier3 &curve,
+                                           double maxDistance,
+                                           double maxEndDistance,
+                                           std::vector<Split> &result) const {
   result.clear();
-  const auto box = controlBox(curve, maxDistance);
+  const auto box = controlBox(curve, maxEndDistance);
+  // Including their own ones
+  int startCount = 0;
+  int endCount = 0;
 
   auto it = std::lower_bound(
       mVertices.begin(), mVertices.end(), box.left(),
       [](const Point &vertex, double x) { return vertex.x < x; });
   for (; it != mVertices.end() && it->x <= box.right(); ++it) {
     const Point vertex = *it;
-    if (!box.contains(vertex) || isSamePlace(vertex, curve.p0(), maxDistance) ||
+    if (!box.contains(vertex)) {
+      continue;
+    }
+    startCount += isSamePlace(vertex, curve.p0(), maxEndDistance);
+    endCount += isSamePlace(vertex, curve.pn(), maxEndDistance);
+    if (isSamePlace(vertex, curve.p0(), maxDistance) ||
         isSamePlace(vertex, curve.pn(), maxDistance)) {
       continue;
     }
@@ -109,6 +120,80 @@ void VertexIndex::find_on(const Bezier3 &curve,
                             maxDistance));
       });
   result.erase(last, result.end());
+  return {startCount > 1, endCount > 1};
+}
+
+CurveSplits::CurveSplits(const RawGraph &a,
+                         const RawGraph &b,
+                         double pixelSize) {
+  const VertexIndex vertices({&a, &b});
+  const std::array graphs{&a, &b};
+  std::vector<VertexIndex::Split> found;
+  for (size_t path = 0; path < kPathCount; ++path) {
+    const auto &graph = *graphs[path];
+    auto &entries = mEntries[path];
+    entries.reserve(graph.mEdges.size());
+    for (EdgeId id = 0; graph.mayHaveEdge(id); ++id) {
+      const size_t begin = mSplits.size();
+      std::pair<bool, bool> isShared;
+      if (!graph.edgeDataById(id).is_line()) {
+        isShared = vertices.find_on(curve_of(graph, id).to_cubic(),
+                                    kMaxVertexDistance * pixelSize,
+                                    kMaxTwinDistance * pixelSize, found);
+        mSplits.insert(mSplits.end(), found.begin(), found.end());
+      }
+      entries.push_back(
+          {begin, mSplits.size(), isShared.first, isShared.second});
+    }
+  }
+  if (mSplits.empty()) {
+    return;
+  }
+
+  // Vertices on a curve are shared with the parts that it is split into
+  std::vector<Point> onCurves;
+  onCurves.reserve(mSplits.size());
+  for (const auto &split : mSplits) {
+    onCurves.push_back(split.mVertex);
+  }
+  std::ranges::sort(onCurves, lexicographically_less);
+  for (size_t path = 0; path < kPathCount; ++path) {
+    const auto &graph = *graphs[path];
+    auto isOnCurve = [&](NodeId id) {
+      return std::ranges::binary_search(onCurves, graph.nodeById(id).pt(),
+                                        lexicographically_less);
+    };
+    for (EdgeId id = 0; graph.mayHaveEdge(id); ++id) {
+      auto &entry = mEntries[path][size_t(id)];
+      if (entry.has_splits() || graph.edgeDataById(id).is_line()) {
+        continue;
+      }
+      const auto &edge = graph.edgeById(id);
+      entry.mIsStartShared = entry.mIsStartShared || isOnCurve(edge.mFrom);
+      // Both are necessary
+      entry.mIsEndShared =
+          entry.mIsEndShared || (entry.mIsStartShared && isOnCurve(edge.mTo));
+    }
+  }
+}
+
+std::span<const VertexIndex::Split> CurveSplits::splits_of(int pathId,
+                                                           int edgeId) const {
+  const auto &entries = mEntries[size_t(pathId)];
+  if (entries.empty()) {
+    return {};
+  }
+  const auto &entry = entries[size_t(edgeId)];
+  return std::span(mSplits).subspan(entry.mBegin, entry.mEnd - entry.mBegin);
+}
+
+bool CurveSplits::may_have_twin(int pathId, int edgeId) const {
+  const auto &entries = mEntries[size_t(pathId)];
+  if (entries.empty()) {
+    return false;
+  }
+  const auto &entry = entries[size_t(edgeId)];
+  return entry.has_splits() || (entry.mIsStartShared && entry.mIsEndShared);
 }
 
 }  // namespace flbool

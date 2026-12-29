@@ -10,8 +10,10 @@ Measured at `b3109ac`, before any of it. What is left is [at the end](#what-is-l
 - Half to all of the lines came from quads that touch nothing but the next quad of the
   same curve.
 - Curves are now only flattened where something is close. Benchmarks with curves take 21 to
-  90% less time, most of them more than 55%. Equal and almost equal curves gain nothing.
-- Outlines that are equal or almost equal are up to 15% slower. See
+  90% less time, most of them more than 55%.
+- Equal curves are only flattened once, which takes 84 to 98% less time. See
+  [below](#sharing-equal-curves).
+- Outlines that are almost equal gain nothing, or are up to 15% slower. See
   [below](#what-is-slower).
 - WebAssembly is slower because of the generated code, not memory or settings. No flag
   helps.
@@ -82,6 +84,9 @@ for circles and polygons.
 
 5. **Pieces are joined again** where a single line can replace them, see
    [below](#joining-pieces).
+
+6. **Equal curves are shared**, also if only a part of them is equal, see
+   [below](#sharing-equal-curves).
 
 "Not planned" in [the list of plans](../README.md#not-planned) warns that a point on the true
 curve can miss the pixels of the flattened lines. That does not happen here:
@@ -205,6 +210,61 @@ faster there than anywhere else:
 The conformance runs below have the same outcome as before. Three benchmarks have other bits:
 `circles/shifted`, `circles/shifted_little` and `glyphs/union_shifted`.
 
+### Sharing equal curves
+
+Equal curves are close everywhere, so they were flattened completely, and only the sweep
+found out that all lines are the same. Now they are compared before:
+
+- Curves are already split at the vertices of both paths that are on them. So a stretch that
+  two curves have in common is a part of its own in both, with the same ends.
+- Two parts are *twins* if their control points are up to half a pixel apart, in either
+  direction, and their ends round to the same pixels. Only the first one is flattened. The
+  others get a copy of its edges, with their own path, curve, direction and times.
+- Only curves that can have a twin are compared: both ends have to be close to another
+  vertex, or on another curve, or the curve itself is split. Few are, and the search for
+  vertices on a curve sees most of that anyway.
+- Lines are not shared.
+
+Native times of a union, next to those of Skia, in µs:
+
+| Case | Before | After | Skia |
+|------|-------:|------:|-----:|
+| Equal circles, radius 300                   | 181 | 3.8 | 25 |
+| The same, one reversed                      | 180 | 3.8 | 26 |
+| The same, one with every curve divided      | 199 | 5.8 | 64 |
+| Circle, and itself rotated by 90°           | 181 | 3.6 | 25 |
+| Circle, and what is left without a band     | 165 | 9.4 | 34 |
+| Cubic, `t` from 0 to 0.7 and from 0.3 to 1  |  34 | 7.2 | 14 |
+| Cubic, and `t` from 0.3 to 0.7 of it        |  25 | 6.0 | 13 |
+| Rounded rectangles with the same left side  |  43 | 9.2 | 15 |
+| Wavy outline of 100 cubics, twice           | 2795 | 141 | 1607 |
+
+Change of the total in cycles. All results of `flbool_bench` have the same bits as before:
+
+| Case | Change |
+|------|-------:|
+| `circles/equal`, `circles/equal_reversed` | -98% |
+| `shared/divided`         | -92% |
+| `shared/part`            | -84% |
+| `shared/part_reversed`   | -93% |
+| All others               | -3 to +3% |
+
+**Cost**: up to 1.3% of the total for finding out which curves can have a twin, where none
+has. `circles/radius_*` spend about 2% more on it, as their arcs really have the same ends.
+`small_in_large/2500` shows +2.3%, but two runs of the same build were 5% apart there.
+A prototype that compared all curves took 1 to 6% more in most cases with curves.
+
+**Correctness**: the same outcome as before in all of these, with no wrong result:
+
+| Check | Operations | Messy |
+|-------|-----------:|------:|
+| `--variants --random 700`, seeds 2 to 9 | 168000 | 6 |
+| `--variants --random 9000 --filter shared-curve`, seeds 11 to 22 | 360000 | 81 |
+
+`clip_lines` relies on the order of equal segments: those of the lines come before those of
+the area. Copies are not made in that order, so the queue now sorts equal segments by path.
+Without that, half of a curve that is drawn twice along the outline was outside of it.
+
 ### What is slower
 
 - **`almost_equal/circles`**: two circles that are almost the same are close everywhere, so
@@ -257,9 +317,17 @@ number of lines is not what takes long anymore.
 - [x] Fewer edges per crossing.
 - [ ] Circles that are only shifted a little are still slower than with Skia. Their outlines
       are within the width of a sliver for longer, and all of that is flattened.
-- [ ] (Less important than curves that cross) Equal curves (`circles/equal`) are still
-      flattened completely. Finding them before would avoid that, also for those that are
-      almost equal.
+- [x] Find equal curves before they are flattened.
+- [ ] Also share curves that have the same shape, but other control points. Then the same
+      point is at another time, so half a pixel is not enough: for a circle of radius 100
+      that is rotated by 1°, the curves are up to 0.2 pixels apart, but the control points
+      22. Tried in a copy, by comparing 17 points with the closest ones of the other curve:
+      227 → 14 µs for that one, and 78 → 14 µs with radius 10. Comparing takes longer, 6.2
+      instead of 3.6 µs for equal circles, so only do it if the control points differ.
+      Times of twins need more than a linear map then, which matters for `clip_lines`.
+- [ ] Curves that are more than half a pixel apart do not benefit at all. Those are small
+      shifts, like the one above, and large circles that are rotated by anything but
+      multiples of 90°. See [conics](../conics/README.md) for those.
 - [ ] Add enlarged cases to the conformance runner, with tolerances that are not scaled.
 - [ ] Sort indices in the queue instead of whole events. Expected to help WebAssembly most,
       where copying them is slow. Not measured.

@@ -36,7 +36,7 @@ EdgeStore makeStore(std::initializer_list<TestPath> paths) {
   for (const auto &path : paths) {
     builder.simplify_graph_to_store(id++, RawGraph::build_from_source(path),
                                     kSimplifyTolerance, kSplitQuadTolerance,
-                                    VertexIndex());
+                                    CurveSplits());
   }
   EdgeStore store(std::move(container), std::move(segments));
   return store;

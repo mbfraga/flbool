@@ -7,7 +7,9 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <span>
+#include <unordered_map>
 #include <vector>
 
 #include "../include/flbool/fl_path_source.h"
@@ -21,10 +23,7 @@
 namespace flbool {
 
 struct RawGraph;
-class VertexIndex;
-
-/// An operation is always between two paths
-inline constexpr size_t kPathCount = 2;
+class CurveSplits;
 
 /// Line or monotonic curve, along with the part of a curve that it came from
 struct SubSegRef {
@@ -38,6 +37,27 @@ struct OriginalCurve {
   SegmentSource m_source;
 };
 
+/// Part of a curve between vertices that are on it, which may also be a part of
+/// another curve. Of those that are equal up to rounding, its twins, only the
+/// first one has level 1 segments. Their edges count for all of them.
+struct CurvePart {
+  /// The same part of this one as `cookie` is of `first`
+  [[nodiscard]] PathCookie to_twin(const CurvePart &first,
+                                   const PathCookie &cookie) const;
+
+  PathCookie m_cookie;  ///< Reversed if it has the direction opposite to the
+                        ///< first one
+
+  /// Level 1 segments: from `m_first` to before `m_end`. None if this is not
+  /// the first one.
+  size_t m_first;
+  size_t m_end;
+
+  /// Index of the next twin. The last one leads back to the first, and a part
+  /// without twins to itself.
+  int m_next_twin;
+};
+
 /// Original curves of both paths. Allows to find the curve that a cookie refers
 /// to.
 struct PathStoreContainer {
@@ -46,6 +66,9 @@ struct PathStoreContainer {
 
   /// Parts of cubics that `MonoCubicRef` refers to. Not in pixels.
   std::vector<MonoCubic> m_cubics;
+
+  /// Only of curves that may have a twin, in the order of their segments
+  std::vector<CurvePart> m_curve_parts;
   double m_precision = 1.0;  ///< Pixels per unit
 
   [[nodiscard]] Point to_pixels(const Point &pt) const {
@@ -73,14 +96,25 @@ class Level1StoreBuilder {
   }
 
   /// @param[in] pathId - 0 or 1. Only once for each.
-  /// @param[in] vertices - where to split curves that go through them
   void simplify_graph_to_store(int pathId,
                                const RawGraph &graph,
                                double simplifyTolerance,
                                double splitQuadTolerance,
-                               const VertexIndex &vertices);
+                               const CurveSplits &splits);
 
  private:
+  /// Adds a part of a curve. Returns false if there already is one that is
+  /// equal, so that this one needs no segments.
+  bool add_curve_part(const Bezier3 &part, const PathCookie &cookie);
+
+  struct FirstPart {
+    int m_index;                    ///< Of the `CurvePart`
+    std::array<Point, 4> m_points;  ///< As a cubic, in pixels
+  };
+
+  /// First curve parts by a hash of the pixels of their ends, which is the same
+  /// for both directions
+  std::unordered_multimap<uint64_t, FirstPart> m_first_parts;
   PathStoreContainer &m_origs;
   std::vector<SubSegRef> &m_splits;
 };
@@ -122,6 +156,9 @@ struct Part {
 /// so is every line. A chain starts as a single piece, and is only split where
 /// something else is close. What is left of it is replaced by a straight line,
 /// however far from the curve that is: nothing is in between.
+///
+/// A chain is either within a `CurvePart` that has twins, or outside of all of
+/// them.
 class EdgeStore {
  public:
   EdgeStore(PathStoreContainer &&origs, std::vector<SubSegRef> &&lvl1);
@@ -164,7 +201,7 @@ class EdgeStore {
 
   /// The first ones are the whole chains
   const std::vector<Piece> &pieces() const { return m_pieces; }
-  size_t chain_count() const { return m_chain_count; }
+  size_t chain_count() const { return m_chains.size(); }
 
   /// The part of a curve that a piece stands for
   PathCookie cookie_of(const Piece &piece) const;
@@ -189,8 +226,22 @@ class EdgeStore {
     return std::span(m_parts).subspan(begin, count);
   }
 
-  int path_id_of(const Piece &piece) const {
-    return m_lvl1[size_t(piece.m_first)].mCookie.m_path_id;
+  /// Bit for each path that has the curve of a chain
+  unsigned paths_of(int chain) const { return m_chains[size_t(chain)].m_paths; }
+
+  /// Calls `visit(first, twin)` for each twin of the `CurvePart` that a chain
+  /// belongs to
+  template <typename Visitor>
+  void visit_twins(int chain, Visitor &&visit) const {
+    const auto &parts = m_origs.m_curve_parts;
+    const int first = m_chains[size_t(chain)].m_curve_part;
+    if (first < 0) {
+      return;
+    }
+    for (int i = parts[size_t(first)].m_next_twin; i != first;
+         i = parts[size_t(i)].m_next_twin) {
+      visit(parts[size_t(first)], parts[size_t(i)]);
+    }
   }
 
   /// Whether a piece is known to be a single line, which can not be split
@@ -228,7 +279,12 @@ class EdgeStore {
   PathStoreContainer m_origs;
   std::vector<SubSegRef> m_lvl1;
   std::vector<Piece> m_pieces;
-  size_t m_chain_count = 0;
+
+  struct Chain {
+    unsigned m_paths;
+    int m_curve_part;  ///< Index of the first one if it has twins, or -1
+  };
+  std::vector<Chain> m_chains;
 
   struct PartRange {
     size_t m_begin;

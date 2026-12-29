@@ -5,6 +5,8 @@
 
 #pragma once
 
+#include <cstddef>
+
 #include "fl_geometry.h"
 
 namespace flbool {
@@ -15,6 +17,9 @@ struct TimeRange {
   double t0 = 0.0;
   double t1 = 1.0;
 };
+
+/// An operation is always between two paths
+inline constexpr size_t kPathCount = 2;
 
 /// Refers to an original curve, or to a part of it
 struct PathCookie {

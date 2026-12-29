@@ -71,25 +71,11 @@ TestPath split(const TestPath &path, double t) {
       case 'L':
         addLine(c.p);
         break;
-      case 'Q': {
-        const auto a = mix(cur, c.c0);
-        const auto b = mix(c.c0, c.p);
-        const auto mid = mix(a, b);
-        out.quad_to(a.x, a.y, mid.x, mid.y);
-        out.quad_to(b.x, b.y, c.p.x, c.p.y);
+      case 'Q':
+      case 'C':
+        out.cmds.push_back(partOf(cur, c, 0, t).second);
+        out.cmds.push_back(partOf(cur, c, t, 1).second);
         break;
-      }
-      case 'C': {
-        const auto a = mix(cur, c.c0);
-        const auto b = mix(c.c0, c.c1);
-        const auto d = mix(c.c1, c.p);
-        const auto ab = mix(a, b);
-        const auto bd = mix(b, d);
-        const auto mid = mix(ab, bd);
-        out.cubic_to(a.x, a.y, ab.x, ab.y, mid.x, mid.y);
-        out.cubic_to(bd.x, bd.y, d.x, d.y, c.p.x, c.p.y);
-        break;
-      }
       default:
         if (cur.x != start.x || cur.y != start.y) {
           addLine(start);
@@ -99,18 +85,6 @@ TestPath split(const TestPath &path, double t) {
     cur = c.type == 'Z' ? start : c.p;
   }
   return out;
-}
-
-TestPath run(const TestPath &a,
-             const TestPath &b,
-             BooleanOperator op,
-             bool stitch = true) {
-  BooleanOptions opts;
-  opts.m_operator = op;
-  opts.m_stitch = stitch;
-  TestPath result;
-  REQUIRE(boolean_op({&a, &b}, opts, &result) == BooleanStatus::Ok);
-  return result;
 }
 
 int figureCount(const TestPath &path) {

@@ -284,6 +284,18 @@ inline double worstError(const TestPath &a,
   return worst;
 }
 
+inline TestPath run(const TestPath &a,
+                    const TestPath &b,
+                    BooleanOperator op,
+                    bool stitch = true) {
+  BooleanOptions opts;
+  opts.m_operator = op;
+  opts.m_stitch = stitch;
+  TestPath result;
+  REQUIRE(boolean_op({&a, &b}, opts, &result) == BooleanStatus::Ok);
+  return result;
+}
+
 inline TestPath polygon(const std::vector<Pt> &pts) {
   TestPath path;
   path.move_to(pts[0].x, pts[0].y);
@@ -308,6 +320,92 @@ inline TestPath circle(double x, double y, double r) {
   p.cubic_to(x + k, y - r, x + r, y - k, x + r, y);
   p.close();
   return p;
+}
+
+/// The part of the quad or cubic that `cmd` draws between two times. Goes
+/// backwards if `t1 < t0`.
+inline std::pair<Pt, TestPath::Cmd> partOf(Pt from,
+                                           const TestPath::Cmd &cmd,
+                                           double t0,
+                                           double t1) {
+  // De Casteljau with another time for every step
+  auto at = [&](std::vector<double> times) {
+    std::vector<Pt> pts{from, cmd.c0};
+    if (cmd.type == 'C') {
+      pts.push_back(cmd.c1);
+    }
+    pts.push_back(cmd.p);
+    for (const double t : times) {
+      for (size_t i = 0; i + 1 < pts.size(); ++i) {
+        pts[i] = {std::lerp(pts[i].x, pts[i + 1].x, t),
+                  std::lerp(pts[i].y, pts[i + 1].y, t)};
+      }
+      pts.pop_back();
+    }
+    return pts.front();
+  };
+  if (cmd.type == 'C') {
+    return {at({t0, t0, t0}),
+            {'C', at({t0, t0, t1}), at({t0, t1, t1}), at({t1, t1, t1})}};
+  }
+  return {at({t0, t0}), {'Q', at({t0, t1}), {}, at({t1, t1})}};
+}
+
+/// Goes from `t0` to `t1` along a curve that starts at the origin
+inline TestPath openSlice(const TestPath::Cmd &curve, double t0, double t1) {
+  const auto [from, part] = partOf({}, curve, t0, t1);
+  TestPath path;
+  path.move_to(from.x, from.y);
+  path.cmds.push_back(part);
+  return path;
+}
+
+/// The same, and back over `corner`
+inline TestPath slice(const TestPath::Cmd &curve,
+                      double t0,
+                      double t1,
+                      Pt corner) {
+  auto path = openSlice(curve, t0, t1);
+  path.line_to(corner.x, corner.y);
+  path.close();
+  return path;
+}
+
+/// The same closed figure in the other direction
+inline TestPath reversed(const TestPath &path) {
+  TestPath result;
+  for (size_t i = path.cmds.size(); i-- > 1;) {
+    auto cmd = path.cmds[i];
+    if (cmd.type == 'Z') {
+      const auto &end = path.cmds[i - 1].p;
+      result.move_to(end.x, end.y);
+      continue;
+    }
+    if (cmd.type == 'C') {
+      std::swap(cmd.c0, cmd.c1);
+    }
+    cmd.p = path.cmds[i - 1].p;
+    result.cmds.push_back(cmd);
+  }
+  result.close();
+  return result;
+}
+
+/// The same path, with every quad and cubic divided at `t`
+inline TestPath divided(const TestPath &path, double t) {
+  TestPath result;
+  Pt from;
+  for (const auto &cmd : path.cmds) {
+    if (cmd.type == 'Q' || cmd.type == 'C') {
+      result.cmds.push_back(partOf(from, cmd, 0, t).second);
+      result.cmds.push_back(partOf(from, cmd, t, 1).second);
+      result.cmds.back().p = cmd.p;  // Without rounding errors
+    } else {
+      result.cmds.push_back(cmd);
+    }
+    from = cmd.p;
+  }
+  return result;
 }
 
 struct Random {

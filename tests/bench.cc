@@ -321,6 +321,30 @@ std::vector<Case> all_cases() {
       {"circles/shifted_little", {circle(0, 0, 100), circle(10, 3, 100)}});
   cases.push_back({"circles/equal", {circle(0, 0, 300), circle(0, 0, 300)}});
 
+  cases.push_back({"circles/equal_reversed",
+                   {circle(0, 0, 300), reversed(circle(0, 0, 300))}});
+
+  // Curves that are a part of another one, or have a part of it in common
+  const auto wavy = wavy_circle(Kind::Cubics, 100, 0, 0);
+  cases.push_back({"shared/divided", {wavy, divided(wavy, 0.37)}});
+  auto cutOut = [&wavy](size_t first, size_t last) {
+    TestPath path;
+    for (size_t i = first; i <= last; ++i) {
+      const auto [from, part] =
+          partOf(wavy.cmds[i - 1].p, wavy.cmds[i], i == first ? 0.3 : 0,
+                 i == last ? 0.7 : 1);
+      if (i == first) {
+        path.move_to(from.x, from.y);
+      }
+      path.cmds.push_back(part);
+    }
+    path.line_to(0, 0);
+    path.close();
+    return path;
+  };
+  cases.push_back({"shared/part", {cutOut(5, 60), cutOut(40, 95)}});
+  cases.push_back({"shared/part_reversed", {wavy, reversed(cutOut(5, 60))}});
+
   // Interesting ones
 
   constexpr std::string_view kText = "Bold ox Bold ox Bold ox Bold ox";

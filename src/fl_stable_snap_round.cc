@@ -254,8 +254,8 @@ void Intersector::find_crossings(int a, int b) {
     return;
   }
 
-  const bool isSamePath =
-      m_store.path_id_of(chainA) == m_store.path_id_of(chainB);
+  // Twins make them part of both paths
+  const bool isSamePath = m_store.paths_of(a) == m_store.paths_of(b);
   const double gap = isSamePath ? kMinGap : kMinGapBetweenPaths;
   const PieceBounds boundsA(chainA);
   const PieceBounds boundsB(chainB);
@@ -1089,10 +1089,22 @@ StableSnapRound::create_sweep_event_queue(const EdgeStore &edgeStore,
 
   priv::SplitBuffers buffers;
   for (int i = 0; i < int(edgeStore.chain_count()); ++i) {
+    const size_t begin = edges.size();
     for (const auto &part : edgeStore.parts_of(i)) {
       priv::process_segment({part.m_p0, part.m_pn}, edgeStore.cookie_of(part),
                             precision, index, buffers, edges);
     }
+
+    // Twins have the same edges
+    const size_t end = edges.size();
+    edgeStore.visit_twins(i, [&](const CurvePart &first,
+                                 const CurvePart &twin) {
+      for (size_t k = begin; k < end; ++k) {
+        const auto [segment, cookie] = edges[k];
+        edges.push_back({twin.m_cookie.m_reverse ? segment.reversed() : segment,
+                         twin.to_twin(first, cookie)});
+      }
+    });
   }
 
   return priv::sorted_queue(edges, precision);

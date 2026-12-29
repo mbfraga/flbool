@@ -9,6 +9,7 @@ add_executable(test_flbool
     edge_store.t.cc
     path_graph.t.cc
     queries.t.cc
+    shared_curves.t.cc
     simple_boolean_ops.t.cc
     single_path.t.cc
     source_tracking.t.cc

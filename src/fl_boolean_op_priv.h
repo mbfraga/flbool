@@ -33,8 +33,6 @@ namespace flbool {
   return false;
 }
 
-[[nodiscard]] Curve curve_of(const RawGraph &graph, EdgeId id);
-
 /// Box around the curves, not the control points. Null if there are no edges.
 [[nodiscard]] std::optional<Rect> bounds_of(const RawGraph &graph);
 

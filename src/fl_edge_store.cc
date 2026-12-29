@@ -6,8 +6,11 @@
 #include "fl_edge_store.h"
 
 #include <algorithm>
+#include <array>
+#include <bit>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <numeric>
 #include <span>
 #include <type_traits>
@@ -16,7 +19,7 @@
 #include <vector>
 
 #include "fl_assert.h"
-#include "fl_boolean_op_priv.h"
+#include "fl_curve.h"
 #include "fl_path_flatten.h"
 #include "fl_path_graph_storage.h"
 #include "fl_path_simplify.h"
@@ -29,11 +32,6 @@ namespace priv {
 /// Prevents running out of memory for huge quads. Every piece can still be
 /// flattened into `FL_MAX_FLATTEN_STEPS` lines.
 static constexpr int kMaxQuadSplits = 1024;
-
-/// How far a vertex can be from a curve that is split at it, in pixels. Has to
-/// allow for vertices that were rounded to a few digits. If it is too large,
-/// the splits move curves that are only close to each other.
-static constexpr double kMaxVertexDistance = 0.1;
 
 /// Calls `f(part, t0, t1)` for the parts of a curve between splits. They start
 /// and end at the vertices, so that both round to the same pixel.
@@ -87,13 +85,85 @@ struct Direction {
   int m_y;
 };
 
+/// The same for all points that are equal, also for 0.0 and -0.0
+static uint64_t hash_of(Point pt) {
+  uint64_t hash = std::bit_cast<uint64_t>(pt.x + 0.0) * 0x9e3779b97f4a7c15;
+  hash = (hash ^ (hash >> 32)) + std::bit_cast<uint64_t>(pt.y + 0.0);
+  hash *= 0xd6e8feb86659fd93;
+  return hash ^ (hash >> 32);
+}
+
+/// Whether the control points of two curve parts are so close that they are
+/// the same curve. The ends have to be in the same pixels, or there would be a
+/// gap to what comes before or after.
+static bool are_twins(const std::array<Point, 4> &a,
+                      const std::array<Point, 4> &b) {
+  for (size_t i = 0; i < a.size(); ++i) {
+    if (length_squared_between_points(a[i], b[i]) >
+        kMaxTwinDistance * kMaxTwinDistance) {
+      return false;
+    }
+  }
+  return equals(round(a.front()), round(b.front())) &&
+         equals(round(a.back()), round(b.back()));
+}
+
 }  // namespace priv
+
+PathCookie CurvePart::to_twin(const CurvePart &first,
+                              const PathCookie &cookie) const {
+  const auto &from = first.m_cookie.m_time_range;
+  const auto &to = m_cookie.m_time_range;
+  // Equal times have to stay equal, so that what is connected stays that way
+  auto timeAt = [&](double t) {
+    const double part = (t - from.t0) / (from.t1 - from.t0);
+    return std::lerp(to.t0, to.t1, m_cookie.m_reverse ? 1.0 - part : part);
+  };
+  auto result = cookie;
+  result.m_path_id = m_cookie.m_path_id;
+  result.m_curve_index = m_cookie.m_curve_index;
+  result.m_time_range = {timeAt(cookie.m_time_range.t0),
+                         timeAt(cookie.m_time_range.t1)};
+  if (m_cookie.m_reverse) {
+    std::swap(result.m_time_range.t0, result.m_time_range.t1);
+  }
+  return result;
+}
+
+bool Level1StoreBuilder::add_curve_part(const Bezier3 &part,
+                                        const PathCookie &cookie) {
+  auto toPixels = [this](Point pt) { return m_origs.to_pixels(pt); };
+  auto &parts = m_origs.m_curve_parts;
+  const int index = int(parts.size());
+  parts.push_back({cookie, m_splits.size(), m_splits.size(), index});
+
+  const std::array points{toPixels(part.p0()), toPixels(part.p1()),
+                          toPixels(part.p2()), toPixels(part.pn())};
+  auto reversed = points;
+  std::ranges::reverse(reversed);
+
+  const uint64_t key = priv::hash_of(round(points.front())) +
+                       priv::hash_of(round(points.back()));
+  const auto [begin, end] = m_first_parts.equal_range(key);
+  for (auto it = begin; it != end; ++it) {
+    const auto &first = it->second;
+    const bool isSame = priv::are_twins(first.m_points, points);
+    if (isSame || priv::are_twins(first.m_points, reversed)) {
+      parts.back().m_cookie.m_reverse = !isSame;
+      std::swap(parts.back().m_next_twin,
+                parts[size_t(first.m_index)].m_next_twin);
+      return false;
+    }
+  }
+  m_first_parts.emplace(key, FirstPart{index, points});
+  return true;
+}
 
 void Level1StoreBuilder::simplify_graph_to_store(int pathId,
                                                  const RawGraph &graph,
                                                  double simplifyTolerance,
                                                  double splitQuadTolerance,
-                                                 const VertexIndex &vertices) {
+                                                 const CurveSplits &splits) {
   if (pathId < 0 || size_t(pathId) >= kPathCount) {
     FL_ASSERT(false);
     return;
@@ -135,8 +205,6 @@ void Level1StoreBuilder::simplify_graph_to_store(int pathId,
 
   std::vector<CoordsWithT> simplified;
   simplified.reserve(16);
-
-  std::vector<VertexIndex::Split> splits;
 
   // `startT` and `endT` are the times of `c` in the original quad
   auto simplifyQuad = [&](Bezier2 c, double startT, double endT) {
@@ -185,37 +253,69 @@ void Level1StoreBuilder::simplify_graph_to_store(int pathId,
       continue;
     }
 
-    vertices.find_on(curve.to_cubic(),
-                     priv::kMaxVertexDistance / m_origs.m_precision, splits);
-    simplified.clear();
-    if (const auto *quad = std::get_if<Bezier2>(&curve.data())) {
-      priv::for_each_part(*quad, splits, simplifyQuad);
-      processSimplified(simplified, curveId);
-    } else if (const auto *cubic = std::get_if<Bezier3>(&curve.data())) {
+    // Calls `addSegments(part, t0, t1)` for all parts without an earlier twin
+    const bool mayHaveTwin = splits.may_have_twin(pathId, edgeId);
+    auto addParts = [&](const auto &whole, auto &&addSegments) {
       priv::for_each_part(
-          *cubic, splits, [&](const Bezier3 &part, double t0, double t1) {
-            split_to_monotonic(
-                part, simplifyTolerance, t0, t1, simplified,
-                [&](const MonoCubic &mono, double from, double to) {
-                  if (!equals(mono.m_curve.p0(), mono.m_curve.pn())) {
-                    m_splits.push_back(
-                        {m_origs.add_cubic(mono, toPixels(mono.m_curve.p0()),
-                                           toPixels(mono.m_curve.pn())),
-                         {pathId, curveId, {from, to}}});
-                  }
-                },
-                [&] { processSimplified(simplified, curveId); });
+          whole, splits.splits_of(pathId, edgeId),
+          [&](const auto &part, double t0, double t1) {
+            if (mayHaveTwin && !add_curve_part(Curve(part).to_cubic(),
+                                               {pathId, curveId, {t0, t1}})) {
+              return;
+            }
+            addSegments(part, t0, t1);
+            if (mayHaveTwin) {
+              m_origs.m_curve_parts.back().m_end = m_splits.size();
+            }
           });
+    };
+
+    if (const auto *quad = std::get_if<Bezier2>(&curve.data())) {
+      addParts(*quad, [&](const Bezier2 &part, double t0, double t1) {
+        simplified.clear();
+        simplifyQuad(part, t0, t1);
+        processSimplified(simplified, curveId);
+      });
+    } else if (const auto *cubic = std::get_if<Bezier3>(&curve.data())) {
+      addParts(*cubic, [&](const Bezier3 &part, double t0, double t1) {
+        split_to_monotonic(
+            part, simplifyTolerance, t0, t1, simplified,
+            [&](const MonoCubic &mono, double from, double to) {
+              if (!equals(mono.m_curve.p0(), mono.m_curve.pn())) {
+                m_splits.push_back(
+                    {m_origs.add_cubic(mono, toPixels(mono.m_curve.p0()),
+                                       toPixels(mono.m_curve.pn())),
+                     {pathId, curveId, {from, to}}});
+              }
+            },
+            [&] { processSimplified(simplified, curveId); });
+      });
     }
   }
 }
 
 EdgeStore::EdgeStore(PathStoreContainer &&origs, std::vector<SubSegRef> &&lvl1)
     : m_origs(std::move(origs)), m_lvl1(std::move(lvl1)) {
+  // The next curve part with twins, or the one that `first` is in. Those that
+  // are not the first one have no segments, but chains must not go on over the
+  // gap that they leave.
+  const auto &parts = m_origs.m_curve_parts;
+  auto part = parts.begin();
+  auto indexOf = [&](auto it) { return int(it - parts.begin()); };
+  m_chains.reserve(m_lvl1.size());
   for (size_t first = 0, end = 0; first < m_lvl1.size(); first = end) {
+    while (part != parts.end() &&
+           (part->m_next_twin == indexOf(part) || part->m_end <= first)) {
+      ++part;
+    }
+    const bool isInPart = part != parts.end() && part->m_first <= first;
+    const size_t limit = part == parts.end() ? m_lvl1.size()
+                         : isInPart          ? part->m_end
+                                             : part->m_first;
+
     const auto &[segment, cookie] = m_lvl1[first];
     priv::Direction direction(segment);
-    for (end = first + 1; end < m_lvl1.size() && !segment.is_line(); ++end) {
+    for (end = first + 1; end < limit && !segment.is_line(); ++end) {
       const auto &[next, nextCookie] = m_lvl1[end];
       if (nextCookie.m_path_id != cookie.m_path_id ||
           nextCookie.m_curve_index != cookie.m_curve_index ||
@@ -226,8 +326,14 @@ EdgeStore::EdgeStore(PathStoreContainer &&origs, std::vector<SubSegRef> &&lvl1)
     const int lineCount = segment.is_line() ? 1 : 0;
     m_pieces.push_back({segment.p0(), m_lvl1[end - 1].mSegment.pn(), int(first),
                         int(end), 0, lineCount, lineCount});
+
+    m_chains.push_back(
+        {1U << unsigned(cookie.m_path_id), isInPart ? indexOf(part) : -1});
+    visit_twins(int(m_chains.size()) - 1, [this](const CurvePart &,
+                                                 const CurvePart &twin) {
+      m_chains.back().m_paths |= 1U << unsigned(twin.m_cookie.m_path_id);
+    });
   }
-  m_chain_count = m_pieces.size();
 
   // Halving a few curves should not have to move all of them. Both start with
   // as many as fit exactly.
@@ -271,8 +377,8 @@ PathCookie EdgeStore::cookie_of(const Piece &piece) const {
 
 void EdgeStore::create_parts() {
   m_parts.reserve(m_pieces.size());
-  m_part_ranges.reserve(m_chain_count);
-  for (int i = 0; i < int(m_chain_count); ++i) {
+  m_part_ranges.reserve(chain_count());
+  for (int i = 0; i < int(chain_count()); ++i) {
     const auto begin = m_parts.size();
     visit_pieces(i, [this](const Piece &piece, int index) {
       m_parts.push_back({piece.m_p0, piece.m_pn, index, index});
@@ -285,7 +391,7 @@ void EdgeStore::add_endpoints() {
   auto add = [this](Point pt) {
     SnapRoundPixels::addEndpoint(pt, 1.0, false, m_origs.m_pixels);
   };
-  for (int i = 0; i < int(m_chain_count); ++i) {
+  for (int i = 0; i < int(chain_count()); ++i) {
     add(m_pieces[size_t(i)].m_p0);
     for (const auto &part : parts_of(i)) {
       add(part.m_pn);

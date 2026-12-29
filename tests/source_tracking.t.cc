@@ -145,6 +145,45 @@ TEST_CASE("[source_tracking] parts of lines, also if reversed") {
   CHECK(fromA == 2);
 }
 
+TEST_CASE("[source_tracking] curves that several paths share") {
+  const auto whole = circle(100, 100, 80);
+  const auto other = reversed(divided(whole, 0.37));
+  auto withLid = divided(whole, 0.8);  // Half of it, with another neighbor
+  withLid.cmds.resize(5);
+  withLid.quad_to(100, -50, 180, 100);
+  withLid.close();
+  auto twice = other;
+  whole.stream_to(twice);
+
+  for (const auto op : kOperators) {
+    CAPTURE(int(op));
+    for (const bool stitch : {false, true}) {
+      CAPTURE(stitch);
+      const TestPath *paths[] = {&whole, &other, &withLid, &twice};
+      for (const auto *a : paths) {
+        checkSources({a}, run({a}, op, stitch));
+        for (const auto *b : paths) {
+          const auto result = run({a, b}, op, stitch);
+          checkSources({a, b}, result);
+          for (const auto *c : paths) {
+            checkSources({a, b, c}, run({a, b, c}, op, stitch));
+          }
+        }
+      }
+    }
+  }
+
+  // The first path is the source where both have the curve
+  const auto result = run({&whole, &other}, BooleanOperator::Union);
+  for (size_t i = 1; i < result.cmds.size(); ++i) {
+    if (result.cmds[i].type != 'Z') {
+      CHECK(result.sources[i].m_path == 0);
+      CHECK(result.sources[i].m_t0 == 0);
+      CHECK(result.sources[i].m_t1 == 1);
+    }
+  }
+}
+
 TEST_CASE("[source_tracking][random] segments are close to their source") {
   for (unsigned seed = 1; seed <= 60; ++seed) {
     CAPTURE(seed);

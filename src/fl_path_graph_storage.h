@@ -7,6 +7,7 @@
 
 #include <cstddef>
 #include <span>
+#include <variant>
 #include <vector>
 
 #include "fl_assert.h"
@@ -47,6 +48,10 @@ struct Edge {
 };
 
 struct EdgeData {
+  [[nodiscard]] bool is_line() const {
+    return std::holds_alternative<SegmentCmds>(mCtrl.m_details);
+  }
+
   CurveCtrl mCtrl;
   SegmentSource mSource;
 };
@@ -110,6 +115,8 @@ struct RawGraph : GraphBase {
 
   std::vector<EdgeData> mEdgeData;
 };
+
+[[nodiscard]] Curve curve_of(const RawGraph &graph, EdgeId id);
 
 /// Graph between the sweep and stitching, where every edge refers to a part of
 /// an original curve

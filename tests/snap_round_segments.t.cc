@@ -93,10 +93,10 @@ EdgeStore intersected(const IPathSource &a, const IPathSource &b) {
   Level1StoreBuilder builder(1.0, container, lvl1);
   builder.simplify_graph_to_store(0, RawGraph::build_from_source(a),
                                   opts.m_simplify_tolerance,
-                                  opts.m_split_quad_tolerance, VertexIndex());
+                                  opts.m_split_quad_tolerance, CurveSplits());
   builder.simplify_graph_to_store(1, RawGraph::build_from_source(b),
                                   opts.m_simplify_tolerance,
-                                  opts.m_split_quad_tolerance, VertexIndex());
+                                  opts.m_split_quad_tolerance, CurveSplits());
   EdgeStore store(std::move(container), std::move(lvl1));
   StableSnapRound::run_partial(store, opts);
   return store;
@@ -200,8 +200,7 @@ int badParts(const EdgeStore &store) {
           continue;  // A chain never turns back
         }
         const auto &other = store.pieces()[size_t(j)];
-        const bool isSamePath =
-            store.path_id_of(chain) == store.path_id_of(other);
+        const bool isSamePath = store.paths_of(i) == store.paths_of(j);
         auto isShared = [&](const Point &pt) {
           return isSamePath && (equals(round(pt), round(chain.m_p0)) ||
                                 equals(round(pt), round(chain.m_pn)));

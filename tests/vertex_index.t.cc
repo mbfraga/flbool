@@ -38,7 +38,7 @@ std::vector<VertexIndex::Split> findOn(const Bezier3 &curve,
                                        const std::vector<Point> &points) {
   const auto graph = graphWithVertices(points);
   std::vector<VertexIndex::Split> splits;
-  VertexIndex({&graph}).find_on(curve, kMaxDistance, splits);
+  VertexIndex({&graph}).find_on(curve, kMaxDistance, kMaxDistance, splits);
   return splits;
 }
 
@@ -94,16 +94,16 @@ TEST_CASE("[vertex_index] curves are split exactly at the vertices") {
   const auto onCurve = curve_of(graph, 0).to_cubic().value_at(0.3);
   const Point vertex{onCurve.x + 0.0005, onCurve.y};
   const auto other = graphWithVertices({vertex});
-  const VertexIndex vertices({&graph, &other});
 
   for (const bool isSplit : {true, false}) {
     CAPTURE(isSplit);
     PathStoreContainer container;
     std::vector<SubSegRef> segments;
     constexpr double kPrecision = 100;
+    const auto splits =
+        isSplit ? CurveSplits(graph, other, 1 / kPrecision) : CurveSplits();
     Level1StoreBuilder(kPrecision, container, segments)
-        .simplify_graph_to_store(0, graph, 0.005, 100,
-                                 isSplit ? vertices : VertexIndex());
+        .simplify_graph_to_store(0, graph, 0.005, 100, splits);
     const auto count =
         std::ranges::count_if(segments, [&](const SubSegRef &segment) {
           return segment.mSegment.p0().x == vertex.x * kPrecision &&

@@ -211,9 +211,7 @@ class SweepStatus {
 };
 
 bool has_curves(const RawGraph &graph) {
-  return std::ranges::any_of(graph.mEdgeData, [](const EdgeData &data) {
-    return !std::holds_alternative<SegmentCmds>(data.mCtrl.m_details);
-  });
+  return !std::ranges::all_of(graph.mEdgeData, &EdgeData::is_line);
 }
 
 }  // namespace
@@ -229,12 +227,14 @@ EdgeStore create_edge_store(const RawGraph &a,
   // Nothing looks for vertices if there are only lines
   const bool needsVertices =
       kSplitCurvesAtVertices && (has_curves(a) || has_curves(b));
-  const auto vertices = needsVertices ? VertexIndex({&a, &b}) : VertexIndex();
+  const auto splits = needsVertices
+                          ? CurveSplits(a, b, opts.m_snap_round_tolerance)
+                          : CurveSplits();
 
   lvl1.simplify_graph_to_store(0, a, opts.m_simplify_tolerance,
-                               opts.m_split_quad_tolerance, vertices);
+                               opts.m_split_quad_tolerance, splits);
   lvl1.simplify_graph_to_store(1, b, opts.m_simplify_tolerance,
-                               opts.m_split_quad_tolerance, vertices);
+                               opts.m_split_quad_tolerance, splits);
   return EdgeStore(std::move(container), std::move(lvl1_segments));
 }
 
@@ -390,19 +390,6 @@ CookieGraph create_result_graph(EdgeStore &edgeStore,
     graph = remove_slivers(std::move(graph), a, b, opts);
   }
   return graph;
-}
-
-Curve curve_of(const RawGraph &graph, EdgeId id) {
-  const auto &details = graph.edgeDataById(id).mCtrl.m_details;
-  const auto p0 = graph.nodeById(graph.edgeById(id).mFrom).pt();
-  const auto pn = graph.nodeById(graph.edgeById(id).mTo).pt();
-  if (const auto *quad = std::get_if<Bezier2::Cmds>(&details)) {
-    return Curve::make_quad(p0, *quad, pn);
-  }
-  if (const auto *cubic = std::get_if<Bezier3::Cmds>(&details)) {
-    return Curve::make_cubic(p0, cubic->m_p0, cubic->m_p1, pn);
-  }
-  return Curve::make_line(p0, pn);
 }
 
 std::optional<Rect> bounds_of(const RawGraph &graph) {
