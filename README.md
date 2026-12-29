@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/logo.svg" alt="flbool logo" width="160">
+</p>
+
 # flbool
 
 A C++ library for boolean operations on 2D paths made of lines, quadratic and
