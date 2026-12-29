@@ -294,6 +294,22 @@ of 8 link orders:
   is wrong. Of the benchmarks, only `circles/shifted_little` has another result: the same
   outline, with another start.
 
+### Sorting small queues
+
+Queues with fewer than 1024 events sort indices instead of whole events, as moving events is
+slow in WebAssembly. Results have the same bits.
+
+- **WebAssembly**: -3 to -6% in 11 of 41 benchmarks, all of small shapes, such as
+  `base/*/few`. Single circles take about 1% less, and `paths/10` 1.6% longer. Median of 6
+  link orders.
+- **Natively**: no difference, -0.2% on average, from -1.4 to +1.5%.
+- **Not done**: sorting packed points, as large queues do. It is as fast in WebAssembly, but
+  up to 3% slower natively.
+
+The [strip test](#curves-that-pass-by-each-other) helps as much in WebAssembly as natively:
+-37% for `circles/shifted_little`, -22% for `glyphs/union_shifted`. The exception is
+`almost_equal/cubics`, which takes 4% longer.
+
 ### What is slower
 
 - **`almost_equal/circles`**: two circles that are almost the same are close everywhere, so

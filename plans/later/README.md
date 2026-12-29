@@ -86,9 +86,5 @@ What is left of [small curves](../archive/small-curves/README.md).
 
 - [ ] Add enlarged cases to the conformance runner, with tolerances that are not scaled.
       The runner scales them along with a case, so it never flattens finely.
-- [ ] Sort indices in the queue instead of whole events, if there are fewer than 1024. Only
-      for WebAssembly, where copying them is slow, and not measured there. Natively it is
-      0.4% faster on average, from +1% to -2%. Sorting the packed points that large queues
-      use is up to 3% slower for small shapes.
 - [ ] Decide on the simpler `lerp`, `a + t * (b - a)`. It saves 4 to 18%, but changes the
       last bits of results.
