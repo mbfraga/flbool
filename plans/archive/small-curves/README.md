@@ -356,8 +356,27 @@ next to nothing.
 | `base/polygon`   |  +1 to -4%  |
 
 14 of the 41 benchmark results have other bits. In 181000 random operations, 6000 of them
-with `--enlarge 10`, none is wrong or an error, and the same 12 are messy as before. Not
-measured in WebAssembly.
+with `--enlarge 10`, none is wrong or an error, and the same 12 are messy as before.
+
+It saves about as much in WebAssembly. With the TypeScript package in Node.js, from arrays to
+arrays:
+
+| Shape | Before | After | Change |
+|-------|-------:|------:|-------:|
+| `polygon/10` to `10000` |  |  | 0 to -4% |
+| `quads/10`         | 34.9 µs | 32.1 µs |  -8% |
+| `quads/1000`       | 2.24 ms | 2.13 ms |  -5% |
+| `cubics/10`        | 53.3 µs | 48.0 µs | -10% |
+| `cubics/100`       |  414 µs |  329 µs | -20% |
+| `cubics/1000`      | 4.17 ms | 3.75 ms | -10% |
+| `circles/overlap`  | 18.6 µs | 17.4 µs |  -6% |
+| `circles/equal`    |  9.2 µs |  8.9 µs |  -4% |
+| `text/shifted`     | 1.73 ms | 1.64 ms |  -5% |
+| `text/cut_by_band` |  624 µs |  566 µs |  -9% |
+| `comb/50`          | 9.57 ms | 9.41 ms |  -2% |
+
+Repeating the old version varied by up to 1.5%. Why `cubics/100` gains twice as much as other
+cubics is not known. The module is 318 KB instead of 333.
 
 ## What did not work
 
