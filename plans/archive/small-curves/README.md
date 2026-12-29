@@ -267,6 +267,33 @@ A prototype that compared all curves took 1 to 6% more in most cases with curves
 the area. Copies are not made in that order, so the queue now sorts equal segments by path.
 Without that, half of a curve that is drawn twice along the outline was outside of it.
 
+### Curves that pass by each other
+
+Bounds of diagonal curves overlap long before the curves are close, so they were halved
+until their bounds did not. Now the line through one piece is compared with the other one as
+well, along with how far both can be from their lines. Change of the total in cycles, median
+of 8 link orders:
+
+| Case | Change |
+|------|-------:|
+| `circles/shifted_little` | -34% |
+| `glyphs/union_shifted`   | -21% |
+| `paths/3`, `/10`, `/30`  | -17%, -14%, -11% |
+| `circles/shifted`        | -10% |
+| `small_in_large/100`     | -8% |
+| `circles/cut_diagonally` | -6% |
+| `almost_equal/circles`   | +1.4% |
+| Others                   | -6 to +1% |
+
+- **Which line matters.** With the one through the piece that was just halved,
+  `circles/cut_diagonally` takes 2.5 times as long. With both, `almost_equal/circles` takes
+  6% longer, and little else is faster.
+- **Random order of linking**: where code ends up in memory changes `shared/part` by up to 7%,
+  so differences of a few percent between two builds say little.
+- **Correctness**: the same 47 messy results in 288000 random operations as before, and none
+  is wrong. Of the benchmarks, only `circles/shifted_little` has another result: the same
+  outline, with another start.
+
 ### What is slower
 
 - **`almost_equal/circles`**: two circles that are almost the same are close everywhere, so
@@ -324,10 +351,6 @@ Three small ideas were not done, and moved to
 
 ## Won't do
 
-- **Make circles that are only shifted a little as fast as with Skia.** Their outlines are
-  within the width of a sliver for longer, and all of that is flattened. Since pieces are
-  joined, the smallest shift [above](#joining-pieces) takes 40 instead of 33 µs, and most
-  larger ones are faster than with Skia. More would need another algorithm.
 - **Share curves that have the same shape, but other control points.** Tried, and at most
   angles it only helps rotated circles with a radius of up to about 5. Most benchmarks with
   circles took 1 to 2% longer. See [the measurements](../conics/README.md#step-1-measured).
