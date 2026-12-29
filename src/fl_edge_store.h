@@ -37,9 +37,21 @@ struct OriginalCurve {
   SegmentSource m_source;
 };
 
-/// Part of a curve between vertices that are on it, which may also be a part of
-/// another curve. Of those that are equal up to rounding, its twins, only the
-/// first one has level 1 segments. Their edges count for all of them.
+/// Part of a curve between vertices that are on it, or all of it if there are
+/// none. May have twins: parts of the same or the other path that are the same
+/// curve, up to rounding.
+///
+/// Two parts are twins if, as cubics in pixels, and with one of them reversed
+/// if they go in opposite directions:
+/// - their ends round to the same pixels, as there would be a gap otherwise
+/// - each control point is at most `kMaxTwinDistance` away from its counterpart
+///
+/// Parts are only compared to the first one of each group of twins, so two
+/// later ones can be up to twice as far apart. Lines never have a `CurvePart`.
+///
+/// Only the first one has level 1 segments, so that a curve that is shared is
+/// flattened once, instead of into lines that almost overlap. Its edges count
+/// for all of its twins.
 struct CurvePart {
   /// The same part of this one as `cookie` is of `first`
   [[nodiscard]] PathCookie to_twin(const CurvePart &first,
@@ -53,8 +65,8 @@ struct CurvePart {
   size_t m_first;
   size_t m_end;
 
-  /// Index of the next twin. The last one leads back to the first, and a part
-  /// without twins to itself.
+  /// Index of the next twin. These form a ring: the last one leads back to the
+  /// first, and a part without twins to itself. The order is arbitrary.
   int m_next_twin;
 };
 
@@ -103,17 +115,24 @@ class Level1StoreBuilder {
                                const CurveSplits &splits);
 
  private:
-  /// Adds a part of a curve. Returns false if there already is one that is
-  /// equal, so that this one needs no segments.
+  /// Always adds a `CurvePart`, without segments so far. Returns whether it
+  /// needs any: not if it is a twin of an earlier one, which it is linked to.
+  ///
+  /// Twins are added too, as their curve has to be known later, and as they
+  /// mark the gap that they leave between the segments of their own curve.
   bool add_curve_part(const Bezier3 &part, const PathCookie &cookie);
 
+  /// First one of a group of twins, or a part that has none so far
   struct FirstPart {
     int m_index;                    ///< Of the `CurvePart`
     std::array<Point, 4> m_points;  ///< As a cubic, in pixels
   };
 
   /// First curve parts by a hash of the pixels of their ends, which is the same
-  /// for both directions
+  /// for both directions. Finds the parts that a new one may be a twin of.
+  ///
+  /// Parts with the same key are not always twins: different curves can have
+  /// the same ends, so the control points still have to be compared.
   std::unordered_multimap<uint64_t, FirstPart> m_first_parts;
   PathStoreContainer &m_origs;
   std::vector<SubSegRef> &m_splits;

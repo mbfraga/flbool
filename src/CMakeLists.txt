@@ -8,6 +8,7 @@ set(FLBOOL_SOURCES
     fl_curve_follower.cc
     fl_edge_store.cc
     fl_folded_curves.cc
+    fl_intersector.cc
     fl_path_graph.cc
     fl_path_graph_storage.cc
     fl_path_graph_cookie_util.cc
@@ -29,6 +30,7 @@ set (FLBOOL_PRIVATE_HEADERS
     fl_folded_curves.h
     fl_geometry.h
     fl_intersect_util.h
+    fl_intersector.h
     fl_line_or_mono_curve.h
     fl_math.h
     fl_path_flatten.h

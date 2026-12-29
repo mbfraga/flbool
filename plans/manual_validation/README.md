@@ -18,33 +18,39 @@ Last validation commit: 0aafdf6b9175768e75bc8bc208f5d89f50138556
 - [X] fl_math.h
 - [X] fl_c_api.cc
 - [X] fl_boolean_op_priv.h
+- [X] fl_curve_base_types.h
+- [X] fl_line_or_mono_curve.h
+- [X] fl_path_flatten.h
+- [X] fl_intersect_util.h
+- [X] fl_path_simplify.h
+- [X] fl_snap_round_pixels.h
+- [X] fl_curve_follower.cc
+- [X] fl_curve_follower.h
+- [X] fl_edge_sweep_event.h
+- [X] fl_folded_curves.cc
+- [X] fl_folded_curves.h
+- [X] fl_path_graph_storage.cc
+- [X] fl_path_graph_storage.h
+- [X] fl_queries.cc
 
-- [ ] fl_boolean_op.cc
 
-- [ ] fl_clip_lines.cc
-- [ ] fl_curve_base_types.h
-- [ ] fl_curve_follower.cc
-- [ ] fl_curve_follower.h
-- [ ] fl_edge_store.cc
-- [ ] fl_edge_store.h
-- [ ] fl_edge_sweep_event.h
-- [ ] fl_folded_curves.cc
-- [ ] fl_folded_curves.h
-- [ ] fl_intersect_util.h
-- [ ] fl_line_or_mono_curve.h
-- [ ] fl_path_flatten.h
-- [ ] fl_path_graph.cc
-- [ ] fl_path_graph.h
-- [ ] fl_path_graph_cookie_util.cc
-- [ ] fl_path_graph_cookie_util.h
-- [ ] fl_path_graph_slivers.cc
-- [ ] fl_path_graph_slivers.h
-- [ ] fl_path_graph_storage.cc
-- [ ] fl_path_graph_storage.h
-- [ ] fl_path_simplify.h
-- [ ] fl_queries.cc
-- [ ] fl_snap_round_pixels.h
-- [ ] fl_stable_snap_round.cc
-- [ ] fl_stable_snap_round.h
-- [ ] fl_vertex_index.cc
-- [ ] fl_vertex_index.h
+- [X] fl_boolean_op.cc
+- [X] fl_clip_lines.cc
+- [X] fl_path_graph.cc
+- [X] fl_path_graph.h
+- [X] fl_path_graph_cookie_util.cc
+- [X] fl_path_graph_cookie_util.h
+
+- [X] fl_vertex_index.cc
+- [X] fl_vertex_index.h
+- [X] fl_path_graph_slivers.cc
+- [X] fl_path_graph_slivers.h
+
+- [X] fl_edge_store.cc
+- [X] fl_edge_store.h
+
+- [X] fl_stable_snap_round.cc
+- [X] fl_stable_snap_round.h
+
+- [X] fl_intersector.cc
+- [X] fl_intersector.h

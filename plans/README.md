@@ -37,6 +37,8 @@ What is left to do, and why. Every plan has its own directory here, with a
 - **Conics.** Exact circles and ellipses, so that rotated ones are equal. Few shapes gain
   from it, and it is a large change. See [the plan](archive/conics/README.md), in case
   someone needs exact conics in results.
+- **Vectorization.** Only helps with many active segments, and needs intrinsics for every
+  platform. See [the measurements](archive/vectorization/README.md).
 - **Transforms.** A source can transform its points while it writes them, which is exact
   for lines, quads and cubics.
 - **Offsets, strokes, Minkowski sums and triangulation.** Other problems than boolean
