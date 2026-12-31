@@ -43,7 +43,7 @@ typedef struct {
 typedef enum {
   FLBOOL_OK = 0,
   FLBOOL_NO_RESULT = 1,          /* `result` is null */
-  FLBOOL_INVALID_TOLERANCE = 2,  /* Not positive, or not finite */
+  FLBOOL_INVALID_TOLERANCE = 2,  /* Not positive, too small, or not finite */
   FLBOOL_INVALID_COORDINATE = 3, /* NaN, infinite or too large */
 
   /* Only in C */

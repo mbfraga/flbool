@@ -82,7 +82,7 @@ struct BooleanOptions {
   /// Size of the grid that points are rounded to while finding intersections.
   /// The corners of a stitched result are then moved to where they are on the
   /// original curves, by up to twice this, or 100 times where the two paths
-  /// cross at a small angle. Has to be positive and finite.
+  /// cross at a small angle. Has to be finite, and at least 1e-150.
   double m_snap_round_tolerance = 0.01;
 
   /// Longer quads are split before finding intersections

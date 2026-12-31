@@ -366,11 +366,11 @@ std::vector<LinePiece> sweep_lines(
 }
 
 bool has_valid_tolerances(const BooleanOptions &opts) {
-  // Written so that NaN is rejected too. The inverse of the snap round
-  // tolerance is infinite if it is too small.
-  return opts.m_snap_round_tolerance > 0 &&
+  // Squares of distances that are smaller than a pixel must not underflow
+  constexpr double kMinSnapRoundTolerance = 1e-150;
+  // Written so that NaN is rejected too
+  return opts.m_snap_round_tolerance >= kMinSnapRoundTolerance &&
          std::isfinite(opts.m_snap_round_tolerance) &&
-         std::isfinite(1.0 / opts.m_snap_round_tolerance) &&
          opts.m_flatten_tolerance > 0;
 }
 

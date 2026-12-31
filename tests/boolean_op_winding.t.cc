@@ -406,8 +406,8 @@ TEST_CASE("[winding][fixed] invalid tolerances are rejected") {
   constexpr double kInf = std::numeric_limits<double>::infinity();
   TestPath result;
 
-  // The inverse of 1e-310 is infinite
-  for (double tolerance : {0.0, -1.0, kNaN, kInf, 1e-310}) {
+  // The last three are too small, squared distances could underflow
+  for (double tolerance : {0.0, -1.0, kNaN, kInf, 1e-151, 1e-165, 1e-310}) {
     CAPTURE(tolerance);
     BooleanOptions opts;
     opts.m_snap_round_tolerance = tolerance;
@@ -422,6 +422,17 @@ TEST_CASE("[winding][fixed] invalid tolerances are rejected") {
           BooleanStatus::InvalidTolerance);
   }
   CHECK(result.cmds.empty());
+}
+
+TEST_CASE("[winding][fixed] the smallest valid tolerance works") {
+  BooleanOptions opts;
+  opts.m_snap_round_tolerance = 1.0;
+  opts.m_simplify_tolerance = 0.5;
+  opts.m_split_quad_tolerance = 1e4;
+  // Almost equal circles have the smallest distances
+  const auto a = circle(0, 0, 8000);
+  CHECK(worstError(a, circle(5000, 2000, 8000), opts, 50, 1e-150) == 0);
+  CHECK(worstError(a, circle(1, 0, 8000), opts, 50, 1e-150) == 0);
 }
 
 TEST_CASE("[winding][fixed] invalid coordinates are rejected") {

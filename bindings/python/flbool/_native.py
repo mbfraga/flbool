@@ -62,7 +62,7 @@ OUT_OF_MEMORY = 100
 
 ERRORS = {
     1: "no result",
-    2: "a tolerance is not positive, or not finite",
+    2: "a tolerance is not positive, too small, or not finite",
     3: "a coordinate is NaN, infinite or too large",
     101: "a path has an unknown command, or the wrong number of coordinates",
     102: "an option has an unknown value",
