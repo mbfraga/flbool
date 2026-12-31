@@ -66,6 +66,31 @@ TEST_CASE("[vertex_index] only finds vertices that are close enough") {
   CHECK(splits[0].mVertex.y == near.y);  // Not moved to the curve
 }
 
+TEST_CASE("[vertex_index] finds the same vertices along both axes") {
+  const Bezier3 curve{{0, 0}, {20, 90}, {80, 90}, {100, 0}};
+  const auto onCurve = curve.value_at(0.3);
+  // Many others in the same column or row make it search along the other axis
+  for (const Point step : {Point{0, 200}, Point{200, 0}}) {
+    CAPTURE(step.x);
+    std::vector<Point> points{onCurve};
+    for (int i = 1; i <= 50; ++i) {
+      points.push_back(onCurve + double(i) * step);
+      points.push_back(onCurve - double(i) * step);
+    }
+    const auto graph = graphWithVertices(points);
+    VertexIndex vertices({&graph});
+    std::vector<VertexIndex::Split> splits;
+    // It only sorts by y after enough searches
+    for (int i = 0; i < 1200; ++i) {
+      vertices.find_on(curve, kMaxDistance, kMaxDistance, splits);
+      REQUIRE(splits.size() == 1);
+      REQUIRE(splits[0].mTime == doctest::Approx(0.3));
+      REQUIRE(splits[0].mVertex.x == onCurve.x);
+      REQUIRE(splits[0].mVertex.y == onCurve.y);
+    }
+  }
+}
+
 TEST_CASE("[vertex_index] ignores the ends of a curve, and equal vertices") {
   const Bezier3 curve{{0, 0}, {20, 90}, {80, 90}, {100, 0}};
   const auto middle = curve.value_at(0.4);

@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <span>
 #include <utility>
 
 #include "fl_curve_follower.h"
@@ -22,6 +23,11 @@ namespace {
 /// The exact place is then found with Newton's method.
 constexpr int kMaxDepth = 5;
 
+/// Vertices are also sorted by y after checking this many candidates for each
+/// of them. Checks are cheap, so with less than that, sorting takes longer than
+/// it saves for shapes that are spread evenly.
+constexpr size_t kMaxChecksPerVertex = 512;
+
 bool isSamePlace(Point a, Point b, double maxDistance) {
   return length_squared_between_points(a, b) <= maxDistance * maxDistance;
 }
@@ -32,6 +38,17 @@ Rect controlBox(const Bezier3 &c, double margin) {
   box.enclose(c.p1());
   box.enclose(c.p2());
   return box.adjusted(-margin, -margin, margin, margin);
+}
+
+/// The part of `sorted` with a coordinate from `min` to `max`
+std::span<const Point> findBetween(const std::vector<Point> &sorted,
+                                   double Point::*axis,
+                                   double min,
+                                   double max) {
+  const auto first = std::ranges::lower_bound(sorted, min, {}, axis);
+  const auto last =
+      std::ranges::upper_bound(first, sorted.end(), max, {}, axis);
+  return {first, last};
 }
 
 /// Calls `visit` with a time in every part of a curve that may be close to `pt`
@@ -63,30 +80,42 @@ VertexIndex::VertexIndex(std::initializer_list<const RawGraph *> graphs) {
   for (const auto *graph : graphs) {
     count += graph->mNodes.size();
   }
-  mVertices.reserve(count);
+  mByX.reserve(count);
   for (const auto *graph : graphs) {
     for (const auto &node : graph->mNodes) {
-      mVertices.push_back(node.pt());
+      mByX.push_back(node.pt());
     }
   }
-  std::sort(mVertices.begin(), mVertices.end(), lexicographically_less);
+  std::ranges::sort(mByX, lexicographically_less);
+}
+
+std::span<const Point> VertexIndex::find_candidates(const Rect &box) {
+  const auto inX = findBetween(mByX, &Point::x, box.left(), box.right());
+  if (mByY.empty()) {
+    mCheckedCount += inX.size();
+    if (mCheckedCount <= kMaxChecksPerVertex * mByX.size()) {
+      return inX;
+    }
+    mByY = mByX;
+    std::ranges::sort(mByY, [](const Point &a, const Point &b) {
+      return a.y != b.y ? a.y < b.y : a.x < b.x;
+    });
+  }
+  const auto inY = findBetween(mByY, &Point::y, box.top(), box.bottom());
+  return inX.size() <= inY.size() ? inX : inY;
 }
 
 std::pair<bool, bool> VertexIndex::find_on(const Bezier3 &curve,
                                            double maxDistance,
                                            double maxEndDistance,
-                                           std::vector<Split> &result) const {
+                                           std::vector<Split> &result) {
   result.clear();
   const auto box = controlBox(curve, maxEndDistance);
   // Including their own ones
   int startCount = 0;
   int endCount = 0;
 
-  auto it = std::lower_bound(
-      mVertices.begin(), mVertices.end(), box.left(),
-      [](const Point &vertex, double x) { return vertex.x < x; });
-  for (; it != mVertices.end() && it->x <= box.right(); ++it) {
-    const Point vertex = *it;
+  for (const Point &vertex : find_candidates(box)) {
     if (!box.contains(vertex)) {
       continue;
     }
@@ -126,7 +155,7 @@ std::pair<bool, bool> VertexIndex::find_on(const Bezier3 &curve,
 CurveSplits::CurveSplits(const RawGraph &a,
                          const RawGraph &b,
                          double pixelSize) {
-  const VertexIndex vertices({&a, &b});
+  VertexIndex vertices({&a, &b});
   const std::array graphs{&a, &b};
   std::vector<VertexIndex::Split> found;
   for (size_t path = 0; path < kPathCount; ++path) {

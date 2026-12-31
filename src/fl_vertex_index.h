@@ -59,10 +59,19 @@ class VertexIndex {
   std::pair<bool, bool> find_on(const Bezier3 &curve,
                                 double maxDistance,
                                 double maxEndDistance,
-                                std::vector<Split> &result) const;
+                                std::vector<Split> &result);
 
  private:
-  std::vector<Point> mVertices;  ///< Sorted by x, then by y
+  /// Vertices with the x or y of a box, whichever are fewer
+  std::span<const Point> find_candidates(const Rect &box);
+
+  std::vector<Point> mByX;  ///< Sorted by x, then by y
+
+  /// The same ones sorted by y, then by x. Otherwise curves above each other
+  /// would all check every vertex. Most paths do not need it, so it is empty
+  /// until enough candidates were checked to make up for sorting.
+  std::vector<Point> mByY;
+  size_t mCheckedCount = 0;  ///< Only counted until then
 };
 
 /// Where to split the curves of both paths, and which of them can be equal to
