@@ -358,6 +358,11 @@ class CornerRefiner {
     [[nodiscard]] bool isEndOfCurve() const {
       return epsilon_equals(time(), mIsLast ? 1.0 : 0.0);
     }
+    [[nodiscard]] Point endOfCurve() const {
+      return std::visit(
+          [this](const auto &c) { return mIsLast ? c.pn() : c.p0(); },
+          curve().data());
+    }
   };
 
   /// Whether a corner is close enough to where it was on the grid
@@ -397,9 +402,7 @@ class CornerRefiner {
                                                 Point pt) const {
     for (const auto &end : ends) {
       if (end.isEndOfCurve()) {
-        const auto corner = std::visit(
-            [&](const auto &c) { return end.mIsLast ? c.pn() : c.p0(); },
-            end.curve().data());
+        const auto corner = end.endOfCurve();
         if (isClose(ends, corner, pt, kMaxCornerErrorPixels)) {
           return corner;
         }
@@ -524,7 +527,13 @@ class CornerRefiner {
   /// Without this, the control points and the source would still be those of
   /// the old corner
   void moveEnd(const End &end, Point corner) const {
-    if (end.isEndOfCurve()) {
+    // An edge can also reach the end of its curve because it replaces pieces of
+    // another one. If those cross at a small angle, then the corner can be far
+    // away from there.
+    const double maxError = kMaxCornerErrorPixels * mPixelSize;
+    if (end.isEndOfCurve() &&
+        length_squared_between_points(corner, end.endOfCurve()) <=
+            maxError * maxError) {
       return;
     }
     const double t = timeAt(end, corner);

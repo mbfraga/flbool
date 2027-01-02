@@ -235,6 +235,30 @@ TEST_CASE("[conics] rotated circles are equal") {
   }
 }
 
+TEST_CASE("[conics] arcs end where they cross, not at the end of their curve") {
+  // The other circle is so close that an arc replaces pieces of it until its
+  // own end, which is far away from where they cross
+  constexpr double kDegree = std::numbers::pi / 180;
+  constexpr double kRadius = 15.582669875;
+  const Pt center{0.435814308, 0.078830752};
+  const auto a = conicCircle(0, 0, kRadius, 13.900108194 * kDegree);
+  const auto b =
+      conicCircle(center.x, center.y, kRadius, 69.205680158 * kDegree);
+
+  // Two circles of the same size overlap in a lens
+  const double half = std::hypot(center.x, center.y) / 2;
+  const double lens =
+      2 * (kRadius * kRadius * std::acos(half / kRadius) -
+           half * std::sqrt(kRadius * kRadius - half * half));
+  const double both = 2 * std::numbers::pi * kRadius * kRadius - lens;
+  auto areaOf = [&](BooleanOperator op) {
+    return std::abs(signed_area(run(a, b, op)));
+  };
+  CHECK(std::abs(areaOf(BooleanOperator::Union) - both) < 0.2);
+  CHECK(std::abs(areaOf(BooleanOperator::Intersection) - lens) < 0.2);
+  CHECK(std::abs(areaOf(BooleanOperator::Exclusion) - (both - lens)) < 0.2);
+}
+
 TEST_CASE("[conics] same circle as cubics") {
   // Up to 0.027% apart, so only small ones are equal
   const auto result = run(conicCircle(50, 50, 5), circle(50, 50, 5),
