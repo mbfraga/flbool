@@ -50,9 +50,14 @@ double closest_time(const Bezier3 &curve, const Point &pt, double guess) {
 
 CurveFollower::CurveFollower(const Curve &curve, double tolerance)
     : m_curve(curve.to_cubic()) {
-  const auto box = curve.bounds();
-  tolerance = std::min(
-      tolerance, kMaxRelativeTolerance * std::max(box.width(), box.height()));
+  auto maxTolerance = [](const Rect &box) {
+    return kMaxRelativeTolerance * std::max(box.width(), box.height());
+  };
+  // The bounds are slow to compute, and only matter if the ends are close
+  const auto ends = Rect::make_from_corners(m_curve.p0(), m_curve.pn());
+  if (maxTolerance(ends) < tolerance) {
+    tolerance = std::min(tolerance, maxTolerance(curve.bounds()));
+  }
   m_tolerance_sq = tolerance * tolerance;
 }
 

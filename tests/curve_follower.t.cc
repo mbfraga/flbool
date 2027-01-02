@@ -56,6 +56,14 @@ TEST_CASE("[curve_follower] the tolerance is lower for small curves") {
   CHECK(!follower.follow(moved(curve, 0.2), 0, true));
 }
 
+TEST_CASE("[curve_follower] the tolerance is not lower if the ends are close") {
+  const auto curve = Curve::make_cubic({0, 0}, {60, 80}, {-60, 80}, {0, 0});
+  const CurveFollower follower(curve, 0.1);
+  const auto piece = curve.split_between(0.2, 0.3);
+  CHECK(follower.follow(moved(piece, 0.09), 0.2, true));
+  CHECK(!follower.follow(moved(piece, 0.3), 0.2, true));
+}
+
 TEST_CASE("[curve_follower] a loop is not skipped") {
   // Crosses itself at about (50, 48), at times that add up to 1
   const auto curve =

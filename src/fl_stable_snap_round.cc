@@ -473,9 +473,10 @@ static std::vector<StableSnapRound::SweepEvent> sorted_queue(
   std::vector<SweepEvent> result;
   result.reserve(eventCount);
 
+  // Only large queues need the bounds
   Point min;
   Point max;
-  if (!edges.empty()) {
+  if (eventCount >= kMinRadixSize) {
     min = max = toGrid(edges.front().m_segment.p0());
     for (const auto &edge : edges) {
       for (const Point &end : {edge.m_segment.p0(), edge.m_segment.pn()}) {
