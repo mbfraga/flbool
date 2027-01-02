@@ -206,10 +206,22 @@ inline constexpr struct {
 /// Max distance, per axis, between a point and the pixel it rounds to
 inline constexpr double kPixelReach = 0.5 + 1e-6;
 
+/// The same as `std::floor`, but only for numbers that fit in 64 bits. Pixels
+/// always do, see `max_coordinate`.
+[[nodiscard]] inline double floor_to_pixel(double v) {
+#if defined(__x86_64__) && !defined(__SSE4_1__)
+  // Here `std::floor` is a function call, and not a single instruction
+  const auto whole = double(int64_t(v));
+  return whole - double(whole > v);
+#else
+  return std::floor(v);
+#endif
+}
+
 /// Rounds to the snap rounding pixel that contains the point
 [[nodiscard]] inline Point round(const Point &a) {
-  return {std::floor(a.x + 0.5 + kPixelShift.x),
-          std::floor(a.y + 0.5 + kPixelShift.y)};
+  return {floor_to_pixel(a.x + 0.5 + kPixelShift.x),
+          floor_to_pixel(a.y + 0.5 + kPixelShift.y)};
 }
 
 /// Performs lerp on each dimension between points

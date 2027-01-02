@@ -7,7 +7,21 @@
 
 #include <doctest/doctest.h>
 
+#include <cmath>
+
 using namespace flbool;
+
+TEST_CASE("[floor_to_pixel] is the same as std::floor") {
+  for (const double whole : {0.0, 1.0, 2.0, 1234567.0, 1e14}) {
+    for (const double offset : {0.0, 1e-9, 0.25, 0.5, 0.75}) {
+      for (const double v : {whole + offset, whole - offset}) {
+        CAPTURE(v);
+        CHECK(floor_to_pixel(v) == std::floor(v));
+        CHECK(floor_to_pixel(-v) == std::floor(-v));
+      }
+    }
+  }
+}
 
 TEST_CASE("[snaproundpixelset][all_pins] SnapRoundPixelSet all pins") {
   SnapRoundPixels::PixelSet set;

@@ -466,7 +466,8 @@ static std::vector<StableSnapRound::SweepEvent> sorted_queue(
   };
 
   auto toGrid = [precision](const Point &p) {
-    return Point(std::round(p.x * precision), std::round(p.y * precision));
+    return Point(floor_to_pixel(p.x * precision + 0.5),
+                 floor_to_pixel(p.y * precision + 0.5));
   };
 
   std::vector<SweepEvent> result;
