@@ -5,9 +5,9 @@
 
 #include "fl_stable_snap_round.h"
 #include "fl_intersector.h"
+#include "fl_radix_sort.h"
 
 #include <algorithm>
-#include <array>
 #include <bit>
 #include <cmath>
 #include <cstddef>
@@ -457,10 +457,6 @@ static std::vector<StableSnapRound::SweepEvent> sorted_queue(
     double precision) {
   using SweepEvent = StableSnapRound::SweepEvent;
 
-  constexpr size_t kMinRadixSize = 1024;  ///< Not worth it for less
-  constexpr int kDigitBits = 11;
-  constexpr size_t kDigits = size_t(1) << kDigitBits;
-
   // Event i belongs to edge i / 2, and starts at its end if i is odd
   const size_t eventCount = 2 * edges.size();
   auto createEvent = [&edges](size_t i) {
@@ -518,7 +514,6 @@ static std::vector<StableSnapRound::SweepEvent> sorted_queue(
   };
 
   const int yBits = std::bit_width(uint64_t(max.y - min.y));
-  const int bits = yBits + std::bit_width(uint64_t(max.x - min.x));
 
   std::vector<Key> keys;
   keys.reserve(eventCount);
@@ -529,25 +524,7 @@ static std::vector<StableSnapRound::SweepEvent> sorted_queue(
         {(uint64_t(p.x - min.x) << yBits) | uint64_t(p.y - min.y), i});
   }
 
-  // Sort by one digit at a time, starting with the lowest
-  std::vector<Key> sorted(keys.size());
-  for (int shift = 0; shift < bits; shift += kDigitBits) {
-    auto digit = [shift](const Key &key) {
-      return size_t(key.m_point >> shift) & (kDigits - 1);
-    };
-
-    std::array<size_t, kDigits> offsets{};
-    for (const auto &key : keys) {
-      ++offsets[digit(key)];
-    }
-    std::exclusive_scan(offsets.begin(), offsets.end(), offsets.begin(),
-                        size_t(0));
-    for (const auto &key : keys) {
-      sorted[offsets[digit(key)]++] = key;
-    }
-    std::swap(keys, sorted);
-  }
-  sorted = {};
+  radix_sort(keys, [](const Key &key) { return key.m_point; });
 
   for (size_t first = 0; first < keys.size();) {
     size_t last = first;

@@ -39,6 +39,7 @@ set (FLBOOL_PRIVATE_HEADERS
     fl_path_graph_cookie_util.h
     fl_path_graph_slivers.h
     fl_path_simplify.h
+    fl_radix_sort.h
     fl_snap_round_pixels.h
     fl_stable_snap_round.h
     fl_vertex_index.h

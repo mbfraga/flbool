@@ -6,9 +6,11 @@
 #include "fl_intersector.h"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <numeric>
 #include <optional>
 #include <span>
 #include <utility>
@@ -18,6 +20,7 @@
 #include "fl_geometry.h"
 #include "fl_intersect_util.h"
 #include "fl_path_graph_slivers.h"
+#include "fl_radix_sort.h"
 
 namespace flbool {
 
@@ -473,43 +476,78 @@ void Intersector::join_parts() {
   std::erase_if(m_neighbors, [this](const Neighbor &neighbor) {
     return m_store.parts_of(neighbor.m_chain).size() < 2;
   });
-  std::sort(m_neighbors.begin(), m_neighbors.end(),
-            [](const Neighbor &a, const Neighbor &b) {
-              return a.m_chain != b.m_chain ? a.m_chain < b.m_chain
-                                            : a.m_other < b.m_other;
-            });
-  for (size_t first = 0, end = 0; first < m_neighbors.size(); first = end) {
-    const int chain = m_neighbors[first].m_chain;
-    while (end < m_neighbors.size() && m_neighbors[end].m_chain == chain) {
-      ++end;
-    }
-    join_parts_of(chain, std::span(m_neighbors).subspan(first, end - first));
+  // Counting sort by chain, `starts` is one ahead until all are placed
+  std::vector<size_t> starts(m_store.chain_count() + 2, 0);
+  for (const auto &neighbor : m_neighbors) {
+    ++starts[size_t(neighbor.m_chain) + 2];
   }
+  std::partial_sum(starts.begin(), starts.end(), starts.begin());
+  std::vector<Neighbor> sorted(m_neighbors.size());
+  for (const auto &neighbor : m_neighbors) {
+    sorted[starts[size_t(neighbor.m_chain) + 1]++] = neighbor;
+  }
+  for (size_t chain = 0; chain < m_store.chain_count(); ++chain) {
+    const auto neighbors = std::span(sorted).subspan(
+        starts[chain], starts[chain + 1] - starts[chain]);
+    if (neighbors.empty()) {
+      continue;
+    }
+    std::sort(neighbors.begin(), neighbors.end(),
+              [](const Neighbor &a, const Neighbor &b) {
+                return a.m_other < b.m_other;
+              });
+    join_parts_of(int(chain), neighbors);
+  }
+}
+
+/// Where the sweep line reaches a chain, or leaves it
+struct Event {
+  double x;
+  int key;
+  bool isLeft;
+};
+
+/// Sorts by x. For the same x, left events come first, then sorted by key.
+///
+/// Large queues are only sorted by x, and events with the same one stay in
+/// order. So all left events have to be before the others, both sorted by key.
+static void sort_events(std::vector<Event> &queue) {
+  if (queue.size() < kMinRadixSize) {
+    std::sort(queue.begin(), queue.end(), [](const Event &a, const Event &b) {
+      if (a.x != b.x) {
+        return a.x < b.x;
+      }
+      return a.isLeft != b.isLeft ? a.isLeft : a.key < b.key;
+    });
+    return;
+  }
+
+  // Integers with the same order as the doubles
+  radix_sort(queue, [](const Event &event) {
+    constexpr uint64_t kSign = uint64_t(1) << 63;
+    const auto bits = std::bit_cast<uint64_t>(event.x + 0.0);  // -0 becomes 0
+    return (bits & kSign) != 0 ? ~bits : bits | kSign;
+  });
 }
 
 void Intersector::run() {
   const int chainCount = int(m_store.chain_count());
+  m_neighbors.reserve(4 * size_t(chainCount));
+  m_junctions.reserve(size_t(chainCount));
+  m_points.reserve(64);
+  m_crossings.reserve(32);
 
   // The sweep line passes from left to right. Chains stay active for a bit
   // longer, to also find those that are only close.
-  struct Event {
-    double x;
-    int key;
-    bool isLeft;
-  };
-  std::vector<Event> queue;
-  queue.reserve(2 * size_t(chainCount));
+  // First all left events, then all others, see `sort_events`
+  std::vector<Event> queue(2 * size_t(chainCount));
   for (int i = 0; i < chainCount; ++i) {
     const PieceBounds bounds(piece(i));
-    queue.push_back({bounds.m_min.x, i, true});
-    queue.push_back({bounds.m_max.x + kMinGapBetweenPaths, i, false});
+    queue[size_t(i)] = {bounds.m_min.x, i, true};
+    queue[size_t(chainCount + i)] = {bounds.m_max.x + kMinGapBetweenPaths, i,
+                                     false};
   }
-  std::sort(queue.begin(), queue.end(), [](const Event &a, const Event &b) {
-    if (a.x != b.x) {
-      return a.x < b.x;
-    }
-    return a.isLeft != b.isLeft ? a.isLeft : a.key < b.key;
-  });
+  sort_events(queue);
 
   /// Chain that crosses the sweep line, with its vertical bounds
   struct ActiveChain {
@@ -519,6 +557,7 @@ void Intersector::run() {
   };
   // In no particular order, so that adding and removing is fast
   std::vector<ActiveChain> status;
+  status.reserve(64);
   // Index into `status` by key
   std::vector<size_t> statusIndices(size_t(chainCount), 0);
 
