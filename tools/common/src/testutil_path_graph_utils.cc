@@ -112,6 +112,10 @@ BLPath graph_to_path(const flbool::PathGraph &graph) {
                      std::get_if<flbool::Bezier3::Cmds>(&details)) {
         path.cubic_to(cubic->m_p0.x, cubic->m_p0.y, cubic->m_p1.x,
                       cubic->m_p1.y, to.x, to.y);
+      } else if (const auto *conic =
+                     std::get_if<flbool::Conic::Cmds>(&details)) {
+        path.conic_to(conic->m_p1.x, conic->m_p1.y, to.x, to.y,
+                      conic->shape_weight());
       } else {
         path.line_to(to.x, to.y);
       }

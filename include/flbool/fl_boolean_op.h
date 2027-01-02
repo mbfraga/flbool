@@ -17,7 +17,7 @@ namespace flbool {
 ///
 /// An operation on two paths takes these steps:
 /// 1. Split curves into lines and monotonic quads. Cubics are approximated by
-///    quads.
+///    quads, and conics by cubics first.
 /// 2. Find all intersections with stable snap rounding, which moves points to a
 ///    grid. Curves are flattened where something is close.
 /// 3. Sweep over the resulting segments, and keep those with the inside of the
@@ -28,8 +28,8 @@ namespace flbool {
 /// 6. Traverse the graph to write the figures of the result.
 ///
 /// What to expect from it:
-/// - Curves of the result are parts of the original ones, also cubics. The
-///   approximations are only used to find where to split them.
+/// - Curves of the result are parts of the original ones, also cubics and
+///   conics. The approximations are only used to find where to split them.
 /// - Snap rounding is robust in degenerate cases such as shared edges, but
 ///   points can move slightly, see `BooleanOptions::m_snap_round_tolerance`.
 /// - The default tolerances are meant for units of about a pixel. For anything
@@ -37,7 +37,8 @@ namespace flbool {
 /// - Thin regions and gaps between two paths are removed by default, see
 ///   `BooleanOptions::m_remove_slivers`. Within a single path they are kept, so
 ///   one with outlines that almost overlap can come out in many pieces.
-/// - Arcs are not supported. Convert them to cubics first.
+/// - Arcs of circles and ellipses are conics, see `IPathSink::conic_to`. As
+///   cubics they are not exact, and a rotated circle is not equal to itself.
 /// - To know which curve a segment comes from, override `IPathSink::source`.
 ///
 /// How it came to be, and ideas for the future, are in docs/background.md.
@@ -70,7 +71,8 @@ namespace flbool {
 /// what
 ///         is wrong with the input, and nothing is written to `result`.
 ///         Coordinates are not valid if they are NaN, infinite or over 1e14
-///         times the snap round tolerance. Internal failures are not reported:
+///         times the snap round tolerance, or if the weight of a conic is not
+///         positive and finite. Internal failures are not reported:
 ///         the result is still written, but may be wrong in places. In debug
 ///         builds of the library, or if it is built with
 ///         `FL_ENABLE_RUNTIME_ASSERTS`, they stop the program instead.

@@ -27,6 +27,9 @@ struct CommandSink : IPathSink {
   void cubic_to(double, double, double, double, double, double) override {
     commands += 'C';
   }
+  void conic_to(double, double, double, double, double) override {
+    commands += 'W';
+  }
   void close() override { commands += 'Z'; }
 
   std::string commands;

@@ -64,6 +64,9 @@ struct OpenFigureCounter : IPathSink {
   void cubic_to(double, double, double, double, double x, double y) override {
     last = {x, y};
   }
+  void conic_to(double, double, double x, double y, double) override {
+    last = {x, y};
+  }
   void close() override {}
   void finish() {
     if (!epsilon_equals(start, last)) {

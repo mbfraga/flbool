@@ -5,11 +5,12 @@
 # flbool
 
 A C++ library for boolean operations on 2D paths made of lines, quadratic and
-cubic Béziers: union, intersection, exclusion and both differences.
+cubic Béziers, and conics: union, intersection, exclusion and both differences.
 
 - Tells if shapes overlap, are equal, or contain each other or a point, and their area
   and bounds.
 - Lines and curves can be clipped with a shape, without closing them.
+- Circles and ellipses can be exact, as conics.
 - Curves stay curves: they are only flattened to find intersections, and the
   pieces are stitched back together afterwards.
 - Intersections are found with stable snap rounding, to be robust in degenerate
@@ -87,6 +88,9 @@ struct SvgSink : flbool::IPathSink {
     std::cout << "C" << c0x << " " << c0y << " " << c1x << " " << c1y << " "
               << x << " " << y << " ";
   }
+  void conic_to(double, double, double, double, double) override {
+    // Only called if the input has conics, which SVG does not support
+  }
   void close() override { std::cout << "Z "; }
 };
 
@@ -151,7 +155,8 @@ int main(void) {
                           FLBOOL_LINE_TO, FLBOOL_CLOSE};
   const double a[] = {0, 0, 20, 0, 20, 20, 0, 20};
   const double b[] = {10, 10, 30, 10, 30, 30, 10, 30};
-  const flbool_path paths[] = {{cmds, 5, a, 8}, {cmds, 5, b, 8}};
+  const flbool_path paths[] = {{cmds, 5, a, 8, NULL, 0},
+                               {cmds, 5, b, 8, NULL, 0}};
 
   flbool_options opts;
   flbool_options_init(&opts, sizeof(opts));

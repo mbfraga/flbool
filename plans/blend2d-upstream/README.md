@@ -1,7 +1,8 @@
 # Blend2D upstream
 
 What it would take to contribute the algorithm to [Blend2D](https://blend2d.com), as an
-operation on `BLPath`. Compared with v0.21.3 (`58ca946`). Nothing has been ported.
+operation on `BLPath`. Compared with v0.21.3 (`58ca946`). There is a port in the branch
+`path-boolean-conics` of a local clone, which this plan was not updated for.
 
 flbool stays its own library. The port is an adapted copy in a branch of Blend2D, and
 nothing here changes this repository. Improvements that flbool should have anyway are
@@ -70,8 +71,8 @@ These could be a first, small pull request, if upstream wants them separately.
       ours.
 - [ ] The result may be one of the inputs. Write to a temporary path and assign it at
       the end, which also leaves the result alone if memory runs out.
-- [ ] Conics: a `BLPath` can have them, and flbool does not support them. Convert them to
-      cubics, as `PathAppender::conic_to` does. That is an approximation.
+- [ ] Conics: flbool has them as well now, but [in another way](../conics/README.md) than
+      the port. Decide if the port should follow.
 - [ ] Errors: `BL_ERROR_INVALID_GEOMETRY` for coordinates and malformed paths,
       `BL_ERROR_INVALID_VALUE` for options.
 

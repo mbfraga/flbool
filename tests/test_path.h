@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <numbers>
 #include <random>
 #include <utility>
 #include <vector>
@@ -32,6 +33,7 @@ struct TestPath : IPathSource, IPathSink {
     Pt c0;
     Pt c1;
     Pt p;
+    double w = 1;  ///< Only for conics
   };
 
   void move_to(double x, double y) override {
@@ -51,6 +53,13 @@ struct TestPath : IPathSource, IPathSink {
                 double y) override {
     cmds.push_back({'C', {c0x, c0y}, {c1x, c1y}, {x, y}});
   }
+  void conic_to(double c0x,
+                double c0y,
+                double x,
+                double y,
+                double weight) override {
+    cmds.push_back({'W', {c0x, c0y}, {}, {x, y}, weight});
+  }
   void close() override { cmds.push_back({'Z', {}, {}, {}}); }
 
   void stream_to(IPathSink &sink) const override {
@@ -68,6 +77,9 @@ struct TestPath : IPathSource, IPathSink {
         case 'C':
           sink.cubic_to(c.c0.x, c.c0.y, c.c1.x, c.c1.y, c.p.x, c.p.y);
           break;
+        case 'W':
+          sink.conic_to(c.c0.x, c.c0.y, c.p.x, c.p.y, c.w);
+          break;
         default:
           sink.close();
       }
@@ -79,7 +91,7 @@ struct TestPath : IPathSource, IPathSink {
 
 using Lines = std::vector<std::pair<Pt, Pt>>;
 
-/// Point of the line, quad or cubic that `cmd` draws
+/// Point of the line or curve that `cmd` draws
 inline Pt pointOn(Pt from, const TestPath::Cmd &cmd, double t) {
   const double m = 1 - t;
   auto eval = [&](double p0, double p1, double p2, double p3) {
@@ -89,6 +101,9 @@ inline Pt pointOn(Pt from, const TestPath::Cmd &cmd, double t) {
       case 'C':
         return m * m * m * p0 + 3 * m * m * t * p1 + 3 * m * t * t * p2 +
                t * t * t * p3;
+      case 'W':
+        return (m * m * p0 + 2 * m * t * cmd.w * p1 + t * t * p3) /
+               (m * m + 2 * m * t * cmd.w + t * t);
       default:
         return m * p0 + t * p3;
     }
@@ -318,6 +333,27 @@ inline TestPath circle(double x, double y, double r) {
   p.cubic_to(x - k, y + r, x - r, y + k, x - r, y);
   p.cubic_to(x - r, y - k, x - k, y - r, x, y - r);
   p.cubic_to(x + k, y - r, x + r, y - k, x + r, y);
+  p.close();
+  return p;
+}
+
+/// Exact circle made of conics, which starts at an angle
+inline TestPath conicCircle(double x, double y, double r, double angle = 0) {
+  constexpr int kArcs = 4;
+  const double step = 2 * std::numbers::pi / kArcs;
+  const double weight = std::cos(step / 2);
+  auto at = [&](double index, double radius) {
+    const double a = angle + index * step;
+    return Pt{x + radius * std::cos(a), y + radius * std::sin(a)};
+  };
+  TestPath p;
+  const auto start = at(0, r);
+  p.move_to(start.x, start.y);
+  for (int i = 0; i < kArcs; ++i) {
+    const auto c = at(i + 0.5, r / weight);
+    const auto to = i + 1 < kArcs ? at(i + 1, r) : start;
+    p.conic_to(c.x, c.y, to.x, to.y, weight);
+  }
   p.close();
   return p;
 }

@@ -58,6 +58,9 @@ struct Sink : flbool::IPathSink {
                 double y) override {
     path.push_back({'C', {c0x, c0y}, {c1x, c1y}, {x, y}});
   }
+  void conic_to(double, double, double, double, double) override {
+    throw std::runtime_error("a conic, but the cases have none");
+  }
   void close() override { path.push_back({'Z', {}, {}, {}}); }
 
   Path path;

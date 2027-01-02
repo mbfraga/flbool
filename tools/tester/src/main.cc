@@ -77,6 +77,13 @@ class SinkBLPath : public flbool::IPathSink {
                 double y) override {
     m_path.cubic_to(c0x, c0y, c1x, c1y, x, y);
   }
+  void conic_to(double c0x,
+                double c0y,
+                double x,
+                double y,
+                double weight) override {
+    m_path.conic_to(c0x, c0y, x, y, weight);
+  }
   void close() override { m_path.close(); }
 
  private:

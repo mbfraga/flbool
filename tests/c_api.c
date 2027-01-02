@@ -30,7 +30,7 @@ static const double kB[] = {10, 10, 30, 10, 30, 30, 10, 30};
 static const double kNans[] = {0, 0, NAN, 0, 20, 20, 0, 20};
 
 static flbool_path rect(const double *coords) {
-  const flbool_path path = {kRect, 5, coords, 8};
+  const flbool_path path = {kRect, 5, coords, 8, NULL, 0};
   return path;
 }
 
@@ -77,7 +77,7 @@ static void test_curves(void) {
   static const uint8_t kCmds[] = {FLBOOL_MOVE_TO, FLBOOL_QUAD_TO,
                                   FLBOOL_CUBIC_TO, FLBOOL_CLOSE};
   static const double kCoords[] = {0, 0, 10, -10, 20, 0, 20, 10, 0, 10, 0, 0};
-  const flbool_path path = {kCmds, 4, kCoords, 12};
+  const flbool_path path = {kCmds, 4, kCoords, 12, NULL, 0};
   flbool_result *result = NULL;
   flbool_path out;
 
@@ -96,8 +96,56 @@ static void test_curves(void) {
   flbool_result_free(result);
 }
 
+/* Upper half of a circle around (0, 0) with a radius of 10 */
+static const uint8_t kHalfCmds[] = {FLBOOL_MOVE_TO, FLBOOL_CONIC_TO,
+                                    FLBOOL_CONIC_TO, FLBOOL_CLOSE};
+static const double kHalfCoords[] = {10, 0, 10, 10, 0, 10, -10, 10, -10, 0};
+static const double kHalfWeights[] = {0.70710678118654752, 0.70710678118654752};
+
+static flbool_path half_circle(void) {
+  const flbool_path path = {kHalfCmds, 4, kHalfCoords, 10, kHalfWeights, 2};
+  return path;
+}
+
+static void test_conics(void) {
+  const double pi = 3.14159265358979324;
+  const flbool_path half = half_circle();
+  flbool_path paths[2];
+  flbool_options opts;
+  flbool_result *result = NULL;
+  flbool_path out;
+  double area = 0;
+  size_t conics = 0;
+
+  CHECK(flbool_signed_area(&half, &area) == FLBOOL_OK);
+  CHECK(fabs(area - 50 * pi) < 1e-9);
+
+  /* Cut off one quarter */
+  paths[0] = half;
+  paths[1] = rect(kA);
+  flbool_options_init(&opts, sizeof(opts));
+  opts.op = FLBOOL_A_WITHOUT_B;
+  CHECK(flbool_boolean_op(paths, 2, &opts, &result) == FLBOOL_OK);
+  if (!result) {
+    CHECK(0);
+    return;
+  }
+  /* The result can be read again */
+  out = flbool_result_path(result);
+  CHECK(flbool_signed_area(&out, &area) == FLBOOL_OK);
+  CHECK(fabs(area - 25 * pi) < 1e-6);
+  for (size_t i = 0; i < out.cmd_count; ++i) {
+    conics += out.cmds[i] == FLBOOL_CONIC_TO;
+  }
+  CHECK(conics == 1 && out.weight_count == 1);
+  if (out.weight_count == 1) {
+    CHECK(fabs(out.weights[0] - kHalfWeights[0]) < 1e-9);
+  }
+  flbool_result_free(result);
+}
+
 static void test_empty(void) {
-  const flbool_path empty = {NULL, 0, NULL, 0};
+  const flbool_path empty = {NULL, 0, NULL, 0, NULL, 0};
   flbool_result *result = NULL;
 
   CHECK(flbool_boolean_op(NULL, 0, NULL, &result) == FLBOOL_OK);
@@ -122,7 +170,8 @@ static void check_error(const flbool_path *paths,
 }
 
 static void test_errors(void) {
-  static const uint8_t kUnknown[] = {FLBOOL_MOVE_TO, 5};
+  static const double kBadWeights[] = {1, 0};
+  static const uint8_t kUnknown[] = {FLBOOL_MOVE_TO, 6};
   flbool_options opts;
   flbool_path path = rect(kA);
 
@@ -145,6 +194,19 @@ static void test_errors(void) {
   path.coord_count = 2;
   check_error(&path, 1, NULL, FLBOOL_INVALID_PATH);
   path = rect(kNans);
+  check_error(&path, 1, NULL, FLBOOL_INVALID_COORDINATE);
+
+  /* Weights */
+  path = half_circle();
+  path.weight_count = 1;
+  check_error(&path, 1, NULL, FLBOOL_INVALID_PATH);
+  path.weight_count = 3;
+  check_error(&path, 1, NULL, FLBOOL_INVALID_PATH);
+  path = half_circle();
+  path.weights = NULL;
+  check_error(&path, 1, NULL, FLBOOL_INVALID_PATH);
+  path = half_circle();
+  path.weights = kBadWeights;
   check_error(&path, 1, NULL, FLBOOL_INVALID_COORDINATE);
 
   /* Options */
@@ -183,7 +245,7 @@ static void test_older_options(void) {
 static void test_clip_lines(void) {
   static const uint8_t kLine[] = {FLBOOL_MOVE_TO, FLBOOL_LINE_TO};
   static const double kCoords[] = {-10, 5, 30, 5};
-  const flbool_path line = {kLine, 2, kCoords, 4};
+  const flbool_path line = {kLine, 2, kCoords, 4, NULL, 0};
   const flbool_path area = rect(kA);
   flbool_result *result = NULL;
   flbool_path out;
@@ -287,7 +349,7 @@ static void test_queries(void) {
   static const double kReversed[] = {0, 0, 0, 20, 20, 20, 20, 0};
   const flbool_path path = rect(kB);
   const flbool_path reversed = rect(kReversed);
-  const flbool_path empty = {NULL, 0, NULL, 0};
+  const flbool_path empty = {NULL, 0, NULL, 0, NULL, 0};
   double area = -1;
   flbool_rect box = {0, 0, 0, 0};
   int32_t count = -5;
@@ -350,6 +412,7 @@ static void test_query_errors(void) {
 int main(void) {
   test_intersection();
   test_curves();
+  test_conics();
   test_empty();
   test_errors();
   test_older_options();

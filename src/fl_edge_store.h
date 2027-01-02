@@ -46,6 +46,9 @@ struct OriginalCurve {
 /// - their ends round to the same pixels, as there would be a gap otherwise
 /// - each control point is at most `kMaxTwinDistance` away from its counterpart
 ///
+/// Conics are only twins of other conics. They are compared as the cubics that
+/// are closest to their shape, so their times can be different.
+///
 /// Parts are only compared to the first one of each group of twins, so two
 /// later ones can be up to twice as far apart. Lines never have a `CurvePart`.
 ///
@@ -68,6 +71,10 @@ struct CurvePart {
   /// Index of the next twin. These form a ring: the last one leads back to the
   /// first, and a part without twins to itself. The order is arbitrary.
   int m_next_twin;
+
+  /// Square root of the weight at the end of a conic, 1 for other curves. Twins
+  /// have the same shape, but other weights and so other times.
+  double m_time_ratio;
 };
 
 /// Original curves of both paths. Allows to find the curve that a cookie refers
@@ -79,6 +86,12 @@ struct PathStoreContainer {
   /// Parts of cubics that `MonoCubicRef` refers to. Not in pixels.
   std::vector<MonoCubic> m_cubics;
 
+  /// The same for conics and `MonoConicRef`
+  std::vector<MonoConic> m_conics;
+
+  /// How far a cubic can be from a conic, and quads from that cubic
+  double m_conic_tolerance = 0.0;
+
   /// Only of curves that may have a twin, in the order of their segments
   std::vector<CurvePart> m_curve_parts;
   double m_precision = 1.0;  ///< Pixels per unit
@@ -88,9 +101,15 @@ struct PathStoreContainer {
   }
 
   /// Stores a cubic. `p0` and `pn` are its ends, in pixels.
-  MonoCubicRef add_cubic(const MonoCubic &cubic, Point p0, Point pn) {
+  MonoCubicRef add_mono(const MonoCubic &cubic, Point p0, Point pn) {
     m_cubics.push_back(cubic);
     return {p0, pn, int(m_cubics.size()) - 1};
+  }
+
+  /// The same for a conic
+  MonoConicRef add_mono(const MonoConic &conic, Point p0, Point pn) {
+    m_conics.push_back(conic);
+    return {p0, pn, int(m_conics.size()) - 1};
   }
 };
 
@@ -120,12 +139,13 @@ class Level1StoreBuilder {
   ///
   /// Twins are added too, as their curve has to be known later, and as they
   /// mark the gap that they leave between the segments of their own curve.
-  bool add_curve_part(const Bezier3 &part, const PathCookie &cookie);
+  bool add_curve_part(const Curve &part, const PathCookie &cookie);
 
   /// First one of a group of twins, or a part that has none so far
   struct FirstPart {
     int m_index;                    ///< Of the `CurvePart`
     std::array<Point, 4> m_points;  ///< As a cubic, in pixels
+    bool m_is_conic;
   };
 
   /// First curve parts by a hash of the pixels of their ends, which is the same
@@ -149,8 +169,8 @@ struct Piece {
   int m_first;
   int m_end;
 
-  /// Lines, if there is only one level 1 segment and it is not a cubic. The end
-  /// is 0 if it is not known yet how many that takes.
+  /// Lines, if there is only one level 1 segment and it is not a cubic or
+  /// conic. The end is 0 if it is not known yet how many that takes.
   int m_first_line = 0;
   int m_end_line = 0;
   int m_line_count = 0;  ///< Of the whole level 1 segment
@@ -169,7 +189,8 @@ struct Part {
 };
 
 /// Stores curves as level 1 segments, which are lines and monotonic curves, and
-/// decides how finely they are flattened. Cubics are replaced by quads first.
+/// decides how finely they are flattened. Conics are replaced by cubics first,
+/// and those by quads.
 ///
 /// Consecutive parts of a curve that go in the same direction are a chain, and
 /// so is every line. A chain starts as a single piece, and is only split where
@@ -215,7 +236,7 @@ class EdgeStore {
 
   // accessors
 
-  /// Halves of cubics are added at the end, once they are split
+  /// Halves of cubics and conics are added at the end, once they are split
   const std::vector<SubSegRef> &level1_segments() const { return m_lvl1; }
 
   /// The first ones are the whole chains
@@ -296,8 +317,13 @@ class EdgeStore {
   bool split_new_piece(int index, double flattenTolerance);
 
   /// Makes a piece that is a single cubic refer to two halves of it instead:
-  /// either cubics, or quads if those are close enough
-  void halve_cubic(Piece &piece);
+  /// either cubics, or quads if those are close enough. Takes a copy, as adding
+  /// the halves moves the stored one.
+  void halve_cubic(Piece &piece, MonoCubic cubic);
+
+  /// The same for a conic. The halves are conics, or those of a cubic if that
+  /// is close enough.
+  void halve_conic(Piece &piece, MonoConic conic);
 
   PathStoreContainer m_origs;
   std::vector<SubSegRef> m_lvl1;

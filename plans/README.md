@@ -18,6 +18,8 @@ What is left to do, and why. Every plan has its own directory here, with a
 
 ## Later
 
+- [Conics](conics/README.md): done in C++, C and Python, not yet in TypeScript and the
+  conformance cases
 - [Later](later/README.md): nesting of holes, dividing shapes, where outlines cross, a path
   type, and one sweep for many paths. Not anytime soon
 
@@ -34,12 +36,9 @@ What is left to do, and why. Every plan has its own directory here, with a
   lines, so a point on the true curve may miss their pixels. Curves are only flattened
   where something is close, see [small curves](archive/small-curves/README.md), so there is less to
   gain than before. Only worth it if the sweep itself works on curves.
-- **Conics.** Exact circles and ellipses, so that rotated ones are equal. Few shapes gain
-  from it, and it is a large change. See [the plan](archive/conics/README.md), in case
-  someone needs exact conics in results.
 - **Vectorization.** Only helps with many active segments, and needs intrinsics for every
   platform. See [the measurements](archive/vectorization/README.md).
 - **Transforms.** A source can transform its points while it writes them, which is exact
-  for lines, quads and cubics.
+  for all curves.
 - **Offsets, strokes, Minkowski sums and triangulation.** Other problems than boolean
   operations. Resolving a single path helps to clean up the offsets of another library.

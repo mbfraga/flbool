@@ -56,6 +56,14 @@ struct flbool_result final : IPathSink {
                 double y) override {
     add(FLBOOL_CUBIC_TO, {c0x, c0y, c1x, c1y, x, y});
   }
+  void conic_to(double c0x,
+                double c0y,
+                double x,
+                double y,
+                double weight) override {
+    add(FLBOOL_CONIC_TO, {c0x, c0y, x, y});
+    m_weights.push_back(weight);
+  }
   void close() override { add(FLBOOL_CLOSE, {}); }
 
   void source(const SegmentSource &source) override {
@@ -72,6 +80,7 @@ struct flbool_result final : IPathSink {
 
   std::vector<uint8_t> m_cmds;
   std::vector<double> m_coords;
+  std::vector<double> m_weights;         ///< Of every conic
   std::vector<flbool_source> m_sources;  ///< Of every command
   flbool_source m_next_source = kNoSource;
 };
@@ -79,7 +88,7 @@ struct flbool_result final : IPathSink {
 namespace {
 
 /// By command
-constexpr size_t kCoordCounts[] = {2, 2, 4, 6, 0};
+constexpr size_t kCoordCounts[] = {2, 2, 4, 6, 0, 4};
 
 /// Reads a path from arrays, which have to be valid
 struct ArraySource : IPathSource {
@@ -87,6 +96,7 @@ struct ArraySource : IPathSource {
 
   void stream_to(IPathSink &sink) const override {
     const double *c = m_path.coords;
+    const double *weight = m_path.weights;
     for (size_t i = 0; i < m_path.cmd_count; ++i) {
       switch (m_path.cmds[i]) {
         case FLBOOL_MOVE_TO:
@@ -101,6 +111,9 @@ struct ArraySource : IPathSource {
         case FLBOOL_CUBIC_TO:
           sink.cubic_to(c[0], c[1], c[2], c[3], c[4], c[5]);
           break;
+        case FLBOOL_CONIC_TO:
+          sink.conic_to(c[0], c[1], c[2], c[3], *weight++);
+          break;
         default:
           sink.close();
       }
@@ -113,17 +126,20 @@ struct ArraySource : IPathSource {
 
 bool is_valid_path(const flbool_path &path) {
   if ((path.cmd_count > 0 && !path.cmds) ||
-      (path.coord_count > 0 && !path.coords)) {
+      (path.coord_count > 0 && !path.coords) ||
+      (path.weight_count > 0 && !path.weights)) {
     return false;
   }
-  size_t count = 0;
+  size_t coordCount = 0;
+  size_t weightCount = 0;
   for (size_t i = 0; i < path.cmd_count; ++i) {
-    if (path.cmds[i] > FLBOOL_CLOSE) {
+    if (path.cmds[i] > FLBOOL_CONIC_TO) {
       return false;
     }
-    count += kCoordCounts[path.cmds[i]];
+    coordCount += kCoordCounts[path.cmds[i]];
+    weightCount += path.cmds[i] == FLBOOL_CONIC_TO;
   }
-  return count == path.coord_count;
+  return coordCount == path.coord_count && weightCount == path.weight_count;
 }
 
 bool are_valid_paths(const flbool_path *paths, size_t count) {
@@ -290,8 +306,9 @@ flbool_status flbool_clip_lines(const flbool_path *lines,
 }
 
 flbool_path flbool_result_path(const flbool_result *result) {
-  return {result->m_cmds.data(), result->m_cmds.size(), result->m_coords.data(),
-          result->m_coords.size()};
+  return {result->m_cmds.data(),    result->m_cmds.size(),
+          result->m_coords.data(),  result->m_coords.size(),
+          result->m_weights.data(), result->m_weights.size()};
 }
 
 const flbool_source *flbool_result_sources(const flbool_result *result) {

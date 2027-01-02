@@ -456,7 +456,7 @@ BooleanStatus prepare_last_step(const std::vector<const IPathSource *> &paths,
       continue;
     }
     auto next = RawGraph::build_from_source(*paths[i], int(i));
-    if (!next.is_within(max_coordinate(opts))) {
+    if (!next.is_valid(max_coordinate(opts))) {
       return BooleanStatus::InvalidCoordinate;
     }
     replace_folded_curves(next,

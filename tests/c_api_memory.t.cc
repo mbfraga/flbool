@@ -71,11 +71,13 @@ void operator delete(void *memory, std::size_t) noexcept {
 
 TEST_CASE("[c_api] nothing leaks, also if memory runs out at any point") {
   // Overlapping shapes with curves, to go through all steps
-  const uint8_t cmds[] = {FLBOOL_MOVE_TO, FLBOOL_CUBIC_TO, FLBOOL_QUAD_TO,
+  const uint8_t cmds[] = {FLBOOL_MOVE_TO, FLBOOL_CUBIC_TO, FLBOOL_CONIC_TO,
                           FLBOOL_CLOSE};
+  const double weight = 0.7;
   const double a[] = {0, 0, 0, 60, 80, 60, 90, 0, 45, -30, 0, 0};
   const double b[] = {30, 10, 30, 70, 110, 70, 120, 10, 75, -20, 30, 10};
-  const flbool_path paths[] = {{cmds, 4, a, 12}, {cmds, 4, b, 12}};
+  const flbool_path paths[] = {{cmds, 4, a, 12, &weight, 1},
+                               {cmds, 4, b, 12, &weight, 1}};
 
   // For functions that return a new result
   auto check_result_memory = [](auto function) {

@@ -64,6 +64,8 @@ std::vector<double> findFigureSizes(const RawGraph &path) {
     } else if (const auto *cubic = std::get_if<Bezier3::Cmds>(&details)) {
       box.enclose(cubic->m_p0);
       box.enclose(cubic->m_p1);
+    } else if (const auto *conic = std::get_if<Conic::Cmds>(&details)) {
+      box.enclose(conic->m_p1);
     }
   }
 

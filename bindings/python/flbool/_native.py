@@ -18,6 +18,8 @@ class Path(ctypes.Structure):
         ("cmd_count", c_size_t),
         ("coords", POINTER(c_double)),
         ("coord_count", c_size_t),
+        ("weights", POINTER(c_double)),
+        ("weight_count", c_size_t),
     ]
 
 
@@ -63,8 +65,9 @@ OUT_OF_MEMORY = 100
 ERRORS = {
     1: "no result",
     2: "a tolerance is not positive, too small, or not finite",
-    3: "a coordinate is NaN, infinite or too large",
-    101: "a path has an unknown command, or the wrong number of coordinates",
+    3: "a coordinate is NaN, infinite or too large, or a weight is not positive and"
+    " finite",
+    101: "a path has an unknown command, or the wrong number of coordinates or weights",
     102: "an option has an unknown value",
 }
 

@@ -22,6 +22,7 @@ set (FLBOOL_PRIVATE_HEADERS
     fl_assert.h
     fl_boolean_op_priv.h
     fl_bezier.h
+    fl_conic.h
     fl_curve.h
     fl_curve_base_types.h
     fl_curve_follower.h

@@ -56,7 +56,10 @@ class VertexIndex {
   /// Returns whether another vertex is up to `maxEndDistance` away from the
   /// start of the curve, and the same for its end. That distance can not be
   /// less than `maxDistance`.
-  std::pair<bool, bool> find_on(const Bezier3 &curve,
+  ///
+  /// Only for `Bezier3` and `Conic`.
+  template <typename CurveT>
+  std::pair<bool, bool> find_on(const CurveT &curve,
                                 double maxDistance,
                                 double maxEndDistance,
                                 std::vector<Split> &result);

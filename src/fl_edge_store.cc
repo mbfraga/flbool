@@ -13,7 +13,6 @@
 #include <cstdint>
 #include <numeric>
 #include <span>
-#include <type_traits>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -35,8 +34,8 @@ static constexpr int kMaxQuadSplits = 1024;
 
 /// Calls `f(part, t0, t1)` for the parts of a curve between splits. They start
 /// and end at the vertices, so that both round to the same pixel.
-template <typename BezierT, typename F>
-static void for_each_part(const BezierT &curve,
+template <typename CurveT, typename F>
+static void for_each_part(const CurveT &curve,
                           std::span<const VertexIndex::Split> splits,
                           F &&f) {
   if (splits.empty()) {
@@ -47,12 +46,7 @@ static void for_each_part(const BezierT &curve,
   double t0 = 0.0;
   Point from = curve.p0();
   auto addPart = [&](double t1, Point to) {
-    const auto part = curve.split_between(t0, t1);
-    if constexpr (std::is_same_v<BezierT, Bezier3>) {
-      f(BezierT{from, part.p1(), part.p2(), to}, t0, t1);
-    } else {
-      f(BezierT{from, part.p1(), to}, t0, t1);
-    }
+    f(curve.split_between(t0, t1).with_ends(from, to), t0, t1);
     t0 = t1;
     from = to;
   };
@@ -108,6 +102,22 @@ static bool are_twins(const std::array<Point, 4> &a,
          equals(round(a.back()), round(b.back()));
 }
 
+/// Cubic with the same ends, tangents and middle as a conic. It only depends on
+/// the shape of the conic, not on its times.
+static Bezier3 cubic_like(const Conic &c) {
+  const double weight = c.shape_weight();
+  const double t = 4.0 / 3.0 * weight / (1.0 + weight);
+  return {c.p0(), lerp(c.p0(), c.p1(), t), lerp(c.pn(), c.p1(), t), c.pn()};
+}
+
+/// Converts a time of a conic to that of the same shape with a weight of 1 at
+/// both ends, given its `CurvePart::m_time_ratio`. The inverse of the ratio
+/// converts it back. Keeps 0 and 1 exactly.
+static double change_weights(double t, double ratio) {
+  // Without the check, times of other curves would be rounded
+  return ratio == 1.0 ? t : t * ratio / (t * ratio + (1.0 - t));
+}
+
 }  // namespace priv
 
 PathCookie CurvePart::to_twin(const CurvePart &first,
@@ -116,8 +126,11 @@ PathCookie CurvePart::to_twin(const CurvePart &first,
   const auto &to = m_cookie.m_time_range;
   // Equal times have to stay equal, so that what is connected stays that way
   auto timeAt = [&](double t) {
-    const double part = (t - from.t0) / (from.t1 - from.t0);
-    return std::lerp(to.t0, to.t1, m_cookie.m_reverse ? 1.0 - part : part);
+    double part = (t - from.t0) / (from.t1 - from.t0);
+    part = priv::change_weights(part, first.m_time_ratio);
+    part = m_cookie.m_reverse ? 1.0 - part : part;
+    part = priv::change_weights(part, 1.0 / m_time_ratio);
+    return std::lerp(to.t0, to.t1, part);
   };
   auto result = cookie;
   result.m_path_id = m_cookie.m_path_id;
@@ -130,15 +143,18 @@ PathCookie CurvePart::to_twin(const CurvePart &first,
   return result;
 }
 
-bool Level1StoreBuilder::add_curve_part(const Bezier3 &part,
+bool Level1StoreBuilder::add_curve_part(const Curve &part,
                                         const PathCookie &cookie) {
   auto toPixels = [this](Point pt) { return m_origs.to_pixels(pt); };
   auto &parts = m_origs.m_curve_parts;
   const int index = int(parts.size());
-  parts.push_back({cookie, m_splits.size(), m_splits.size(), index});
+  const auto *conic = std::get_if<Conic>(&part.data());
+  const bool isConic = conic != nullptr;
+  parts.push_back({cookie, m_splits.size(), m_splits.size(), index,
+                   isConic ? std::sqrt(conic->m_w2) : 1.0});
 
-  const std::array points{toPixels(part.p0()), toPixels(part.p1()),
-                          toPixels(part.p2()), toPixels(part.pn())};
+  auto points = (isConic ? priv::cubic_like(*conic) : part.to_cubic()).points();
+  std::ranges::transform(points, points.begin(), toPixels);
   auto reversed = points;
   std::ranges::reverse(reversed);
 
@@ -147,6 +163,9 @@ bool Level1StoreBuilder::add_curve_part(const Bezier3 &part,
   const auto [begin, end] = m_first_parts.equal_range(key);
   for (auto it = begin; it != end; ++it) {
     const auto &first = it->second;
+    if (first.m_is_conic != isConic) {
+      continue;
+    }
     const bool isSame = priv::are_twins(first.m_points, points);
     if (isSame || priv::are_twins(first.m_points, reversed)) {
       parts.back().m_cookie.m_reverse = !isSame;
@@ -155,7 +174,7 @@ bool Level1StoreBuilder::add_curve_part(const Bezier3 &part,
       return false;
     }
   }
-  m_first_parts.emplace(key, FirstPart{index, points});
+  m_first_parts.emplace(key, FirstPart{index, points, isConic});
   return true;
 }
 
@@ -173,6 +192,9 @@ void Level1StoreBuilder::simplify_graph_to_store(int pathId,
   curves.reserve(graph.mEdges.size());
 
   double splitTolSq = splitQuadTolerance * splitQuadTolerance;
+
+  // One half of the tolerance for each of both approximations
+  m_origs.m_conic_tolerance = 0.5 * simplifyTolerance;
 
   // However short a segment is, its endpoints may round to different pixels,
   // and then dropping it leaves a gap. So only do that if they are the same.
@@ -259,8 +281,8 @@ void Level1StoreBuilder::simplify_graph_to_store(int pathId,
       priv::for_each_part(
           whole, splits.splits_of(pathId, edgeId),
           [&](const auto &part, double t0, double t1) {
-            if (mayHaveTwin && !add_curve_part(Curve(part).to_cubic(),
-                                               {pathId, curveId, {t0, t1}})) {
+            if (mayHaveTwin &&
+                !add_curve_part(Curve(part), {pathId, curveId, {t0, t1}})) {
               return;
             }
             addSegments(part, t0, t1);
@@ -268,6 +290,22 @@ void Level1StoreBuilder::simplify_graph_to_store(int pathId,
               m_origs.m_curve_parts.back().m_end = m_splits.size();
             }
           });
+    };
+
+    // Adds a `MonoCubic` or `MonoConic`
+    auto addMono = [&](const auto &mono, double from, double to) {
+      const Point p0 = mono.m_curve.p0();
+      const Point pn = mono.m_curve.pn();
+      if (!equals(p0, pn)) {
+        m_splits.push_back({m_origs.add_mono(mono, toPixels(p0), toPixels(pn)),
+                            {pathId, curveId, {from, to}}});
+      }
+    };
+
+    auto simplifyCubic = [&](const Bezier3 &c, double tolerance, double startT,
+                             double endT) {
+      split_to_monotonic(c, tolerance, startT, endT, simplified, addMono,
+                         [&] { processSimplified(simplified, curveId); });
     };
 
     if (const auto *quad = std::get_if<Bezier2>(&curve.data())) {
@@ -278,17 +316,15 @@ void Level1StoreBuilder::simplify_graph_to_store(int pathId,
       });
     } else if (const auto *cubic = std::get_if<Bezier3>(&curve.data())) {
       addParts(*cubic, [&](const Bezier3 &part, double t0, double t1) {
-        split_to_monotonic(
-            part, simplifyTolerance, t0, t1, simplified,
-            [&](const MonoCubic &mono, double from, double to) {
-              if (!equals(mono.m_curve.p0(), mono.m_curve.pn())) {
-                m_splits.push_back(
-                    {m_origs.add_cubic(mono, toPixels(mono.m_curve.p0()),
-                                       toPixels(mono.m_curve.pn())),
-                     {pathId, curveId, {from, to}}});
-              }
-            },
-            [&] { processSimplified(simplified, curveId); });
+        simplifyCubic(part, simplifyTolerance, t0, t1);
+      });
+    } else if (const auto *conic = std::get_if<Conic>(&curve.data())) {
+      const double tolerance = m_origs.m_conic_tolerance;
+      addParts(*conic, [&](const Conic &part, double t0, double t1) {
+        split_to_monotonic(part, tolerance, t0, t1, addMono,
+                           [&](const Bezier3 &cubic, double from, double to) {
+                             simplifyCubic(cubic, tolerance, from, to);
+                           });
       });
     }
   }
@@ -307,9 +343,12 @@ EdgeStore::EdgeStore(PathStoreContainer &&origs, std::vector<SubSegRef> &&lvl1)
   // Halving a few curves should not have to move all of them
   constexpr size_t kMinSpace = 64;
   m_pieces.reserve(2 * m_lvl1.size() + kMinSpace);
-  if (!m_origs.m_cubics.empty()) {
+  if (!m_origs.m_cubics.empty() || !m_origs.m_conics.empty()) {
     m_lvl1.reserve(2 * m_lvl1.size() + kMinSpace);
     m_origs.m_cubics.reserve(2 * m_origs.m_cubics.size() + kMinSpace);
+  }
+  if (!m_origs.m_conics.empty()) {
+    m_origs.m_conics.reserve(2 * m_origs.m_conics.size() + kMinSpace);
   }
 
   for (size_t first = 0, end = 0; first < m_lvl1.size(); first = end) {
@@ -410,6 +449,9 @@ double EdgeStore::max_deviation(const Piece &piece) const {
       const auto &curve = m_origs.m_cubics[size_t(cubic->m_index)].m_curve;
       add(curve.p1() * m_origs.m_precision);
       add(curve.p2() * m_origs.m_precision);
+    } else if (const auto *conic = segment.as_monotonic_conic()) {
+      const auto &curve = m_origs.m_conics[size_t(conic->m_index)].m_curve;
+      add(curve.p1() * m_origs.m_precision);
     }
   }
   return furthest / std::sqrt(length_squared(d)) + kMargin;
@@ -439,15 +481,34 @@ void EdgeStore::add_endpoints() {
   }
 }
 
-void EdgeStore::halve_cubic(Piece &piece) {
-  // Copies, as adding the halves moves them
-  const auto [segment, cookie] = m_lvl1[size_t(piece.m_first)];
-  const auto [curve, depth] =
-      m_origs.m_cubics[size_t(segment.as_monotonic_cubic()->m_index)];
+void EdgeStore::halve_conic(Piece &piece, MonoConic conic) {
+  const auto &[curve, depth] = conic;
+  const double tolerance = m_origs.m_conic_tolerance;
+  if (const auto cubic = approximate_with_cubic(curve, tolerance, depth)) {
+    // Monotonic as well, see `is_monotonic_when_halved`
+    halve_cubic(piece, {*cubic, priv::cubic_depth(*cubic, tolerance)});
+    return;
+  }
 
-  auto cookie0 = cookie;
-  auto cookie1 = cookie;
-  const auto [t0, t1] = cookie.m_time_range;
+  auto cookie0 = m_lvl1[size_t(piece.m_first)].mCookie;
+  auto cookie1 = cookie0;
+  const auto [t0, t1] = cookie0.m_time_range;
+  cookie0.m_time_range.t1 = cookie1.m_time_range.t0 = (t0 + t1) * 0.5;
+  const auto [left, right] = curve.split_at_half();
+  const auto middle = m_origs.to_pixels(right.p0());
+  piece.m_first = int(m_lvl1.size());
+  m_lvl1.push_back(
+      {m_origs.add_mono({left, depth - 1}, piece.m_p0, middle), cookie0});
+  m_lvl1.push_back(
+      {m_origs.add_mono({right, depth - 1}, middle, piece.m_pn), cookie1});
+  piece.m_end = int(m_lvl1.size());
+}
+
+void EdgeStore::halve_cubic(Piece &piece, MonoCubic cubic) {
+  const auto &[curve, depth] = cubic;
+  auto cookie0 = m_lvl1[size_t(piece.m_first)].mCookie;
+  auto cookie1 = cookie0;
+  const auto [t0, t1] = cookie0.m_time_range;
   cookie0.m_time_range.t1 = cookie1.m_time_range.t0 = (t0 + t1) * 0.5;
 
   piece.m_first = int(m_lvl1.size());
@@ -455,9 +516,9 @@ void EdgeStore::halve_cubic(Piece &piece) {
     const auto [left, right] = curve.split_at_half();
     const auto middle = m_origs.to_pixels(right.p0());
     m_lvl1.push_back(
-        {m_origs.add_cubic({left, depth - 1}, piece.m_p0, middle), cookie0});
+        {m_origs.add_mono({left, depth - 1}, piece.m_p0, middle), cookie0});
     m_lvl1.push_back(
-        {m_origs.add_cubic({right, depth - 1}, middle, piece.m_pn), cookie1});
+        {m_origs.add_mono({right, depth - 1}, middle, piece.m_pn), cookie1});
   } else {
     // Monotonic as well, see `is_control_polygon_monotonic`
     const auto [quad0, quad1] = priv::approximate_with_two_quads(curve);
@@ -475,10 +536,13 @@ bool EdgeStore::split_new_piece(int index, double flattenTolerance) {
   if (is_line(m_pieces[size_t(index)])) {
     return false;
   }
-  if (auto &whole = m_pieces[size_t(index)];
-      whole.m_end - whole.m_first == 1 &&
-      m_lvl1[size_t(whole.m_first)].mSegment.as_monotonic_cubic()) {
-    halve_cubic(whole);
+  if (auto &whole = m_pieces[size_t(index)]; whole.m_end - whole.m_first == 1) {
+    const auto &segment = m_lvl1[size_t(whole.m_first)].mSegment;
+    if (const auto *cubic = segment.as_monotonic_cubic()) {
+      halve_cubic(whole, m_origs.m_cubics[size_t(cubic->m_index)]);
+    } else if (const auto *conic = segment.as_monotonic_conic()) {
+      halve_conic(whole, m_origs.m_conics[size_t(conic->m_index)]);
+    }
   }
   Piece piece = m_pieces[size_t(index)];
   Piece first = piece;

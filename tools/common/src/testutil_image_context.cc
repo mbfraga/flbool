@@ -109,6 +109,19 @@ void ImageContext::draw_raw_graph(const flbool::RawGraph &g,
                    s1.pn().y);
         m_ctx.stroke_path(p);
       }
+    } else if (const auto *conic = std::get_if<flbool::Conic::Cmds>(&details)) {
+      const auto [s0, s1] =
+          flbool::Conic{fromPt, conic->m_p1, toPt, conic->m_w1, conic->m_w2}
+              .split_at_half();
+      auto stroke = [&](const flbool::Conic &c, const BLRgba &color) {
+        m_ctx.set_stroke_style(color);
+        BLPath p;
+        p.move_to(c.p0().x, c.p0().y);
+        p.conic_to(c.p1().x, c.p1().y, c.pn().x, c.pn().y, c.shape_weight());
+        m_ctx.stroke_path(p);
+      };
+      stroke(s0, BLRgba(0.f, 0.f, 1.f, 0.5f));
+      stroke(s1, BLRgba(1.f, 0.f, 0.f, 0.5f));
     } else {
       auto [s0, s1] = flbool::Segment(fromPt, toPt).split_at(0.5);
       m_ctx.set_stroke_style(BLRgba(0.f, 0.f, 1.f, 0.5f));

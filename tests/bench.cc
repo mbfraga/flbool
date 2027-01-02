@@ -324,6 +324,17 @@ std::vector<Case> all_cases() {
   cases.push_back({"circles/equal_reversed",
                    {circle(0, 0, 300), reversed(circle(0, 0, 300))}});
 
+  // The same with conics. Rotated ones are still equal, those above are not.
+  for (const int degrees : {0, 1, 30, 45}) {
+    const double angle = degrees * std::numbers::pi / 180;
+    cases.push_back({std::format("conics/rotated_{}", degrees),
+                     {conicCircle(0, 0, 300), conicCircle(0, 0, 300, angle)}});
+  }
+  cases.push_back(
+      {"conics/shifted", {conicCircle(0, 0, 100), conicCircle(50, 20, 100)}});
+  cases.push_back({"conics/shifted_little",
+                   {conicCircle(0, 0, 100), conicCircle(10, 3, 100)}});
+
   // The bounds of long diagonal lines cover many curves that they are not close
   // to
   cases.push_back(
@@ -516,7 +527,7 @@ bool is_equal(const TestPath &a, const TestPath &b) {
   return std::ranges::equal(
       a.cmds, b.cmds, [&](const TestPath::Cmd &x, const TestPath::Cmd &y) {
         return x.type == y.type && isSame(x.c0, y.c0) && isSame(x.c1, y.c1) &&
-               isSame(x.p, y.p);
+               isSame(x.p, y.p) && x.w == y.w;
       });
 }
 
@@ -532,6 +543,9 @@ uint64_t hash_of(const TestPath &path) {
     for (const Pt &pt : {cmd.c0, cmd.c1, cmd.p}) {
       add(std::bit_cast<uint64_t>(pt.x));
       add(std::bit_cast<uint64_t>(pt.y));
+    }
+    if (cmd.type == 'W') {
+      add(std::bit_cast<uint64_t>(cmd.w));
     }
   }
   return hash;

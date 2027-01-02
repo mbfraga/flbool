@@ -30,7 +30,8 @@ enum {
   FLBOOL_LINE_TO = 1,  /* 1: end */
   FLBOOL_QUAD_TO = 2,  /* 2: control point, end */
   FLBOOL_CUBIC_TO = 3, /* 3: both control points, end */
-  FLBOOL_CLOSE = 4     /* 0 */
+  FLBOOL_CLOSE = 4,    /* 0 */
+  FLBOOL_CONIC_TO = 5  /* 2: control point, end. Also has a weight. */
 };
 
 typedef struct {
@@ -38,17 +39,24 @@ typedef struct {
   size_t cmd_count;
   const double *coords; /* x and y of every point */
   size_t coord_count;   /* Of numbers, so twice the number of points */
+
+  /* One for each FLBOOL_CONIC_TO, in the same order. See
+   * `flbool::IPathSink::conic_to` for what they mean. Null and 0 if there are
+   * no conics. Results only have some if the input does. */
+  const double *weights;
+  size_t weight_count;
 } flbool_path;
 
 typedef enum {
   FLBOOL_OK = 0,
   FLBOOL_NO_RESULT = 1,          /* `result` is null */
   FLBOOL_INVALID_TOLERANCE = 2,  /* Not positive, too small, or not finite */
-  FLBOOL_INVALID_COORDINATE = 3, /* NaN, infinite or too large */
+  FLBOOL_INVALID_COORDINATE = 3, /* NaN, infinite or too large. Or a weight that
+                                  * is not positive and finite. */
 
   /* Only in C */
   FLBOOL_OUT_OF_MEMORY = 100,
-  FLBOOL_INVALID_PATH = 101,   /* Unknown command, or wrong `coord_count` */
+  FLBOOL_INVALID_PATH = 101,   /* Unknown command, or a wrong count */
   FLBOOL_INVALID_OPTIONS = 102 /* Unknown value, or not initialized */
 } flbool_status;
 
@@ -148,7 +156,7 @@ FLBOOL_API flbool_status flbool_has_area(const flbool_path *paths,
                                          int32_t *result);
 
 /* The functions below read a path as it is drawn, without resolving it. They do
- * not check coordinates: if one is NaN or infinite, the answer has no
+ * not check coordinates and weights: if one is not valid, the answer has no
  * meaning. */
 
 /* Positive for figures that go from the x to the y axis, and negative for the

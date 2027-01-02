@@ -5,6 +5,7 @@ add_executable(test_flbool
     boolean_op_winding.t.cc
     c_api_memory.t.cc
     clip_lines.t.cc
+    conics.t.cc
     curve_follower.t.cc
     edge_store.t.cc
     path_graph.t.cc

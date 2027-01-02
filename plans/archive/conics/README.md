@@ -4,7 +4,8 @@ Circles made of cubics are not exact, so a circle that is rotated is only almost
 As conics they would be equal, and equal curves are fast since they are
 [shared](../small-curves/README.md#sharing-equal-curves).
 
-**Not planned**, and kept for context. See [why](#why-it-is-not-planned). The rest is the
+**Implemented in another way** after this was written, see [conics](../../conics/README.md).
+Kept for context, as it was when it was **not planned**. See [why](#why-it-is-not-planned). The rest is the
 plan as it was before that, except for corrections that are marked.
 
 Written after `c31eb2c`, with shared curves. Nothing of it is implemented. Numbers are

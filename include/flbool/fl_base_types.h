@@ -33,7 +33,7 @@ enum struct BooleanStatus {
   NoResult,           ///< The sink for the result is null
   InvalidTolerance,   ///< See `BooleanOptions` for which values are valid
   InvalidCoordinate,  ///< NaN, infinite, or too large for the snap rounding
-                      ///< grid
+                      ///< grid. Or an invalid weight of a conic.
 };
 
 /// Contains operation details, including tolerances.
@@ -76,7 +76,7 @@ struct BooleanOptions {
   /// Larger ones quickly get less accurate. Has to be positive.
   double m_flatten_tolerance = 0.5;
 
-  /// Cubic -> quads
+  /// Cubic -> quads, and conic -> cubics -> quads
   double m_simplify_tolerance = 0.005;
 
   /// Size of the grid that points are rounded to while finding intersections.

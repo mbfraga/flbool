@@ -1,7 +1,7 @@
 # flbool
 
-Boolean operations on 2D paths made of lines, quadratic and cubic Béziers. Curves stay
-curves. These are the Python bindings of the C++ library
+Boolean operations on 2D paths made of lines, quadratic and cubic Béziers, and conics.
+Curves stay curves. These are the Python bindings of the C++ library
 [flbool](https://github.com/mbfraga/flbool), without other dependencies.
 
 It is at an early stage (0.1), and the API may still change.
@@ -34,12 +34,31 @@ curve each segment comes from.
 The default tolerances are meant for units of about a pixel. For anything else, pass
 `Options().with_pixel_tolerance(pixel_size)`.
 
+## Circles and ellipses
+
+These can be exact, as conics. A conic is a quad with a weight. For an arc, the control
+point is where the tangents at its ends cross, and the weight is the cosine of half its
+angle:
+
+```python
+import math
+
+w = math.sqrt(0.5)  # For 90 degrees
+circle = Path().move_to(10, 0)
+circle.conic_to(10, 10, 0, 10, w).conic_to(-10, 10, -10, 0, w)
+circle.conic_to(-10, -10, 0, -10, w).conic_to(10, -10, 10, 0, w).close()
+```
+
+Results only have conics if the input does. Their weights are in `path.weights`, and at
+the end of the coordinates when iterating over a path.
+
 ## NumPy
 
 It is not needed, but works in both directions:
 
 ```python
 path = Path(cmds, points)  # Commands as uint8, points as float64 of any shape
+path = Path(cmds, points, weights)  # With conics, one weight for each
 points = numpy.asarray(path.coords).reshape(-1, 2)  # Not a copy
 ```
 

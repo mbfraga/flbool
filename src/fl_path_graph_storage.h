@@ -99,8 +99,9 @@ struct RawGraph : GraphBase {
       int pathIndex = -1,
       OpenFigures openFigures = OpenFigures::Close);
 
-  /// Whether no coordinate is NaN or further than `limit` from 0
-  [[nodiscard]] bool is_within(double limit) const;
+  /// Whether no coordinate is NaN or further than `limit` from 0, and all
+  /// weights are positive and finite
+  [[nodiscard]] bool is_valid(double limit) const;
 
   [[nodiscard]] const EdgeData &edgeDataById(EdgeId id) const {
     FL_ASSERT(mayHaveEdge(id));

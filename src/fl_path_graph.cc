@@ -33,6 +33,9 @@ double tangentAngle(const PathGraph &g, EdgeId edgeId, bool atStart) {
   } else if (const auto *cubic = std::get_if<Bezier3::Cmds>(&details)) {
     const Bezier3 c{p0, cubic->m_p0, cubic->m_p1, p1};
     tangent = atStart ? c.tangent_start() : c.tangent_end();
+  } else if (const auto *conic = std::get_if<Conic::Cmds>(&details)) {
+    const Conic c{p0, conic->m_p1, p1, conic->m_w1, conic->m_w2};
+    tangent = atStart ? c.tangent_start() : c.tangent_end();
   }
   return std::atan2(tangent.y, tangent.x);
 }
@@ -65,6 +68,9 @@ void PathGraph::write_to_sink(IPathSink &sink) const {
       } else if (const auto *cubic = std::get_if<Bezier3::Cmds>(&details)) {
         sink.cubic_to(cubic->m_p0.x, cubic->m_p0.y, cubic->m_p1.x,
                       cubic->m_p1.y, to.x, to.y);
+      } else if (const auto *conic = std::get_if<Conic::Cmds>(&details)) {
+        sink.conic_to(conic->m_p1.x, conic->m_p1.y, to.x, to.y,
+                      conic->shape_weight());
       } else {
         sink.line_to(to.x, to.y);
       }

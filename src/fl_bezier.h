@@ -34,6 +34,20 @@ inline void enclose_curve_at(const BezierT &c, double t, Rect &box) {
   }
 }
 
+/// Modifies box to enclose a curve with a quadratic derivative. It has to
+/// enclose the ends already.
+template <typename CurveT>
+inline void enclose_extrema(const CurveT &c, Rect &box) {
+  const auto [qqa, qqb, qqc] = c.derivative_coefficients();
+  for (const auto &roots : {solve_quadratic(qqa.x, 0.5 * qqb.x, qqc.x),
+                            solve_quadratic(qqa.y, 0.5 * qqb.y, qqc.y)}) {
+    if (roots) {
+      enclose_curve_at(c, roots->m_x0, box);
+      enclose_curve_at(c, roots->m_x1, box);
+    }
+  }
+}
+
 }  // namespace BezierUtil
 
 struct Segment {
@@ -156,6 +170,10 @@ struct Bezier2 {
 
   [[nodiscard]] inline Bezier2 reversed() const { return {m_p2, m_p1, m_p0}; };
 
+  [[nodiscard]] inline Bezier2 with_ends(Point p0, Point pn) const {
+    return {p0, m_p1, pn};
+  }
+
   [[nodiscard]] Point tangent_start() const;
 
   [[nodiscard]] Point tangent_end() const;
@@ -178,6 +196,11 @@ struct Bezier3 {
   [[nodiscard]] inline Point p2() const { return m_p2; }
   [[nodiscard]] inline Point pn() const { return m_p3; }
 
+  /// The curve never leaves the hull of these
+  [[nodiscard]] inline std::array<Point, 4> points() const {
+    return {m_p0, m_p1, m_p2, m_p3};
+  }
+
   [[nodiscard]] inline std::array<Point, 3> derivative_coefficients() const {
     const auto v1 = m_p1 - m_p0;
     const auto v2 = m_p2 - m_p1;
@@ -195,21 +218,7 @@ struct Bezier3 {
 
   [[nodiscard]] inline Rect bounds() const {
     auto r = Rect::make_from_corners(m_p0, m_p3);
-    auto [qqa, qqb, qqc] = derivative_coefficients();
-
-    auto r1 = solve_quadratic(qqa.x, 0.5 * qqb.x, qqc.x);
-    auto r2 = solve_quadratic(qqa.y, 0.5 * qqb.y, qqc.y);
-
-    if (r1) {
-      BezierUtil::enclose_curve_at(*this, r1->m_x0, r);
-      BezierUtil::enclose_curve_at(*this, r1->m_x1, r);
-    }
-
-    if (r2) {
-      BezierUtil::enclose_curve_at(*this, r2->m_x0, r);
-      BezierUtil::enclose_curve_at(*this, r2->m_x1, r);
-    }
-
+    BezierUtil::enclose_extrema(*this, r);
     return r;
   }
 
@@ -298,6 +307,10 @@ struct Bezier3 {
   [[nodiscard]] inline Bezier3 reversed() const {
     return {m_p3, m_p2, m_p1, m_p0};
   };
+
+  [[nodiscard]] inline Bezier3 with_ends(Point p0, Point pn) const {
+    return {p0, m_p1, m_p2, pn};
+  }
 
   [[nodiscard]] Point tangent_start() const;
 

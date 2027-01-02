@@ -11,9 +11,12 @@
 
 namespace flbool {
 
-/// Part of a cubic that is monotonic in x and y. The cubic itself is stored
-/// elsewhere, as it is large and most are never needed.
-struct MonoCubicRef {
+struct Conic;
+
+/// Part of a cubic or conic that is monotonic in x and y. The curve itself is
+/// stored elsewhere, as it is large and most are never needed.
+template <typename CurveT>
+struct MonoCurveRef {
   [[nodiscard]] Point p0() const { return m_p0; }
   [[nodiscard]] Point pn() const { return m_pn; }
 
@@ -22,17 +25,20 @@ struct MonoCubicRef {
   int m_index;
 };
 
-/// Holds either a line, or a quadratic or cubic bezier that is monotonic in x
-/// and y.
+using MonoCubicRef = MonoCurveRef<Bezier3>;
+using MonoConicRef = MonoCurveRef<Conic>;
+
+/// Holds either a line, or a quad, cubic or conic that is monotonic in x and y.
 ///
 /// Monotonicity is not enforced here, `simplify_to_monotonic` provides it. It
 /// holds up to rounding, so allow for a small margin when relying on it.
 struct LineOrMonoCurve {
-  using DataT = std::variant<Segment, Bezier2, MonoCubicRef>;
+  using DataT = std::variant<Segment, Bezier2, MonoCubicRef, MonoConicRef>;
 
   LineOrMonoCurve(const Segment &seg) : m_data(seg) {}
   LineOrMonoCurve(const Bezier2 &seg) : m_data(seg) {}
   LineOrMonoCurve(const MonoCubicRef &seg) : m_data(seg) {}
+  LineOrMonoCurve(const MonoConicRef &seg) : m_data(seg) {}
 
   [[nodiscard]] inline bool is_line() const noexcept {
     return std::holds_alternative<Segment>(m_data);
@@ -61,6 +67,10 @@ struct LineOrMonoCurve {
 
   [[nodiscard]] inline const MonoCubicRef *as_monotonic_cubic() const {
     return std::get_if<MonoCubicRef>(&m_data);
+  }
+
+  [[nodiscard]] inline const MonoConicRef *as_monotonic_conic() const {
+    return std::get_if<MonoConicRef>(&m_data);
   }
 
   DataT m_data;

@@ -19,7 +19,9 @@ struct SegmentSource {
 
   // Part of the curve, in the direction of the result. So `m_t1` is less than
   // `m_t0` if that is the other way. Only estimates for a curve that turns back
-  // on a straight line, which is replaced by lines.
+  // on a straight line, which is replaced by lines. A part of a conic is
+  // written with a single weight, so times within it do not change linearly
+  // with those of the whole one. The ones here are still right.
   double m_t0 = 0.0;
   double m_t1 = 1.0;
 };
@@ -39,9 +41,23 @@ class IPathSink {
                         double c1y,
                         double x,
                         double y) = 0;
+
+  /// Quad with a weight for its control point, which has to be positive and
+  /// finite. 1 is a quad, less is an arc of an ellipse, and more a hyperbola.
+  ///
+  /// For an arc of a circle or ellipse, the control point is where the tangents
+  /// at its ends cross, and the weight is the cosine of half its angle. So
+  /// larger arcs have to be split below 180 degrees, best at 90.
+  ///
+  /// Results only have conics where the input has them.
+  virtual void conic_to(double c0x,
+                        double c0y,
+                        double x,
+                        double y,
+                        double weight) = 0;
   virtual void close() = 0;
 
-  /// Called right before each line, quad or cubic of a result, but not before
+  /// Called right before each line or curve of a result, but not before
   /// `close`, which never adds a line there. Does nothing by default.
   ///
   /// The ends of the segment are close to that part of the curve, but not

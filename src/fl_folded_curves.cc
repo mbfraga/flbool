@@ -58,9 +58,9 @@ Turns findTurns(const Bezier2 &c, double tolerance) {
   return turns;
 }
 
-Turns findTurns(const Bezier3 &c, double tolerance) {
-  const auto line = findLine(
-      std::array{c.p1() - c.p0(), c.p2() - c.p0(), c.pn() - c.p0()}, tolerance);
+/// Turns of a curve with a quadratic derivative along a line, if there is one
+template <typename CurveT>
+Turns findTurnsAlong(Point line, const CurveT &c) {
   const auto [a, b, d] = c.derivative_coefficients();
   Turns turns;
   if (const auto roots =
@@ -70,6 +70,18 @@ Turns findTurns(const Bezier3 &c, double tolerance) {
     turns.add(roots->m_x1);
   }
   return turns;
+}
+
+Turns findTurns(const Bezier3 &c, double tolerance) {
+  return findTurnsAlong(
+      findLine(std::array{c.p1() - c.p0(), c.p2() - c.p0(), c.pn() - c.p0()},
+               tolerance),
+      c);
+}
+
+Turns findTurns(const Conic &c, double tolerance) {
+  return findTurnsAlong(
+      findLine(std::array{c.p1() - c.p0(), c.pn() - c.p0()}, tolerance), c);
 }
 
 template <typename BezierT>
@@ -116,6 +128,8 @@ void replace_folded_curves(RawGraph &graph, double tolerance) {
       replaceIfFolded(graph, id, *quad, tolerance);
     } else if (const auto *cubic = std::get_if<Bezier3>(&curve.data())) {
       replaceIfFolded(graph, id, *cubic, tolerance);
+    } else if (const auto *conic = std::get_if<Conic>(&curve.data())) {
+      replaceIfFolded(graph, id, *conic, tolerance);
     }
   }
 }

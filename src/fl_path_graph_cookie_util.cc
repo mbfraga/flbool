@@ -508,7 +508,11 @@ class CornerRefiner {
       return dot_product(corner - line->p0(), direction) /
              length_squared(direction);
     }
-    return closest_time(end.curve().to_cubic(), corner, end.time());
+    return std::visit(
+        [&](const auto &curve) {
+          return closest_time(curve, corner, end.time());
+        },
+        end.curve().to_cubic_or_conic());
   }
 
   /// Otherwise the edge would turn around if it ended at `t`

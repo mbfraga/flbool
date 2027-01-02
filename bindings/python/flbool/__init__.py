@@ -3,7 +3,7 @@
 #
 # Author: Martin B. Fraga
 
-"""Boolean operations on 2D paths made of lines, quadratic and cubic Béziers.
+"""Boolean operations on 2D paths made of lines, Béziers and conics.
 
 Invalid input raises a `ValueError`. Functions do not hold the GIL while they
 work, so several threads can use them at once.
@@ -49,6 +49,7 @@ class Command(enum.IntEnum):
     QUAD_TO = 2  # 2 points: control point, end
     CUBIC_TO = 3  # 3 points: both control points, end
     CLOSE = 4  # No points
+    CONIC_TO = 5  # 2 points: control point, end. Also has a weight.
 
 
 class Operator(enum.IntEnum):
@@ -76,7 +77,7 @@ class ClipSide(enum.IntEnum):
 
 
 # Numbers per command
-_COORD_COUNTS = (2, 2, 4, 6, 0)
+_COORD_COUNTS = (2, 2, 4, 6, 0, 4)
 
 
 def _to_array(typecode: str, values: Iterable) -> array:
@@ -99,18 +100,25 @@ class Path:
     """Figures made of lines and curves.
 
     `cmds` has the commands, and `coords` the x and y of all of their points, one
-    after the other. Both are of the type `array.array`, which NumPy can use
-    without a copy: `numpy.asarray(path.coords).reshape(-1, 2)`. Nothing can be
-    added to a path while such an array exists.
+    after the other. `weights` has one number for each conic, in the same order. All
+    are of the type `array.array`, which NumPy can use without a copy:
+    `numpy.asarray(path.coords).reshape(-1, 2)`. Nothing can be added to a path while
+    such an array exists.
     """
 
-    __slots__ = ("cmds", "coords")
+    __slots__ = ("cmds", "coords", "weights")
     __hash__ = None  # type: ignore[assignment]
 
-    def __init__(self, cmds: Iterable[int] = (), coords: Iterable[float] = ()):
-        """Copies both. A NumPy array of doubles can have any shape."""
+    def __init__(
+        self,
+        cmds: Iterable[int] = (),
+        coords: Iterable[float] = (),
+        weights: Iterable[float] = (),
+    ):
+        """Copies all of them. A NumPy array of doubles can have any shape."""
         self.cmds = _to_array("B", cmds)
         self.coords = _to_array("d", coords)
+        self.weights = _to_array("d", weights)
 
     @classmethod
     def polygon(cls, points: Iterable[tuple[float, float]]) -> Path:
@@ -139,38 +147,65 @@ class Path:
     ) -> Path:
         return self._add(Command.CUBIC_TO, c0x, c0y, c1x, c1y, x, y)
 
+    def conic_to(self, cx: float, cy: float, x: float, y: float, weight: float) -> Path:
+        """Quad with a weight for its control point, which has to be positive.
+
+        For an arc of a circle or ellipse, the control point is where the tangents at
+        its ends cross, and the weight is the cosine of half its angle. So larger arcs
+        have to be split below 180 degrees, best at 90.
+        """
+        return self._add(Command.CONIC_TO, cx, cy, x, y, weights=(weight,))
+
     def close(self) -> Path:
         return self._add(Command.CLOSE)
 
-    def _add(self, cmd: Command, *coords: float) -> Path:
-        # Either adds both or nothing: not if a coordinate is not a number, or if
-        # one of the arrays is in use
-        converted = array("d", coords)
+    def _add(self, cmd: Command, *coords: float, weights: Iterable[float] = ()) -> Path:
+        # Either adds everything or nothing: not if a coordinate or weight is not a
+        # number, or if one of the arrays is in use
+        new_coords = array("d", coords)
+        new_weights = array("d", weights)
+        old_count = len(self.coords)
         self.cmds.append(cmd)
         try:
-            self.coords.extend(converted)
+            self.coords.extend(new_coords)
+            self.weights.extend(new_weights)
         except BufferError:
             self.cmds.pop()
+            if len(self.coords) > old_count:
+                del self.coords[old_count:]
             raise
         return self
 
     def __iter__(self) -> Iterator[tuple[Command, tuple[float, ...]]]:
-        """Every command with its coordinates"""
+        """Every command with its coordinates, and the weight at the end for conics.
+
+        So these are the arguments of the method that adds the command.
+        """
         start = 0
+        conic = 0
         for value in self.cmds:
             cmd = Command(value)
             end = start + _COORD_COUNTS[cmd]
-            yield cmd, tuple(self.coords[start:end])
+            numbers = tuple(self.coords[start:end])
+            if cmd == Command.CONIC_TO:
+                numbers += tuple(self.weights[conic : conic + 1])
+                conic += 1
+            yield cmd, numbers
             start = end
 
     def __eq__(self, other: object) -> bool:
         """Whether both are drawn in the same way, not only the same area"""
         if not isinstance(other, Path):
             return NotImplemented
-        return self.cmds == other.cmds and self.coords == other.coords
+        return (
+            self.cmds == other.cmds
+            and self.coords == other.coords
+            and self.weights == other.weights
+        )
 
     def __repr__(self) -> str:
-        return f"Path({self.cmds.tolist()}, {self.coords.tolist()})"
+        weights = f", {self.weights.tolist()}" if self.weights else ""
+        return f"Path({self.cmds.tolist()}, {self.coords.tolist()}{weights})"
 
 
 _DEFAULTS = _native.default_options()
@@ -218,7 +253,7 @@ class Source(NamedTuple):
     path: int  # Index into the paths of the operation, or -1
     command: int  # Index into the commands of that path, or -1
     t0: float  # Part of the curve. `t1` is less than `t0` if the result has the
-    t1: float  # opposite direction
+    t1: float  # opposite direction. `SegmentSource` in C++ has details for conics.
 
 
 class Rect(NamedTuple):
@@ -232,7 +267,8 @@ def _native_path(path: Path) -> _native.Path:
     # Nothing can resize the arrays while these exist
     cmds = (ctypes.c_uint8 * len(path.cmds)).from_buffer(path.cmds)
     coords = (ctypes.c_double * len(path.coords)).from_buffer(path.coords)
-    return _native.Path(cmds, len(cmds), coords, len(coords))
+    weights = (ctypes.c_double * len(path.weights)).from_buffer(path.weights)
+    return _native.Path(cmds, len(cmds), coords, len(coords), weights, len(weights))
 
 
 def _native_paths(paths: Iterable[Path]) -> ctypes.Array[_native.Path]:
@@ -268,6 +304,7 @@ def _read_path(result: ctypes.c_void_p) -> Path:
     path = Path()
     path.cmds = _copy("B", native.cmds, native.cmd_count)
     path.coords = _copy("d", native.coords, native.coord_count)
+    path.weights = _copy("d", native.weights, native.weight_count)
     return path
 
 
@@ -377,7 +414,7 @@ def has_area(
 
 
 # The functions below read a path as it is drawn, without resolving it. They do
-# not check coordinates: if one is NaN or infinite, the answer has no meaning.
+# not check coordinates and weights: if one is not valid, the answer has no meaning.
 
 
 def signed_area(path: Path) -> float:

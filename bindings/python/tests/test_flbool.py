@@ -22,11 +22,27 @@ try:
 except ImportError:
     numpy = None
 
+# For a quarter of a circle
+WEIGHT = math.sqrt(0.5)
+
 HEADER = pathlib.Path(__file__).parents[3] / "include/flbool/flbool.h"
 
 
 def rect(x, y, size=20):
     return Path.polygon([(x, y), (x + size, y), (x + size, y + size), (x, y + size)])
+
+
+def circle(radius, angle=0.0):
+    # Every second point is a control point, on the corners of a square around it
+    points = []
+    for i in range(9):
+        distance = radius * (math.sqrt(2) if i % 2 else 1)
+        a = angle + i * math.pi / 4
+        points.append((distance * math.cos(a), distance * math.sin(a)))
+    path = Path().move_to(*points[0])
+    for i in range(1, 9, 2):
+        path.conic_to(*points[i], *points[i + 1], WEIGHT)
+    return path.close()
 
 
 class HeaderTest(unittest.TestCase):
@@ -80,6 +96,7 @@ class PathTest(unittest.TestCase):
         path = Path().move_to(0, 1).line_to(2, 3).quad_to(4, 5, 6, 7)
         path.cubic_to(8, 9, 10, 11, 12, 13).close()
         self.assertEqual(path, Path([0, 1, 2, 3, 4], range(14)))
+        self.assertEqual(eval(repr(path)), path)
         self.assertEqual(
             list(path),
             [
@@ -90,13 +107,30 @@ class PathTest(unittest.TestCase):
                 (Command.CLOSE, ()),
             ],
         )
-        self.assertEqual(eval(repr(path)), path)
         self.assertNotEqual(path, Path())
+
+    def test_build_conics(self):
+        path = Path().move_to(0, 1).conic_to(2, 3, 4, 5, 0.5).line_to(6, 7)
+        path.conic_to(8, 9, 10, 11, 2)
+        self.assertEqual(path, Path([0, 5, 1, 5], range(12), [0.5, 2]))
+        self.assertEqual(
+            list(path),
+            [
+                (Command.MOVE_TO, (0, 1)),
+                (Command.CONIC_TO, (2, 3, 4, 5, 0.5)),
+                (Command.LINE_TO, (6, 7)),
+                (Command.CONIC_TO, (8, 9, 10, 11, 2)),
+            ],
+        )
+        self.assertEqual(eval(repr(path)), path)
+        self.assertNotEqual(path, Path(path.cmds, path.coords, [0.5, 1]))
 
     def test_not_a_number_adds_nothing(self):
         path = Path()
         with self.assertRaises(TypeError):
             path.move_to(1, "2")
+        with self.assertRaises(TypeError):
+            path.conic_to(1, 2, 3, 4, "5")
         self.assertEqual(path, Path())
 
     def test_arrays_in_use(self):
@@ -105,6 +139,12 @@ class PathTest(unittest.TestCase):
             with memoryview(getattr(path, name)), self.assertRaises(BufferError):
                 path.line_to(1, 1)
             self.assertEqual(path, rect(0, 0))
+
+        for name in ("cmds", "coords", "weights"):
+            path = circle(10)
+            with memoryview(getattr(path, name)), self.assertRaises(BufferError):
+                path.conic_to(1, 1, 2, 2, 1)
+            self.assertEqual(path, circle(10))
 
         # The converted path keeps the arrays in use
         path = rect(0, 0)
@@ -172,6 +212,33 @@ class OperationTest(unittest.TestCase):
             else:
                 self.assertEqual(source.path, -1)
 
+    def test_conics(self):
+        area = 100 * math.pi
+        self.assertAlmostEqual(flbool.signed_area(circle(10)), area)
+        for value, expected in zip(flbool.bounds(circle(10, 0.5)), (-10, -10, 10, 10)):
+            self.assertAlmostEqual(value, expected)
+        # Between the circle and the lines between its points
+        self.assertTrue(flbool.contains(circle(10), 7, 7))
+        self.assertEqual(flbool.winding_at(circle(10), 7.1, 7.1), 0)
+
+        # A rotated circle is equal to itself
+        paths = [circle(10), circle(10, 0.5)]
+        self.assertFalse(flbool.has_area(paths, Operator.EXCLUSION))
+        result = flbool.boolean_op(paths, Operator.UNION)
+        self.assertEqual(result.cmds.count(Command.CONIC_TO), 4)
+        self.assertEqual(len(result.weights), 4)
+        self.assertAlmostEqual(flbool.signed_area(result), area, 3)
+
+        # The result can be used again
+        half = Path.polygon([(-20, 0), (20, 0), (20, 20), (-20, 20)])
+        result = flbool.boolean_op([result, half], Operator.INTERSECTION)
+        self.assertAlmostEqual(flbool.signed_area(result), area / 2, 3)
+
+        line = Path().move_to(-20, 0).line_to(20, 0)
+        clipped = flbool.clip_lines(line, circle(10))
+        for value, expected in zip(clipped.coords, (-10, 0, 10, 0), strict=True):
+            self.assertAlmostEqual(value, expected, 3)
+
     def test_options(self):
         # The square in the middle has a winding number of 2
         nested = rect(0, 0, 30)
@@ -212,7 +279,15 @@ class OperationTest(unittest.TestCase):
 
     def test_errors(self):
         good = rect(0, 0)
-        for bad in (Path([0], [1]), Path([5]), Path([0], [math.nan, 0])):
+        for bad in (
+            Path([0], [1]),
+            Path([6]),
+            Path([0], [math.nan, 0]),
+            Path([0, 5], range(6)),  # No weight
+            Path([0, 1], range(4), [1]),  # No conic
+            Path([0, 5], range(6), [0]),
+            Path([0, 5], range(6), [math.inf]),
+        ):
             with self.subTest(bad), self.assertRaises(ValueError):
                 flbool.boolean_op([good, bad], Operator.UNION)
         with self.assertRaises(ValueError):

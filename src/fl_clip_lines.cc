@@ -83,8 +83,8 @@ BooleanStatus clip_lines(const IPathSource &lines,
   const auto lineGraph =
       RawGraph::build_from_source(lines, 0, OpenFigures::Keep);
   const auto areaGraph = RawGraph::build_from_source(area, 1);
-  if (!lineGraph.is_within(max_coordinate(opts)) ||
-      !areaGraph.is_within(max_coordinate(opts))) {
+  if (!lineGraph.is_valid(max_coordinate(opts)) ||
+      !areaGraph.is_valid(max_coordinate(opts))) {
     return BooleanStatus::InvalidCoordinate;
   }
 

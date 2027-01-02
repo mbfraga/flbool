@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <span>
 #include <utility>
+#include <variant>
 
 #include "fl_curve_follower.h"
 #include "fl_math.h"
@@ -33,10 +34,12 @@ bool isSamePlace(Point a, Point b, double maxDistance) {
 }
 
 /// Box around the control points, which the curve never leaves
-Rect controlBox(const Bezier3 &c, double margin) {
+template <typename CurveT>
+Rect controlBox(const CurveT &c, double margin) {
   auto box = Rect::make_from_corners(c.p0(), c.pn());
-  box.enclose(c.p1());
-  box.enclose(c.p2());
+  for (const auto &pt : c.points()) {
+    box.enclose(pt);
+  }
   return box.adjusted(-margin, -margin, margin, margin);
 }
 
@@ -52,8 +55,8 @@ std::span<const Point> findBetween(const std::vector<Point> &sorted,
 }
 
 /// Calls `visit` with a time in every part of a curve that may be close to `pt`
-template <typename Visitor>
-void visitNear(const Bezier3 &part,
+template <typename CurveT, typename Visitor>
+void visitNear(const CurveT &part,
                double t0,
                double t1,
                Point pt,
@@ -105,7 +108,8 @@ std::span<const Point> VertexIndex::find_candidates(const Rect &box) {
   return inX.size() <= inY.size() ? inX : inY;
 }
 
-std::pair<bool, bool> VertexIndex::find_on(const Bezier3 &curve,
+template <typename CurveT>
+std::pair<bool, bool> VertexIndex::find_on(const CurveT &curve,
                                            double maxDistance,
                                            double maxEndDistance,
                                            std::vector<Split> &result) {
@@ -152,6 +156,15 @@ std::pair<bool, bool> VertexIndex::find_on(const Bezier3 &curve,
   return {startCount > 1, endCount > 1};
 }
 
+template std::pair<bool, bool> VertexIndex::find_on(const Bezier3 &,
+                                                    double,
+                                                    double,
+                                                    std::vector<Split> &);
+template std::pair<bool, bool> VertexIndex::find_on(const Conic &,
+                                                    double,
+                                                    double,
+                                                    std::vector<Split> &);
+
 CurveSplits::CurveSplits(const RawGraph &a,
                          const RawGraph &b,
                          double pixelSize) {
@@ -166,9 +179,12 @@ CurveSplits::CurveSplits(const RawGraph &a,
       const size_t begin = mSplits.size();
       std::pair<bool, bool> isShared;
       if (!graph.edgeDataById(id).is_line()) {
-        isShared = vertices.find_on(curve_of(graph, id).to_cubic(),
-                                    kMaxVertexDistance * pixelSize,
-                                    kMaxTwinDistance * pixelSize, found);
+        isShared = std::visit(
+            [&](const auto &curve) {
+              return vertices.find_on(curve, kMaxVertexDistance * pixelSize,
+                                      kMaxTwinDistance * pixelSize, found);
+            },
+            curve_of(graph, id).to_cubic_or_conic());
         mSplits.insert(mSplits.end(), found.begin(), found.end());
       }
       entries.push_back(

@@ -5,6 +5,7 @@
 
 #include "fl_path_graph_storage.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <numeric>
@@ -59,6 +60,25 @@ class GraphBuilder : public IPathSink {
     m_last_pt = newPt;
   }
 
+  void conic_to(double c0x,
+                double c0y,
+                double x,
+                double y,
+                double weight) override {
+    Conic conic{m_last_pt, {c0x, c0y}, {x, y}, weight, 1.0};
+    if (weight > 0 && std::isfinite(weight)) {
+      // Moves the curve by less than its size times 1e-14, so by about a pixel
+      // at most, see `max_coordinate`. With more, parts near the ends would
+      // take less time than a double can tell apart.
+      constexpr double kMaxWeight = 1e14;
+      conic.m_w1 = std::clamp(weight, 1.0 / kMaxWeight, kMaxWeight);
+      add_even_conics(conic, {m_path_index, m_command});
+    } else {
+      add_conic(conic, {m_path_index, m_command});  // Fails later
+    }
+    ++m_command;
+  }
+
   void close() override { close_figure(m_command++); }
 
   /// Has to be called at the end, as the last figure may have been left open
@@ -81,8 +101,38 @@ class GraphBuilder : public IPathSink {
     m_current_node_id = -1;  // Reset current position
   }
 
+  /// Splits a conic until its weights are similar. Otherwise it spends nearly
+  /// all of its time in a small part of the curve, and times are not precise
+  /// enough for the rest.
+  void add_even_conics(const Conic &conic, const SegmentSource &source) {
+    constexpr double kMaxRatio = 8.0;
+    const auto [min, max] = std::minmax({1.0, conic.m_w1, conic.m_w2});
+    if (max <= kMaxRatio * min) {
+      add_conic(conic, source);
+      return;
+    }
+    // The middle of the shape, where both halves have the same shape weight
+    const double t = 1.0 / (1.0 + std::sqrt(conic.m_w2));
+    const double middle = std::lerp(source.m_t0, source.m_t1, t);
+    const auto [first, second] = conic.split_at(t);
+    add_even_conics(first,
+                    {source.m_path, source.m_command, source.m_t0, middle});
+    add_even_conics(second,
+                    {source.m_path, source.m_command, middle, source.m_t1});
+  }
+
+  void add_conic(const Conic &conic, const SegmentSource &source) {
+    connect(
+        conic.p0(), conic.pn(),
+        {CurveCtrl::make_conic(conic.p1(), conic.m_w1, conic.m_w2), source});
+    m_last_pt = conic.pn();
+  }
+
   void connect_command(Point from, Point to, const CurveCtrl &ctrl) {
-    const EdgeData data{ctrl, {m_path_index, m_command++}};
+    connect(from, to, {ctrl, {m_path_index, m_command++}});
+  }
+
+  void connect(Point from, Point to, const EdgeData &data) {
     if (m_current_node_id == -1) {
       m_last_move_pt = from;
       m_last_move_node_id = m_graph.add_node(from);
@@ -126,7 +176,7 @@ RawGraph RawGraph::build_from_source(const IPathSource &source,
   return result;
 }
 
-bool RawGraph::is_within(double limit) const {
+bool RawGraph::is_valid(double limit) const {
   // False for NaN
   auto isWithin = [limit](const Point &pt) {
     return std::abs(pt.x) <= limit && std::abs(pt.y) <= limit;
@@ -147,6 +197,12 @@ bool RawGraph::is_within(double limit) const {
       if (!isWithin(cubic->m_p0) || !isWithin(cubic->m_p1)) {
         return false;
       }
+    } else if (const auto *conic =
+                   std::get_if<Conic::Cmds>(&data.mCtrl.m_details)) {
+      if (!isWithin(conic->m_p1) || !(conic->m_w1 > 0) ||
+          !std::isfinite(conic->m_w1)) {
+        return false;
+      }
     }
   }
   return true;
@@ -161,6 +217,9 @@ Curve curve_of(const RawGraph &graph, EdgeId id) {
   }
   if (const auto *cubic = std::get_if<Bezier3::Cmds>(&details)) {
     return Curve::make_cubic(p0, cubic->m_p0, cubic->m_p1, pn);
+  }
+  if (const auto *conic = std::get_if<Conic::Cmds>(&details)) {
+    return Curve(Conic{p0, conic->m_p1, pn, conic->m_w1, conic->m_w2});
   }
   return Curve::make_line(p0, pn);
 }

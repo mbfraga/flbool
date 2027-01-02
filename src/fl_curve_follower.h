@@ -6,14 +6,17 @@
 #pragma once
 
 #include <optional>
+#include <variant>
 
 #include "fl_bezier.h"
 #include "fl_curve.h"
 
 namespace flbool {
 
-/// Closest time to `pt` in the same stretch of the curve as `guess`
-[[nodiscard]] double closest_time(const Bezier3 &curve,
+/// Closest time to `pt` in the same stretch of the curve as `guess`. Only for
+/// `Bezier3` and `Conic`.
+template <typename CurveT>
+[[nodiscard]] double closest_time(const CurveT &curve,
                                   const Point &pt,
                                   double guess);
 
@@ -38,9 +41,7 @@ class CurveFollower {
   [[nodiscard]] bool is_same_place(double t0, double t1) const;
 
  private:
-  [[nodiscard]] bool is_close(const Bezier3 &piece, double t0, double t1) const;
-
-  Bezier3 m_curve;
+  std::variant<Bezier3, Conic> m_curve;
   double m_tolerance_sq;
 };
 
